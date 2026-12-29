@@ -1659,6 +1659,7 @@ class _EditorScreenState extends State<EditorScreen> {
                                           key: const ValueKey(
                                             'preview-object-rotation-handle',
                                           ),
+                                          behavior: HitTestBehavior.opaque,
                                           onPanStart: (_) => _beginObjectDrag(),
                                           onPanUpdate: (details) =>
                                               _rotateSelectedObject(details.delta.dx),
