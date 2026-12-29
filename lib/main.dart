@@ -6,6 +6,7 @@ import 'package:path_provider/path_provider.dart';
 import 'data/project_repository.dart';
 import 'domain/project_model.dart';
 import 'editor/editor_screen.dart';
+import 'widgets/project_name_dialog.dart';
 
 export 'editor/editor_screen.dart';
 
@@ -116,31 +117,9 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _createProject() async {
     final store = _repository;
     if (store == null) return;
-    var draftName = 'Untitled composition';
-    final name = await showDialog<String>(
+    final name = await showProjectNameDialog(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Create a project'),
-        content: TextField(
-          autofocus: true,
-          decoration: const InputDecoration(
-            labelText: 'Project name',
-            hintText: 'Give your next idea a name',
-          ),
-          onChanged: (value) => draftName = value,
-          onSubmitted: (value) => Navigator.pop(context, value.trim()),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, draftName.trim()),
-            child: const Text('Create'),
-          ),
-        ],
-      ),
+      title: 'Create a project',
     );
     if (name == null || name.trim().isEmpty || !mounted) return;
     await Navigator.of(context).push<void>(
