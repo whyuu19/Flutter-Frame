@@ -27,6 +27,61 @@ Execution order: complete Phase 2 exit criteria, resume Phase 3 refinement, then
 - **Target:** reliable Android-first editor, built incrementally and benchmarked on real devices.
 - **Boundary:** learn general architectural patterns; do not copy proprietary source, assets, or branding.
 
+## Product direction — detailed and binding
+
+**The product is intentionally a combination of two distinct references: AbsentMotion for architecture, and CapCut for visual design and editing experience.** This is an established decision, not an optional future direction.
+
+### AbsentMotion = architecture and engineering reference
+
+Reference repository: https://github.com/Comett1225/AbsentMotion
+
+Use it to study the organization and engineering patterns behind a serious editor: separation of UI/editor state from project and scene data; dedicated media/import and persistence services; asynchronous handling of expensive work; a structured timeline model; a deliberate application-to-native rendering boundary; frame scheduling; effect dependency graphs; GPU/resource lifecycle; caching; and preview/export policy separation.
+
+Flutter-Frame is not required to clone AbsentMotion's exact source structure, module names, programming languages, APIs, dependencies, or platform layout. The implementation must be independently designed for this project's Flutter/Dart application, Android-first delivery, and measured device constraints.
+
+### CapCut = visual design and editing-experience reference
+
+Use CapCut to guide the user-facing workflow: mobile editing workspace, preview canvas, timeline and track presentation, media-library access, contextual toolbar, direct manipulation, touch interactions, text/effect/transition/keyframe/audio workflows, and clear visual feedback.
+
+CapCut is not a source-code, asset, branding, or pixel-perfect copying target. Flutter-Frame must implement its own UI and identity while delivering a familiar and coherent editing experience.
+
+### Architecture-to-experience mapping
+
+| Area | Reference | Required Flutter-Frame approach |
+|---|---|---|
+| Workspace layout and interaction | CapCut | Original mobile-first editing UI and direct touch workflows |
+| Project/scene/timeline model | AbsentMotion architecture | Canonical model independent from widget tree |
+| Media import and library | AbsentMotion architecture | Dedicated services, app-private storage, metadata and thumbnail lifecycle |
+| Editing tools | CapCut experience | Contextual controls that dispatch operations into domain logic |
+| Playback and frame scheduling | AbsentMotion architecture | Deterministic, asynchronous, cancellable frame pipeline |
+| Animation/effect graph | AbsentMotion architecture; CapCut workflows | Typed reusable data/evaluation with accessible editing controls |
+| Native renderer/GPU management | AbsentMotion architecture | Independently implemented native boundary and explicit resource lifecycle |
+| Preview/export | Shared project model; distinct policies | Responsive preview and quality-focused export over the same project/effect definitions |
+
+### Binding engineering rules
+
+1. Widgets display state and dispatch user intent; they must not become the rendering or media-processing engine.
+2. One canonical project model must drive editing, save/load, preview evaluation, and export.
+3. Import, metadata extraction, decoding, rendering, and export must be asynchronous and bounded; expensive work must not block the UI thread.
+4. Media import, library management, project storage/save queue, playback, rendering, and export need clear service boundaries and testable contracts.
+5. Preview prioritizes responsiveness; export prioritizes quality and correctness. They share project/effect definitions but may use different resource and quality policies.
+6. Integer frame positions and the project's rational frame rate remain the canonical timebase for timeline, scheduling, keyframes, and export.
+7. Native frames, textures, decoded media, caches, and buffers require explicit ownership, bounded lifetimes, cleanup, and memory-pressure handling.
+8. Test domain logic, services, widgets, and real-device platform workflows separately. Fakes must not be mistaken for Android integration verification.
+9. Benchmark Flutter-Frame on target devices before selecting cache sizes, quality levels, or optimization strategies. Do not assume AbsentMotion's performance characteristics transfer.
+10. Reimplement general ideas independently. Do not copy proprietary code, assets, branding, or protected UI artwork.
+
+### Roadmap implications
+
+- **Phases 0–3:** Build the project foundation, persistence, media workflow, and CapCut-inspired editing workspace while maintaining clean UI/domain/data boundaries.
+- **Phase 4:** Implement playback and frame scheduling as a dedicated engine subsystem, with cancellation, stale-frame rejection, bounded prefetch, and metrics.
+- **Phase 5:** Implement reusable keyframe and effect-graph data/evaluation, surfaced through contextual CapCut-inspired controls.
+- **Phase 6:** Build an independently implemented native renderer and GPU resource manager behind a stable interface.
+- **Phase 7:** Build audio and export pipelines that consume the same project/effect definitions as preview.
+- **Phase 8:** Verify architecture and user experience with recovery, lifecycle, device-performance, and workflow testing.
+
+This direction does not change phase status or execution order. Phase 2 remains the active priority; existing Phase 3 work and backlog remain preserved. Later phases must wait for their documented dependencies and exit criteria.
+
 ## Delivery rules
 1. Keep this roadmap and README synchronized whenever product direction changes.
 2. Update phase status only when exit criteria are demonstrated.
@@ -140,6 +195,7 @@ Phase 8 Stabilization
 - **2026-12-30:** Record user-requested Phase 3 refinement backlog: zoom-synchronized ruler ticks; direct row drag without a separate handle; compact track header; keyframe controls near playhead; haptic drag feedback; contextual toolbar; editable text content.
 - **2026-12-30:** User explicitly set Phase 2 as the active priority and asked to finish its exit criteria before resuming Phase 3 refinement. Phase 3 feedback remains backlog, not discarded.
 - **2026-12-30:** Media picker configured for multi-selection; add schema-v1-to-v2 migration and imported-metadata round-trip tests.
+- **2026-12-30:** Reconfirmed and documented in detail that AbsentMotion is the architecture/engineering reference and CapCut is the visual design/editing-experience reference. The two roles, engineering rules, and phase implications are explicitly separated in the binding product-direction section above.
 - **2026-12-30:** Return to Phase 2 before expanding Phase 3: implement Android SAF-based video/image/audio import, app-private persistence, metadata/thumbnails, project library, and timeline placement.
 
 ## Cross-phase issue — keyboard responsiveness
