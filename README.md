@@ -84,6 +84,7 @@ The architecture is the foundation underneath the experience:
 
 ## Direction-change log
 
+- **2026-12-30:** Began implementing the consolidated Phase 3 refinement backlog. Contextual Split/Delete, hide-on-deselect, tap-empty deselection, Timeline resizing, aspect-ratio-safe object resizing, cosmetic speed panels, collapsible track headers, and Preview pan lock are now committed. CI #92 passed format/analyze/tests for its revision; later CI and device validation remain pending.
 - **2026-12-30:** Consolidated the latest Phase 3 device feedback into an expanded refinement backlog: video frame thumbnails in clips; track header hide/show and independent track visibility; tap-empty deselection; resizable Timeline; locked Preview viewport and unified object transform gestures; accurate aspect-ratio-preserving transforms; draggable contextual toolbar with Split/Delete; toolbar duplication audit (Trim vs Transform); Speed, Static Slow Motion, and Speed Curve UI; compact top area and workspace-first layout. New rule: minimize permanent UI chrome and maximize usable editing workspace without shrinking essential touch targets. Functional playback/retiming remains later-phase work; keyframe engine remains Phase 5.
 
 Record every meaningful product-direction change or clarification in this README in the same commit as the implementation/documentation change.
@@ -153,7 +154,7 @@ The following consolidated backlog records the user's latest on-device feedback.
 
 **Phase boundary:** video thumbnail presentation and its supporting bounded thumbnail extraction/cache are in Phase 3. Playback/frame scheduling is Phase 4; keyframe engine is Phase 5. Speed/slow-motion/curve UI may be cosmetic in Phase 3; functional retiming and rendered output are deferred to the appropriate engine phases.
 
-**Implementation status:** existing Phase 3 foundation and the rotation interaction fix are retained. CI #88 passed format, analysis, 42 tests, Debug APK build/upload, and Profile APK build/upload. User's latest device feedback identifies the refinements above as still open; do not mark Phase 3 complete until the revised checklist passes on-device and all required CI/build checks pass.
+**Implementation status (2026-12-30):** Phase 3 refinement is actively being implemented in small slices. Commits `68fa0c3` and `512fa70` move Split/Delete into the contextual toolbar, hide it when no clip is selected, distinguish Trim from Transform, and add tap-empty deselection. Commit `35e623a` adds a draggable Timeline-height divider and aspect-ratio-preserving object resize. Commit `22fa9ee` adds UI-only Speed, Slow Motion, and Speed Curve panels. Commit `44a93ee` adds collapsible track headers; commit `11b4a02` disables accidental Preview panning while retaining pinch zoom. CI run #92 passed formatting, analysis, and tests for its revision; later revisions are still being validated by CI. Physical-device acceptance is pending. Remaining Phase 3 work includes a unified gesture-aware transform affordance, draggable toolbar repositioning, video filmstrip thumbnails, compact top area, and further Preview gesture-isolation polish. Do not mark Phase 3 complete until all revised criteria pass on-device and CI/build checks pass.
 
 Terminology: a **track** is the horizontal lane; a **clip** is the media/object block within it. Trimming changes clip source/time boundaries; transforming changes object geometry.
 
@@ -170,7 +171,7 @@ For every phase:
 6. Update this README and `docs/ROADMAP.md` with evidence and remaining gaps.
 7. Advance only after every exit criterion for the active phase is demonstrated. CI success alone does not replace device acceptance.
 
-Current execution gate: Phase 1 and Phase 2 acceptance are confirmed. Phase 3 refinement is active by user direction even though CI run #75 was manually cancelled; that run is neither a pass nor a code failure. Complete Phase 3 and its device/CI exit criteria before beginning Phase 4 playback/frame scheduling. Continue the same sequential gate for Phases 5–8. Preserve existing work and backlog; do not silently discard or relabel incomplete work as complete.
+Current execution gate: Phase 1 and Phase 2 acceptance are confirmed. Phase 3 refinement is active. CI #88 passed the earlier foundation; CI #92 passed formatting, analysis, and tests for the first contextual-toolbar slice, while CI runs for subsequent revisions are still in progress. Do not treat an in-progress run as green. Complete all Phase 3 refinements and obtain revised Android device acceptance before beginning Phase 4 playback/frame scheduling. Continue the same sequential gate for Phases 5–8.
 
 ## Current phase
 
@@ -184,7 +185,7 @@ Current execution gate: Phase 1 and Phase 2 acceptance are confirmed. Phase 3 re
 
 **Next execution gate:** Phase 1 and Phase 2 device acceptance are confirmed. Phase 3 refinement is authorized to proceed despite the manually cancelled CI run #75; that run is neither a pass nor a code failure. Keep CI status explicit and do not treat cancellation as green. Keep all existing Phase 3 work and its UX backlog intact. Imported-media playback, real decoding, native rendering, effects, keyframes, audio mixing, and export remain later-phase work. Broad shared-storage permissions remain intentionally avoided.
 
-**Phase 3 — Editing workspace:** the model-driven foundation remains in progress. This implementation pass adds centered synchronized timeline scrolling, dynamic ruler labels/ticks, edge-to-edge preview/timeline panels, clip-edge trim/extend handles, long-press track reordering, preview zoom/pan, selected-object move/resize and rotation controls, editable text clip data, and overflow-menu app-bar actions. Automated checks and Android device acceptance remain pending. Contextual toolbar refinement and compact track-header polish remain open; the keyframe engine remains Phase 5.
+**Phase 3 — Editing workspace:** refinement implementation is active. The current code now includes contextual Split/Delete actions, hide-on-deselect behavior, empty-lane deselection, a resizable Timeline divider, aspect-ratio-preserving resize gestures, UI-only Speed/Slow Motion/Speed Curve panels, collapsible track headers, and a Preview viewport that no longer pans accidentally. CI #92 passed format/analyze/tests for its revision; CI for later commits and physical-device acceptance remain pending. Unified transform gestures, toolbar repositioning, video filmstrip thumbnails, compact top area, and further gesture isolation remain open. The keyframe engine remains Phase 5.
 
 Real playback/decoding, native rendering, effect graph, keyframes, audio mixing, and export remain later work.
 
@@ -233,7 +234,7 @@ Flutter-Frame has **9 phases total (Phase 0 through Phase 8)**:
 | 0 | Repository and build baseline | Complete |
 | 1 | Project model and timebase | Implementation complete; target-device acceptance pending |
 | 2 | Media library and import | Device checklist 7/7 passed, including confirmed force-stop/relaunch persistence; CI closeout pending |
-| 3 | CapCut-inspired editing workspace | Initial implementation in progress; refinement backlog preserved |
+| 3 | CapCut-inspired editing workspace | Refinement implementation active; CI and revised device acceptance pending |
 | 4 | Playback and frame scheduling | Not started |
 | 5 | Animation and effect graph | Not started |
 | 6 | Native renderer and GPU resource management | Not started |
