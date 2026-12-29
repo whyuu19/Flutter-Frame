@@ -10,6 +10,78 @@ A mobile-first video and motion editor built with Flutter.
 
 Use one shared project model for editing, preview, and export. Keep interactive preview responsive and apply a separate quality/resource policy to final export.
 
+## Non-negotiable product direction: AbsentMotion architecture + CapCut experience
+
+This is the established product direction, not a new proposal:
+
+**Flutter-Frame combines the architectural approach of AbsentMotion with the visual design and editing experience of CapCut. These references have different jobs and must never be conflated.**
+
+### 1. AbsentMotion is the engineering/architecture reference
+
+Study AbsentMotion (https://github.com/Comett1225/AbsentMotion) for engineering patterns and system organization, including:
+
+- Clear boundaries between presentation, editor state, project/scene data, media services, and rendering responsibilities.
+- A structured timeline/scene model that can be evaluated independently of widgets and screen layout.
+- Dedicated media-import and media-library workflows rather than putting file I/O and metadata work inside UI components.
+- Asynchronous, controlled work for media processing, project persistence, and other expensive operations.
+- A native rendering direction, including a deliberate boundary between the Flutter/Dart application layer and native C++/GPU work where appropriate.
+- Rendering concepts such as deterministic frame scheduling, effect/dependency graphs, resource lifetime management, caching, and explicit preview-versus-export policies.
+- Testable domain logic and replaceable services so platform I/O does not make core behavior difficult to test.
+
+These are architectural references and learning targets. They do **not** mean Flutter-Frame must reproduce AbsentMotion's exact module names, implementation, language choices, internal APIs, dependencies, or platform structure. Choose the implementation that fits Flutter-Frame's own requirements and validate it with tests and device measurements.
+
+### 2. CapCut is the visual/product-experience reference
+
+Study CapCut for how the user sees and operates the editor, including:
+
+- The overall mobile editing workspace and its visual hierarchy.
+- Preview canvas, timeline placement, track/layer presentation, and media-library access.
+- Contextual toolbars and editing controls that respond to the selected item.
+- Direct manipulation: selecting, dragging, trimming, splitting, zooming, and arranging timeline content.
+- Text, effects, transitions, keyframe, audio, and adjustment workflows as they are implemented over time.
+- Clear touch targets, compact use of screen space, understandable feedback, and a coherent editing flow.
+
+CapCut is a UX/design reference, not an instruction to copy its proprietary assets, branding, source code, or pixel-for-pixel interface. Flutter-Frame must have its own identity and implementation.
+
+### 3. How the two references fit together
+
+The architecture is the foundation underneath the experience:
+
+| Concern | Guiding reference | Flutter-Frame rule |
+|---|---|---|
+| Screen layout and editing workflow | CapCut | Build a familiar, mobile-first editing experience with original UI implementation |
+| Timeline and project data | AbsentMotion architecture | Keep canonical project/scene data independent from widget state |
+| Media import/library | AbsentMotion architecture | Use dedicated services, app-private asset management, metadata handling, and recoverable references |
+| Editing interactions | CapCut experience + independent domain logic | Make interactions feel direct while all edits update the shared project model |
+| Playback/frame scheduling | AbsentMotion architecture | Use controlled frame requests, cancellation, stale-result handling, and bounded work |
+| Effects and animation | AbsentMotion architecture + CapCut workflows | Build a typed, testable effect/keyframe model and expose it through contextual UX |
+| Native rendering/GPU resources | AbsentMotion architecture | Develop our own native boundary, renderer, resource lifecycle, and fallback strategy |
+| Preview and export | Both: architecture underneath, UX above | Share one project definition but use distinct responsiveness and quality/resource policies |
+
+### 4. Non-negotiable engineering rules
+
+1. **Do not let the UI become the engine.** Widgets present state and dispatch intent; domain/application services own editing operations and workflows.
+2. **Keep one canonical project model.** Timeline edits, preview evaluation, save/load, and export must describe the same project rather than maintain conflicting copies.
+3. **Keep expensive work off the UI thread.** Import, metadata extraction, decoding, rendering, and export must be asynchronous and bounded.
+4. **Separate services by responsibility.** Media import, media-library management, project storage/save queue, playback, rendering, and export should have clear contracts and replaceable implementations.
+5. **Design preview and export separately.** Preview prioritizes responsiveness; export prioritizes output quality and correctness. Both consume the same project/effect definitions.
+6. **Make time deterministic.** Use the project's canonical frame/timebase for timeline operations, frame scheduling, keyframes, and export timestamps.
+7. **Manage resources explicitly.** Textures, frames, decoded media, caches, and native resources need bounded lifetimes, cleanup, and memory-pressure handling.
+8. **Test boundaries independently.** Unit-test domain logic; test services with fakes; test widgets for interaction; and verify real Android picker, keyboard, media, playback, and performance behavior on-device.
+9. **Measure before optimizing.** Do not copy performance claims, cache sizes, or device assumptions from AbsentMotion. Benchmark Flutter-Frame on its actual target devices.
+10. **Preserve originality.** Reimplement ideas and general engineering patterns; do not copy proprietary source, artwork, branding, or protected UI assets.
+
+### 5. How this governs the roadmap
+
+- **Phases 0–3:** Establish the project model, persistence, media workflow, and CapCut-inspired editing workspace while keeping UI, domain, and data responsibilities separated.
+- **Phase 4:** Build playback and frame scheduling as an engine subsystem, not as ad-hoc timers or decoding inside widgets.
+- **Phase 5:** Build animation and the effect graph as reusable project data and evaluation logic, then expose controls through contextual editing UX.
+- **Phase 6:** Develop the independent native renderer and GPU resource manager behind a clear interface; do not make the UI depend on a particular backend.
+- **Phase 7:** Build audio and export as controlled pipelines using the same project/effect definitions as preview.
+- **Phase 8:** Validate the complete architecture and CapCut-inspired workflow with device benchmarks, lifecycle tests, recovery tests, and usability checks.
+
+**Priority rule:** the current phase order and exit criteria remain in force. This product direction does not authorize skipping Phase 2, discarding existing Phase 3 work, or prematurely starting later engine phases.
+
 ## Direction-change log
 
 Record every meaningful product-direction change or clarification in this README in the same commit as the implementation/documentation change.
@@ -20,6 +92,7 @@ Record every meaningful product-direction change or clarification in this README
 - **2026-12-30:** Phase 3 began ahead of Phase 2 completion using a model-driven placeholder timeline. Track reorder and continuous pinch zoom were added and covered by CI.
 - **2026-12-30:** User feedback backlog for the next Phase 3 UX pass: synchronize ruler labels/ticks with zoom; allow track reordering by long-pressing the track row itself instead of a separate handle; reduce/collapse track-name header width; move keyframe controls beside the playhead; add brief haptic feedback at drag start; build a contextual editing toolbar; and implement editable text content instead of creating an empty text track.
 - **2026-12-30:** User explicitly directed that Phase 2 must be completed before continuing Phase 3 refinement. Phase 3 UX feedback remains preserved as backlog. The media picker now supports multiple selections in one session, and schema-v1 migration plus imported-metadata persistence have dedicated tests.
+- **2026-12-30:** Reconfirmed and expanded the non-negotiable product direction: AbsentMotion is the architecture/engineering reference; CapCut is the visual design and editing-experience reference. These roles are separate, and the detailed rules and phase mapping are documented in the dedicated section below.
 - **2026-12-30:** Resume Phase 2 before expanding Phase 3: import video, image, and audio into an app-private project media library, persist metadata/thumbnail references, and make imported assets placeable on the model-driven timeline. Keep the Phase 3 UX backlog intact; do not treat it as Phase 2 scope.
 
 ## Current phase
