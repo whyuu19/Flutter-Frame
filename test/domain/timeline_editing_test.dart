@@ -62,6 +62,42 @@ void main() {
     expect(trimmed.validate(), isEmpty);
   });
 
+  test('extends a generated clip start without making source time negative', () {
+    final generated = EditorProject(
+      id: 'generated-project',
+      name: 'Generated clip',
+      width: 1920,
+      height: 1080,
+      frameRateNumerator: 30,
+      durationFrames: 300,
+      tracks: const [
+        TimelineTrack(
+          id: 'shape-track',
+          name: 'Shape',
+          kind: TrackKind.shape,
+          clips: [
+            TimelineClip(
+              id: 'shape-clip',
+              startFrame: 30,
+              durationFrames: 90,
+            ),
+          ],
+        ),
+      ],
+    );
+    final extended = TimelineEditing.trimClipStart(
+      generated,
+      trackId: 'shape-track',
+      clipId: 'shape-clip',
+      deltaFrames: -15,
+    );
+    final clip = extended.tracks.single.clips.single;
+    expect(clip.startFrame, 15);
+    expect(clip.durationFrames, 105);
+    expect(clip.sourceInFrame, 0);
+    expect(extended.validate(), isEmpty);
+  });
+
   test('trims clip end without allowing a zero duration', () {
     final trimmed = TimelineEditing.trimClipEnd(
       _project(),

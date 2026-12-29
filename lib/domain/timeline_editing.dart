@@ -30,13 +30,23 @@ class TimelineEditing {
       final minimumDelta = -clip.startFrame;
       final maximumDelta = clip.durationFrames - 1;
       final delta = deltaFrames.clamp(minimumDelta, maximumDelta).toInt();
-      final sourceDelta = delta.clamp(-clip.sourceInFrame, maximumDelta).toInt();
-      final actualDelta = sourceDelta.clamp(minimumDelta, maximumDelta).toInt();
+
+      // Generated clips have no source headroom to preserve, so their leading
+      // edge can extend back to frame zero. Imported temporal media is limited
+      // by its source in-point and must never acquire a negative source frame.
+      final sourceBacked = clip.assetId != null;
+      final sourceDelta = sourceBacked
+          ? delta.clamp(-clip.sourceInFrame, maximumDelta).toInt()
+          : delta;
+      final actualDelta =
+          sourceDelta.clamp(minimumDelta, maximumDelta).toInt();
       return _copyClip(
         clip,
         startFrame: clip.startFrame + actualDelta,
         durationFrames: clip.durationFrames - actualDelta,
-        sourceInFrame: clip.sourceInFrame + actualDelta,
+        sourceInFrame: sourceBacked
+            ? clip.sourceInFrame + actualDelta
+            : clip.sourceInFrame,
       );
     });
   }
