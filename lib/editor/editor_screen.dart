@@ -1655,18 +1655,24 @@ class _EditorScreenState extends State<EditorScreen> {
                                       Positioned(
                                         right: 4,
                                         top: 4,
-                                        child: GestureDetector(
+                                        child: Listener(
                                           key: const ValueKey(
                                             'preview-object-rotation-handle',
                                           ),
                                           behavior: HitTestBehavior.opaque,
-                                          onPanStart: (_) => _beginObjectDrag(),
-                                          onPanUpdate: (details) =>
-                                              _rotateSelectedObject(details.delta.dx),
-                                          onPanEnd: (_) => _finishObjectDrag(),
+                                          onPointerDown: (_) =>
+                                              _beginObjectDrag(),
+                                          onPointerMove: (event) =>
+                                              _rotateSelectedObject(
+                                            event.delta.dx,
+                                          ),
+                                          onPointerUp: (_) =>
+                                              _finishObjectDrag(),
+                                          onPointerCancel: (_) =>
+                                              _finishObjectDrag(),
                                           child: Container(
-                                            width: 18,
-                                            height: 18,
+                                            width: 24,
+                                            height: 24,
                                             decoration: BoxDecoration(
                                               color: const Color(0xFF64C7B8),
                                               border: Border.all(
@@ -1677,7 +1683,7 @@ class _EditorScreenState extends State<EditorScreen> {
                                             ),
                                             child: const Icon(
                                               Icons.rotate_right_rounded,
-                                              size: 12,
+                                              size: 14,
                                               color: Colors.black87,
                                             ),
                                           ),
