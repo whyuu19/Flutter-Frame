@@ -1,6 +1,6 @@
 # Flutter-Frame Development Roadmap
 
-> Status: Phase 1 target-device force-stop/relaunch persistence is confirmed passed; Phase 2's user-reported device checklist passed 7/7 including persistence; Phase 3 refinement is held pending CI closeout.
+> Status: Phase 1 target-device force-stop/relaunch persistence is confirmed passed; Phase 2's user-reported device checklist passed 7/7 including persistence; Phase 3 refinement is active by user direction. CI run #75 was manually cancelled and is not a pass or a code failure.
 > Last updated: 2026-12-30
 
 ## Overall phase tracker
@@ -10,16 +10,16 @@ There are **9 phases in total: Phase 0–Phase 8**. Completion is based on demon
 | Phase | Name | Status |
 |---|---|---|
 | 0 | Repository and build baseline | **Complete** |
-| 1 | Project model and timebase | **Implementation complete; device acceptance pending** |
-| 2 | Media library and import | **Device checklist 7/7 passed; explicit restart scope and CI packaging closeout pending** |
-| 3 | Editing workspace | **Initial implementation in progress; refinement paused behind Phase 2** |
+| 1 | Project model and timebase | **Implementation complete; target-device restart acceptance passed** |
+| 2 | Media library and import | **User-reported device checklist 7/7 passed; CI closeout separate** |
+| 3 | Editing workspace | **Initial implementation in progress; refinement active** |
 | 4 | Playback and frame scheduling | **Not started** |
 | 5 | Animation and effect graph | **Not started** |
 | 6 | Native renderer and GPU resource management | **Not started** |
 | 7 | Audio and export pipeline | **Not started** |
 | 8 | Stabilization and performance | **Not started** |
 
-Execution order: the user-reported Phase 2 device checklist is 7/7 passed. Before Phase 3 refinement begins, confirm the current CI workflow is green; Phase 1 force-stop/relaunch persistence acceptance is now confirmed passed by the user. Preserve all existing Phase 3 work and the UX backlog; then progress through Phases 4–8 in order.
+Execution order: Phase 2's user-reported device checklist is 7/7 passed, including force-stop/relaunch persistence. The user authorized Phase 3 refinement to proceed while CI run #75 is manually cancelled; cancellation is not a green result and must not be described as a code failure. Preserve all existing Phase 3 work and the UX backlog; then progress through Phases 4–8 in order.
 
 ## Product north star
 - **Workspace/UX:** CapCut-inspired mobile editing workflow.
@@ -144,7 +144,7 @@ Exit criteria and evidence:
 - **Acceptance detail:** the user confirmed the persistence test included an explicit app force-stop followed by relaunch, and the project plus imported media remained available. The process-restart acceptance is therefore confirmed passed.
 
 ## Phase 3 — CapCut-inspired editing workspace
-**Status: INITIAL MODEL-DRIVEN FOUNDATION PRESENT; REFINEMENT HELD until CI closeout is green. Phase 1 process-restart and Phase 2 device acceptance are confirmed passed.**
+**Status: INITIAL MODEL-DRIVEN FOUNDATION PRESENT; REFINEMENT ACTIVE by user direction. Phase 1 process-restart and Phase 2 device acceptance are confirmed passed. CI run #75 was manually cancelled, not passed or failed by code.**
 
 Implemented foundation:
 - Shared model-driven timeline for clip selection/move/split/trim/delete.
@@ -160,6 +160,8 @@ User-requested UX backlog — preserve this list for the next Phase 3 refinement
 5. Add a short haptic confirmation at the beginning of clip/track dragging.
 6. Replace the generic/basic toolbar with contextual tools that actually operate on the selected item.
 7. Implement real text editing: text content model, editor controls, and preview rendering; do not merely create an empty text track.
+8. Enlarge the pink playhead touch target so it can be grabbed reliably when positioned close to the timeline's left edge.
+9. Fix the overlapping controls in the editor's top-left/top app-bar action area, keeping all actions reachable without collision.
 
 Still pending:
 - Real media-backed clips and thumbnails (Phase 2 dependency), moving clips between tracks, waveforms, snapping, richer transform controls, and device workflow verification.
@@ -215,7 +217,7 @@ Phase 8 Stabilization
 - **2026-12-30:** Reconfirmed and documented in detail that AbsentMotion is the architecture/engineering reference and CapCut is the visual design/editing-experience reference. The two roles, engineering rules, and phase implications are explicitly separated in the binding product-direction section above.
 - **2026-12-30:** Return to Phase 2 before expanding Phase 3: implement Android SAF-based video/image/audio import, app-private persistence, metadata/thumbnails, project library, and timeline placement.
 - **2026-12-30:** User-reported Phase 2 Android device checklist passed 7/7: video, image, and audio import; multi-select; timeline insertion; persistence; and picker cancellation. The user confirmed persistence included an explicit process force-stop/relaunch, with project and imported media available afterward.
-- **2026-12-30:** Before Phase 3 refinement, confirm CI is green. Phase 1 target-device force-stop/relaunch acceptance is confirmed passed. Preserve the existing Phase 3 implementation and all recorded UX backlog; do not begin Phase 4 playback early.
+- **2026-12-30:** Phase 3 refinement is authorized to proceed despite CI run #75 being manually cancelled; cancellation is neither a green result nor a code failure. Phase 1 target-device force-stop/relaunch acceptance and Phase 2 device acceptance are confirmed passed. Preserve the existing Phase 3 implementation and all recorded UX backlog; do not begin Phase 4 playback early.
 
 ## Cross-phase issue — keyboard responsiveness
 
