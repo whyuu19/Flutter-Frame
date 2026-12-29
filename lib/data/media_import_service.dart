@@ -40,11 +40,9 @@ class FileSystemMediaImportService implements MediaImportService {
       TrackKind.audio => FileType.audio,
       _ => throw ArgumentError('Only video, image, and audio can be imported.'),
     };
-    final pickedFiles = await FilePicker.pickFiles(
-      type: fileType,
-      allowMultiple: true,
-      withData: false,
-    );
+    // file_picker v13 selects multiple files by default; the legacy
+    // allowMultiple/withData arguments were removed in v13.
+    final pickedFiles = await FilePicker.pickFiles(type: fileType);
     if (pickedFiles.isEmpty) return const [];
 
     final documents = await getApplicationDocumentsDirectory();
