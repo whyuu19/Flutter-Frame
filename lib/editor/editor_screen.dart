@@ -58,7 +58,7 @@ class _EditorScreenState extends State<EditorScreen> {
   EditorProject? _objectDragBefore;
   bool _objectDragChanged = false;
   TransformData? _objectGestureStartTransform;
-  double _toolbarOffsetY = 0;
+  Offset _toolbarOffset = Offset.zero;
   double _previewZoom = 1;
   final List<EditorProject> _undoStack = [];
   final List<EditorProject> _redoStack = [];
@@ -2530,7 +2530,7 @@ class _EditorScreenState extends State<EditorScreen> {
 
     return Transform.translate(
       key: const ValueKey('contextual-toolbar'),
-      offset: Offset(0, _toolbarOffsetY),
+      offset: _toolbarOffset,
       child: Container(
         height: 62,
         decoration: const BoxDecoration(
@@ -2542,11 +2542,16 @@ class _EditorScreenState extends State<EditorScreen> {
             GestureDetector(
               key: const ValueKey('contextual-toolbar-drag-handle'),
               behavior: HitTestBehavior.opaque,
-              onVerticalDragUpdate: (details) {
+              onPanUpdate: (details) {
                 setState(() {
-                  _toolbarOffsetY = (_toolbarOffsetY + details.delta.dy)
-                      .clamp(-110.0, 0.0)
-                      .toDouble();
+                  _toolbarOffset = Offset(
+                    (_toolbarOffset.dx + details.delta.dx)
+                        .clamp(-80.0, 80.0)
+                        .toDouble(),
+                    (_toolbarOffset.dy + details.delta.dy)
+                        .clamp(-110.0, 0.0)
+                        .toDouble(),
+                  );
                 });
               },
               child: const SizedBox(
