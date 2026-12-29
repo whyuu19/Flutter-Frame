@@ -31,7 +31,7 @@ Implemented:
 - Unit tests for frame math, JSON round-trip, schema rejection, invalid relationships, repository round-trip, replacement, missing projects, deletion, and path validation.
 
 Remaining:
-- Connect the repository to an application documents directory and editor lifecycle.
+- Add focused widget tests for project create/save/reopen interactions.
 - Define migration handling before schema version 2.
 - Add deterministic timeline evaluation and media/source-range validation.
 - Exercise persistence through app restart on the target Android device.
@@ -82,9 +82,9 @@ Phase 8 Stabilization
 
 ## Current status snapshot — 2026-12-29
 - **Complete:** Phase 0 CI/build baseline (run 52522500868).
-- **In progress:** Phase 1 models, timebase, and filesystem repository foundation.
+- **In progress:** Phase 1 models, timebase, filesystem repository, and initial editor persistence integration.
 - **Prototype only:** editor screen, preview artwork, transport controls, timeline mock, and tool strip.
-- **Not implemented:** app-integrated persistence, media import, real timeline editing, video decoding/playback, native rendering, effect graph, keyframes, audio mixing, and export.
+- **Not implemented:** media import, full clip editing, video decoding/playback, native rendering, effect graph, keyframes, audio mixing, and export.
 
 ## Decision log
 - **2026-12-29:** CapCut-inspired workspace/UX with independently implemented AbsentMotion-inspired rendering architecture; preview responsiveness and final export quality use separate policies over one project model.

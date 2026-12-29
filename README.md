@@ -24,7 +24,7 @@ Record every meaningful product-direction change or clarification in this README
 ## Current phase
 **Phase 0 complete:** CI passed formatting, analysis, widget tests, Android debug APK build, and artifact upload ([run 52522500868](https://github.com/whyuu19/Flutter-Frame/actions/runs/52522500868)).
 
-**Phase 1 in progress:** serializable project models, integer-frame timebase, and a filesystem repository are implemented as domain/data foundations. The repository writes JSON documents through a temporary file and same-directory rename, validates project relationships, and supports load/list/delete. The editor integration is being added with app-documents storage and New / Save / Open actions. Real media import, playback, rendering, and export are not implemented.
+**Phase 1 in progress:** serializable project models, integer-frame timebase, and a filesystem repository are implemented as domain/data foundations. The repository writes JSON documents through a temporary file and same-directory rename, validates project relationships, and supports load/list/delete. The editor now has New / Save / Open actions backed by the application documents directory. Visible timeline layers and timing are serialized into the shared project model. Real media import, playback, rendering, and export are not implemented.
 
 - Android launcher icon source: `assets/app_icon.svg`, rendered and generated into Android resources during CI.
 

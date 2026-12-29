@@ -1,4 +1,10 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:path_provider/path_provider.dart';
+
+import 'data/project_repository.dart';
+import 'domain/project_model.dart';
 
 void main() {
   runApp(const FlutterFrameApp());
@@ -6,6 +12,183 @@ void main() {
 
 class FlutterFrameApp extends StatelessWidget {
   const FlutterFrameApp({super.key});
+
+
+  @override
+  void initState() {
+    super.initState();
+    _initializeStorage();
+  }
+
+  Future<void> _initializeStorage() async {
+    try {
+      final documents = await getApplicationDocumentsDirectory();
+      _repository = ProjectRepository(
+        directory: Directory(documents.path + '/flutter_frame/projects'),
+      );
+      _projectId = 'project_' + DateTime.now().microsecondsSinceEpoch.toString();
+      if (mounted) setState(() => _storageReady = true);
+    } catch (error) {
+      _showMessage('Penyimpanan belum siap: ' + error.toString());
+    }
+  }
+
+  EditorProject _createProjectModel() {
+    const fps = 30;
+    final totalFrames = (_duration * fps).round();
+    final tracks = <TimelineTrack>[];
+    for (var i = 0; i < _layers.length; i++) {
+      final layer = _layers[i];
+      final kind = switch (layer.type) {
+        'VIDEO' => TrackKind.video,
+        'AUDIO' => TrackKind.audio,
+        'IMAGE' => TrackKind.image,
+        'TEXT' => TrackKind.text,
+        'SHAPE' => TrackKind.shape,
+        _ => TrackKind.adjustment,
+      };
+      final start = (layer.start * fps).round().clamp(0, totalFrames - 1);
+      final length = (layer.length * fps).round().clamp(1, totalFrames - start);
+      tracks.add(TimelineTrack(
+        id: _projectId + '_track_' + i.toString(),
+        name: layer.name,
+        kind: kind,
+        clips: [TimelineClip(
+          id: _projectId + '_clip_' + i.toString(),
+          startFrame: start,
+          durationFrames: length,
+        )],
+      ));
+    }
+    return EditorProject(
+      id: _projectId,
+      name: _projectName,
+      width: 1920,
+      height: 1080,
+      frameRateNumerator: fps,
+      durationFrames: totalFrames,
+      tracks: tracks,
+    );
+  }
+
+  Future<void> _saveProject() async {
+    if (!_storageReady || _storageBusy) return;
+    setState(() => _storageBusy = true);
+    try {
+      await _repository.save(_createProjectModel());
+      _showMessage('Project tersimpan: ' + _projectName);
+    } catch (error) {
+      _showMessage('Gagal menyimpan project: ' + error.toString());
+    } finally {
+      if (mounted) setState(() => _storageBusy = false);
+    }
+  }
+
+  Future<void> _newProject() async {
+    final controller = TextEditingController(text: 'Untitled composition');
+    final name = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('New composition'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          decoration: const InputDecoration(labelText: 'Project name'),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, controller.text.trim()),
+            child: const Text('Create'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (name == null || name.isEmpty) return;
+    await _saveProject();
+    setState(() {
+      _projectId = 'project_' + DateTime.now().microsecondsSinceEpoch.toString();
+      _projectName = name;
+      _duration = 15;
+      _playhead = 0;
+      _selectedLayer = 0;
+      _layers
+        ..clear()
+        ..addAll([
+          _EditorLayer(name: 'Text • Title', type: 'TEXT', start: 0, length: 5.5),
+          _EditorLayer(name: 'Shape • Accent', type: 'SHAPE', start: 1.2, length: 7.0),
+          _EditorLayer(name: 'Footage', type: 'VIDEO', start: 0, length: 15),
+          _EditorLayer(name: 'Background', type: 'COLOR', start: 0, length: 15),
+        ]);
+    });
+    await _saveProject();
+  }
+
+  Future<void> _openProject() async {
+    if (!_storageReady || _storageBusy) return;
+    setState(() => _storageBusy = true);
+    try {
+      final ids = await _repository.listProjectIds();
+      final projects = <EditorProject>[];
+      for (final id in ids) {
+        final project = await _repository.load(id);
+        if (project != null) projects.add(project);
+      }
+      if (!mounted) return;
+      final selected = await showDialog<EditorProject>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Open project'),
+          content: SizedBox(
+            width: double.maxFinite,
+            child: projects.isEmpty
+                ? const Text('Belum ada project tersimpan.')
+                : ListView(
+                    shrinkWrap: true,
+                    children: projects.reversed.map((project) => ListTile(
+                      title: Text(project.name),
+                      subtitle: Text(project.width.toString() + ' × ' +
+                          project.height.toString() + ' • ' +
+                          (project.durationFrames ~/ project.frameRateNumerator).toString() + 's'),
+                      onTap: () => Navigator.pop(context, project),
+                    )).toList(),
+                  ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context), child: const Text('Close')),
+          ],
+        ),
+      );
+      if (selected == null) return;
+      setState(() {
+        _projectId = selected.id;
+        _projectName = selected.name;
+        _duration = selected.durationFrames /
+            selected.frameRateNumerator * selected.frameRateDenominator;
+        _layers
+          ..clear()
+          ..addAll(selected.tracks.map((track) {
+            final clip = track.clips.isEmpty ? null : track.clips.first;
+            return _EditorLayer(
+              name: track.name,
+              type: track.kind.name.toUpperCase(),
+              start: (clip?.startFrame ?? 0) /
+                  selected.frameRateNumerator * selected.frameRateDenominator,
+              length: (clip?.durationFrames ?? selected.durationFrames) /
+                  selected.frameRateNumerator * selected.frameRateDenominator,
+            );
+          }));
+        _playhead = 0;
+        _selectedLayer = 0;
+      });
+      _showMessage('Project dibuka: ' + selected.name);
+    } catch (error) {
+      _showMessage('Gagal membuka project: ' + error.toString());
+    } finally {
+      if (mounted) setState(() => _storageBusy = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -34,7 +217,12 @@ class EditorScreen extends StatefulWidget {
 }
 
 class _EditorScreenState extends State<EditorScreen> {
-  static const _duration = 15.0;
+  double _duration = 15.0;
+  bool _storageReady = false;
+  bool _storageBusy = false;
+  late ProjectRepository _repository;
+  String _projectId = '';
+  String _projectName = 'Untitled composition';
   double _playhead = 2.4;
   bool _playing = false;
   int _selectedLayer = 0;
@@ -55,10 +243,13 @@ class _EditorScreenState extends State<EditorScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text('FLUTTER FRAME', style: TextStyle(fontSize: 13, letterSpacing: 1.8, fontWeight: FontWeight.w800)),
-            Text('Untitled composition', style: TextStyle(fontSize: 11, color: Colors.white54)),
+            Text(_projectName, style: TextStyle(fontSize: 11, color: Colors.white54)),
           ],
         ),
         actions: [
+          IconButton(tooltip: 'Open project', onPressed: (!_storageReady || _storageBusy) ? null : _openProject, icon: const Icon(Icons.folder_open_outlined)),
+          IconButton(tooltip: 'Save project', onPressed: (!_storageReady || _storageBusy) ? null : _saveProject, icon: const Icon(Icons.save_outlined)),
+          IconButton(tooltip: 'New project', onPressed: (!_storageReady || _storageBusy) ? null : _newProject, icon: const Icon(Icons.add_box_outlined)),
           IconButton(tooltip: 'Undo', onPressed: () {}, icon: const Icon(Icons.undo)),
           IconButton(tooltip: 'Redo', onPressed: () {}, icon: const Icon(Icons.redo)),
           Padding(
