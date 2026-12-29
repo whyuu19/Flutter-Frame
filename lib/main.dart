@@ -47,8 +47,8 @@ class FlutterFrameApp extends StatelessWidget {
         'SHAPE' => TrackKind.shape,
         _ => TrackKind.adjustment,
       };
-      final start = (layer.start * fps).round().clamp(0, totalFrames - 1);
-      final length = (layer.length * fps).round().clamp(1, totalFrames - start);
+      final start = (layer.start * fps).round().clamp(0, totalFrames - 1).toInt();
+      final length = (layer.length * fps).round().clamp(1, totalFrames - start).toInt();
       tracks.add(TimelineTrack(
         id: _projectId + '_track_' + i.toString(),
         name: layer.name,
