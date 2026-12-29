@@ -110,8 +110,6 @@ void main() {
     expect(await repository.listProjectIds(), hasLength(1));
   });
 
-}
-
   testWidgets('timeline split, undo, redo, and delete update the visible clips',
       (tester) async {
     final repository = _MemoryProjectStore();
@@ -144,3 +142,4 @@ void main() {
     final saved = await repository.load(projects.single);
     expect(saved!.tracks.first.clips, hasLength(1));
   });
+}
