@@ -2347,7 +2347,13 @@ class _EditorScreenState extends State<EditorScreen> {
           mainAxisAlignment: MainAxisAlignment.center,
           children: tools.map((tool) {
             final selected = _activeTool == tool.$1;
-            return InkWell(
+            return Tooltip(
+              message: tool.$1 == 'Split'
+                  ? 'Split clip'
+                  : tool.$1 == 'Delete'
+                      ? 'Delete clip'
+                      : tool.$1,
+              child: InkWell(
               key: tool.$1 == 'Edit text' || tool.$1 == 'Text'
                   ? const ValueKey('editor-text-action')
                   : ValueKey('editor-tool-' + tool.$1.toLowerCase()),
@@ -2408,6 +2414,7 @@ class _EditorScreenState extends State<EditorScreen> {
                     ),
                   ],
                 ),
+              ),
               ),
             );
           }).toList(),
