@@ -57,6 +57,8 @@ class _EditorScreenState extends State<EditorScreen> {
       TransformationController();
   EditorProject? _objectDragBefore;
   bool _objectDragChanged = false;
+  TransformData? _objectGestureStartTransform;
+  double _toolbarOffsetY = 0;
   final List<EditorProject> _undoStack = [];
   final List<EditorProject> _redoStack = [];
   EditorProject? _dragBefore;
@@ -632,60 +634,22 @@ class _EditorScreenState extends State<EditorScreen> {
     _objectDragChanged = true;
   }
 
-  void _moveSelectedObject(Offset delta) {
-    final clip = _findClip(_selectedTrackId, _selectedClipId);
-    if (clip == null) return;
+  void _applyObjectGesture(ScaleUpdateDetails details) {
+    final start = _objectGestureStartTransform;
+    if (start == null) return;
     final zoom = _previewTransformationController.value
         .getMaxScaleOnAxis()
         .clamp(0.1, 10.0);
-    final transform = clip.transform;
+    final scale = details.scale.clamp(0.25, 4.0).toDouble();
     _updateSelectedTransform(
       TransformData(
-        x: transform.x + delta.dx / zoom,
-        y: transform.y + delta.dy / zoom,
-        scaleX: transform.scaleX,
-        scaleY: transform.scaleY,
-        rotationDegrees: transform.rotationDegrees,
-        opacity: transform.opacity,
-      ),
-    );
-  }
-
-  void _resizeSelectedObject(Offset delta) {
-    final clip = _findClip(_selectedTrackId, _selectedClipId);
-    if (clip == null) return;
-    final zoom = _previewTransformationController.value
-        .getMaxScaleOnAxis()
-        .clamp(0.1, 10.0);
-    final transform = clip.transform;
-    // Scale both axes by one factor so the object's aspect ratio is preserved.
-    final factor = (1 + (delta.dx + delta.dy) / (180 * zoom))
-        .clamp(0.8, 1.2)
-        .toDouble();
-    _updateSelectedTransform(
-      TransformData(
-        x: transform.x,
-        y: transform.y,
-        scaleX: (transform.scaleX * factor).clamp(0.25, 4.0).toDouble(),
-        scaleY: (transform.scaleY * factor).clamp(0.25, 4.0).toDouble(),
-        rotationDegrees: transform.rotationDegrees,
-        opacity: transform.opacity,
-      ),
-    );
-  }
-
-  void _rotateSelectedObject(double deltaDx) {
-    final clip = _findClip(_selectedTrackId, _selectedClipId);
-    if (clip == null) return;
-    final transform = clip.transform;
-    _updateSelectedTransform(
-      TransformData(
-        x: transform.x,
-        y: transform.y,
-        scaleX: transform.scaleX,
-        scaleY: transform.scaleY,
-        rotationDegrees: transform.rotationDegrees + deltaDx * 0.8,
-        opacity: transform.opacity,
+        x: start.x + details.focalPointDelta.dx / zoom,
+        y: start.y + details.focalPointDelta.dy / zoom,
+        scaleX: (start.scaleX * scale).clamp(0.25, 4.0).toDouble(),
+        scaleY: (start.scaleY * scale).clamp(0.25, 4.0).toDouble(),
+        rotationDegrees:
+            start.rotationDegrees + details.rotation * 180 / math.pi,
+        opacity: start.opacity,
       ),
     );
   }
@@ -1576,7 +1540,7 @@ class _EditorScreenState extends State<EditorScreen> {
                   minScale: 0.5,
                   maxScale: 4,
                   panEnabled: false,
-                  scaleEnabled: true,
+                  scaleEnabled: false,
                   boundaryMargin: const EdgeInsets.all(120),
                   child: Container(
                     decoration: const BoxDecoration(
@@ -1645,10 +1609,19 @@ class _EditorScreenState extends State<EditorScreen> {
                                         key: const ValueKey(
                                           'preview-selected-object',
                                         ),
-                                        onPanStart: (_) => _beginObjectDrag(),
-                                        onPanUpdate: (details) =>
-                                            _moveSelectedObject(details.delta),
-                                        onPanEnd: (_) => _finishObjectDrag(),
+                                        onScaleStart: (_) {
+                                          _beginObjectDrag();
+                                          _objectGestureStartTransform =
+                                              _findClip(
+                                            _selectedTrackId,
+                                            _selectedClipId,
+                                          )?.transform;
+                                        },
+                                        onScaleUpdate: _applyObjectGesture,
+                                        onScaleEnd: (_) {
+                                          _objectGestureStartTransform = null;
+                                          _finishObjectDrag();
+                                        },
                                         child: Container(
                                           constraints: const BoxConstraints(
                                             minWidth: 100,
@@ -1686,70 +1659,34 @@ class _EditorScreenState extends State<EditorScreen> {
                                       ),
                                       Positioned(
                                         right: 4,
-                                        top: 4,
-                                        child: Listener(
-                                          key: const ValueKey(
-                                            'preview-object-rotation-handle',
-                                          ),
-                                          behavior: HitTestBehavior.opaque,
-                                          onPointerDown: (_) =>
-                                              _beginObjectDrag(),
-                                          onPointerMove: (event) =>
-                                              _rotateSelectedObject(
-                                            event.delta.dx,
-                                          ),
-                                          onPointerUp: (_) =>
-                                              _finishObjectDrag(),
-                                          onPointerCancel: (_) =>
-                                              _finishObjectDrag(),
-                                          child: Container(
-                                            width: 24,
-                                            height: 24,
-                                            decoration: BoxDecoration(
-                                              color: const Color(0xFF64C7B8),
-                                              border: Border.all(
-                                                color: Colors.white,
-                                                width: 1.2,
-                                              ),
-                                              shape: BoxShape.circle,
-                                            ),
-                                            child: const Icon(
-                                              Icons.rotate_right_rounded,
-                                              size: 14,
-                                              color: Colors.black87,
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                      Positioned(
-                                        right: 4,
                                         bottom: 4,
-                                        child: GestureDetector(
-                                          key: const ValueKey(
-                                            'preview-object-resize-handle',
-                                          ),
-                                          onPanStart: (_) =>
-                                              _beginObjectDrag(),
-                                          onPanUpdate: (details) =>
-                                              _resizeSelectedObject(
-                                            details.delta,
-                                          ),
-                                          onPanEnd: (_) => _finishObjectDrag(),
+                                        child: IgnorePointer(
                                           child: Container(
-                                            width: 18,
-                                            height: 18,
+                                            key: const ValueKey(
+                                              'preview-unified-transform-control',
+                                            ),
+                                            width: 25,
+                                            height: 25,
                                             decoration: BoxDecoration(
-                                              color: _accent,
+                                              color: Colors.black.withValues(
+                                                alpha: 0.32,
+                                              ),
                                               border: Border.all(
-                                                color: Colors.white,
-                                                width: 1.2,
+                                                color: Colors.white38,
+                                                width: 1,
                                               ),
                                               borderRadius:
-                                                  BorderRadius.circular(4),
+                                                  BorderRadius.circular(7),
+                                            ),
+                                            child: const Icon(
+                                              Icons.open_with_rounded,
+                                              size: 15,
+                                              color: Colors.white70,
                                             ),
                                           ),
                                         ),
                                       ),
+
                                     ],
                                   ),
                                 ),
@@ -2269,16 +2206,63 @@ class _EditorScreenState extends State<EditorScreen> {
                                             )
                                           : null,
                                     ),
-                                    child: Text(
-                                      clip.text?.isNotEmpty == true
-                                          ? clip.text!
-                                          : track.name,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.clip,
-                                      style: const TextStyle(
-                                        fontSize: 9,
-                                        fontWeight: FontWeight.w700,
-                                      ),
+                                    child: Stack(
+                                      fit: StackFit.expand,
+                                      children: [
+                                        if (track.kind == TrackKind.video &&
+                                            clip.assetId != null &&
+                                            _project.assets
+                                                    .where((asset) =>
+                                                        asset.id ==
+                                                        clip.assetId)
+                                                    .firstOrNull
+                                                    ?.thumbnailUri !=
+                                                null)
+                                          ClipRRect(
+                                            borderRadius:
+                                                BorderRadius.circular(5),
+                                            child: Image.file(
+                                              File(
+                                                _project.assets
+                                                    .firstWhere((asset) =>
+                                                        asset.id ==
+                                                        clip.assetId)
+                                                    .thumbnailUri!,
+                                              ),
+                                              fit: BoxFit.cover,
+                                              errorBuilder: (_, __, ___) =>
+                                                  const ColoredBox(
+                                                color: Color(0xFF26384C),
+                                              ),
+                                            ),
+                                          ),
+                                        Container(
+                                          alignment: Alignment.centerLeft,
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 8,
+                                          ),
+                                          color: Colors.black.withValues(
+                                            alpha: 0.24,
+                                          ),
+                                          child: Text(
+                                            clip.text?.isNotEmpty == true
+                                                ? clip.text!
+                                                : track.name,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.clip,
+                                            style: const TextStyle(
+                                              fontSize: 9,
+                                              fontWeight: FontWeight.w700,
+                                              shadows: [
+                                                Shadow(
+                                                  color: Colors.black87,
+                                                  blurRadius: 3,
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                      ],
                                     ),
                                   ),
                                 ),
@@ -2460,17 +2444,42 @@ class _EditorScreenState extends State<EditorScreen> {
       ('Layers', Icons.layers_outlined),
     ];
 
-    return Container(
-      height: 62,
-      decoration: const BoxDecoration(
-        color: _panel,
-        border: Border(top: BorderSide(color: Colors.white10)),
-      ),
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
+    return Transform.translate(
+      offset: Offset(0, _toolbarOffsetY),
+      child: Container(
+        height: 62,
+        decoration: const BoxDecoration(
+          color: _panel,
+          border: Border(top: BorderSide(color: Colors.white10)),
+        ),
         child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: tools.map((tool) {
+          children: [
+            GestureDetector(
+              key: const ValueKey('contextual-toolbar-drag-handle'),
+              behavior: HitTestBehavior.opaque,
+              onVerticalDragUpdate: (details) {
+                setState(() {
+                  _toolbarOffsetY = (_toolbarOffsetY + details.delta.dy)
+                      .clamp(-110.0, 0.0)
+                      .toDouble();
+                });
+              },
+              child: const SizedBox(
+                width: 28,
+                height: 62,
+                child: Icon(
+                  Icons.drag_indicator_rounded,
+                  size: 17,
+                  color: Colors.white38,
+                ),
+              ),
+            ),
+            Expanded(
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: tools.map((tool) {
             final selected = _activeTool == tool.$1;
             return Tooltip(
               message: tool.$1 == 'Split'
@@ -2547,7 +2556,11 @@ class _EditorScreenState extends State<EditorScreen> {
               ),
               ),
             );
-          }).toList(),
+                  }).toList(),
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );
