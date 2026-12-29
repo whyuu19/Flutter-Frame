@@ -144,7 +144,7 @@ Exit criteria and evidence:
 - **Acceptance detail:** the user confirmed the persistence test included an explicit app force-stop followed by relaunch, and the project plus imported media remained available. The process-restart acceptance is therefore confirmed passed.
 
 ## Phase 3 — CapCut-inspired editing workspace
-**Status: REFINEMENT IMPLEMENTATION ACTIVE.** Phase 1 process-restart and Phase 2 device acceptance are confirmed passed. The current Phase 3 code includes contextual Split/Delete, hide-on-deselect, tap-empty deselection, Timeline resizing, aspect-ratio-preserving object resize, UI-only speed panels, collapsible track headers, and Preview pan lock. CI #92 passed formatting, analysis, and tests for its revision; subsequent CI runs and physical-device acceptance remain pending.
+**Status: REFINEMENT IMPLEMENTATION ACTIVE.** Phase 1 process-restart and Phase 2 device acceptance are confirmed passed. The current Phase 3 code includes contextual Split/Delete, hide-on-deselect, tap-empty deselection, Timeline resizing, aspect-ratio-preserving object resize, UI-only speed panels, collapsible track headers, and Preview pan lock. CI #92 passed formatting, analysis, and tests but was cancelled before APK builds completed. CI #95/#96 failed Analyze on a dynamic-const gutter expression; commit `9e88b24` fixes it and awaits revalidation. Physical-device acceptance remains pending.
 
 Implemented foundation:
 - Shared model-driven timeline for clip selection/move/split/trim/delete.
@@ -199,7 +199,7 @@ This is the consolidated scope from the latest user device review. Preserve work
 
 **Phase boundary:** thumbnail display and supporting bounded extraction/cache are Phase 3 presentation work. Playback/frame scheduling is Phase 4. Keyframe engine is Phase 5. Speed/slow-motion/curve controls may be UI-only in Phase 3.
 
-**Implementation and validation status (2026-12-30):** commits `68fa0c3`, `512fa70`, `35e623a`, `22fa9ee`, `44a93ee`, and `11b4a02` implement the first slices of the active backlog. CI #92 passed format/analyze/tests for the contextual-toolbar revision; later revisions are still undergoing CI. Remaining open work includes unified transform gestures, draggable toolbar repositioning, video filmstrip thumbnails, compact top area, and further gesture isolation. Phase 3 is not complete until the entire backlog is implemented, CI/build checks pass, and the user confirms the revised workflow on-device.
+**Implementation and validation status (2026-12-30):** commits `68fa0c3`, `512fa70`, `35e623a`, `22fa9ee`, `44a93ee`, and `11b4a02` implement the first slices of the active backlog. CI #92 passed format/analyze/tests for the contextual-toolbar revision but was cancelled before APK builds completed. CI #95/#96 exposed a dynamic-const gutter analyzer error, fixed in `9e88b24`; revalidation is pending. Remaining open work includes unified transform gestures, draggable toolbar repositioning, video filmstrip thumbnails, compact top area, and further gesture isolation. Phase 3 is not complete until the entire backlog is implemented, CI/build checks pass, and the user confirms the revised workflow on-device.
 
 Terminology: a **track** is the horizontal lane; a **clip** is the item inside it. Trim changes clip boundaries; Transform changes object geometry.
 
