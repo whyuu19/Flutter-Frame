@@ -642,7 +642,7 @@ class _EditorScreenState extends State<EditorScreen> {
     final clip = _findClip(_selectedTrackId, _selectedClipId);
     if (clip == null) return;
     if (_objectPointers.isEmpty) _beginObjectDrag();
-    _objectPointers[event.pointer] = event.localPosition;
+    _objectPointers[event.pointer] = event.position;
     _objectGestureStartTransform = clip.transform;
     _objectGestureStartPointers = Map<int, Offset>.from(_objectPointers);
   }
@@ -654,7 +654,7 @@ class _EditorScreenState extends State<EditorScreen> {
     }
     final start = _objectGestureStartTransform;
     if (start == null) return;
-    _objectPointers[event.pointer] = event.localPosition;
+    _objectPointers[event.pointer] = event.position;
     final pointerIds = _objectPointers.keys.take(2).toList();
     if (pointerIds.isEmpty) return;
 
