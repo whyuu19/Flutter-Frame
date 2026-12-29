@@ -206,7 +206,7 @@ Some UI work can proceed alongside media-import work, but all editing operations
 As of 2026-12-29:
 - **Started:** Flutter editor shell and initial interaction mock.
 - **Added during Phase 0:** a starter widget test, Flutter/Android `.gitignore`, and GitHub Actions workflow for formatting, analysis, tests, and Android debug APK build.
-- **Phase 0 status: blocked / not yet verified.** The repository currently has no `android/` platform scaffold and no test had previously been present. The CI workflow is configured, but its run result has not been observed. A debug APK cannot be confirmed until the Android platform scaffold exists and the workflow succeeds.
+- **Phase 0 status: in progress / not yet verified.** A reproducible bootstrap script now generates the Android host scaffold from the installed Flutter stable SDK during CI. This avoids hand-maintaining generated Gradle wrapper files. The workflow then runs format, analyze, widget tests, debug APK build, and uploads the APK artifact. The scaffold is generated in the runner, not committed to the repository; run the script locally and commit the generated `android/` directory if a checked-in native scaffold is desired. A successful run is still required before calling Phase 0 complete.
 - **Documented:** product direction and recovered AbsentMotion architecture study notes.
 - **Not yet verified as functional:** real media import, project persistence, real timeline editing, video decoding/playback, native rendering, effect graph, keyframes, audio mixing, and export.
 - **Next recommended milestone:** generate/restore the Android platform scaffold using a compatible Flutter stable SDK, then run formatting, analysis, widget tests, and a debug APK build.
