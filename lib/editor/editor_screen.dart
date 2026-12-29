@@ -1940,7 +1940,7 @@ class _EditorScreenState extends State<EditorScreen> {
                             height: 25,
                             child: Row(
                               children: [
-                                const SizedBox(
+                                SizedBox(
                                   width: gutterWidth,
                                   child: Text(
                                     'TIME',
