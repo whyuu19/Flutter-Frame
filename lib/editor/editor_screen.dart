@@ -2339,6 +2339,77 @@ class _EditorScreenState extends State<EditorScreen> {
     );
   }
 
+  void _showSpeedPanel(String mode) {
+    const presets = ['0.25×', '0.5×', '1×', '1.5×', '2×'];
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: const Color(0xFF1D1C26),
+      builder: (sheetContext) {
+        var selectedPreset = '1×';
+        return StatefulBuilder(
+          builder: (context, setSheetState) => SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(18, 16, 18, 22),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    mode.toUpperCase(),
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: 1.2,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  const Text(
+                    'UI preview only. Retiming and speed processing are deferred to the later playback/export engine phases.',
+                    style: TextStyle(color: Colors.white54, fontSize: 11),
+                  ),
+                  const SizedBox(height: 16),
+                  Wrap(
+                    spacing: 8,
+                    children: presets.map((preset) {
+                      final active = selectedPreset == preset;
+                      return ChoiceChip(
+                        label: Text(preset),
+                        selected: active,
+                        onSelected: (_) => setSheetState(
+                          () => selectedPreset = preset,
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                  if (mode == 'Speed Curve') ...[
+                    const SizedBox(height: 16),
+                    Container(
+                      height: 76,
+                      width: double.infinity,
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.04),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: Colors.white12),
+                      ),
+                      alignment: Alignment.center,
+                      child: const Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(Icons.show_chart_rounded, color: _accent),
+                          SizedBox(width: 8),
+                          Text('Curve editor preview'),
+                        ],
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   Widget _toolBar() {
     final selectedTrack = _findTrack(_selectedTrackId);
     final selectedClip = _findClip(_selectedTrackId, _selectedClipId);
@@ -2353,6 +2424,9 @@ class _EditorScreenState extends State<EditorScreen> {
       ('Delete', Icons.delete_outline_rounded),
       ('Trim', Icons.tune_rounded),
       ('Transform', Icons.open_with_rounded),
+      ('Speed', Icons.speed_rounded),
+      ('Slow Motion', Icons.slow_motion_video_rounded),
+      ('Speed Curve', Icons.show_chart_rounded),
       (isText ? 'Edit text' : 'Text', Icons.title_rounded),
       if (isAudio)
         ('Audio', Icons.graphic_eq_rounded)
@@ -2399,6 +2473,11 @@ class _EditorScreenState extends State<EditorScreen> {
                     // Direct manipulation handles stay on the preview.
                     // This action selects transform mode without opening the
                     // clip inspector, keeping it distinct from Trim.
+                    break;
+                  case 'Speed':
+                  case 'Slow Motion':
+                  case 'Speed Curve':
+                    _showSpeedPanel(tool.$1);
                     break;
                   case 'Edit text':
                   case 'Text':
