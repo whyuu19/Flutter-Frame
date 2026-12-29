@@ -197,3 +197,21 @@ Do not begin by implementing a large collection of effects. First establish dete
 This document preserves the findings and figures available in the previous conversation's audit notes. It is not a substitute for the original source archive, source-level line citations, or fresh runtime measurements. Do not present recorded values as independently verified facts until the verification checklist is completed.
 
 The goal is to learn the architecture and build a maintainable, testable Flutter-Frame engine—not to claim AbsentMotion compatibility or copy its source.
+
+## 12. Product direction confirmed on 2026-12-29
+
+Flutter-Frame will combine two deliberately separate inspirations:
+
+- **Workspace and user experience: CapCut-inspired.** Aim for a familiar mobile editing workflow with a preview canvas, multi-track timeline, media browser, effects, text, animation/keyframe controls, adjustments, and export controls.
+- **Rendering architecture: AbsentMotion-inspired.** Study general engineering ideas such as frame scheduling, effect dependency graphs, GPU texture/buffer lifetimes, caching, and preview/export quality separation. Implement these ideas independently; do not copy proprietary code, assets, or branding.
+
+The UX reference does not prescribe the rendering implementation. The engine should be designed around Flutter-Frame's own project model, deterministic timebase, renderer interfaces, and Android-device benchmarks.
+
+### Preview versus final export
+
+- Interactive preview prioritizes responsive scrubbing and playback.
+- Final export prioritizes output quality and predictable completion, with its own resource and quality policy.
+- Both paths should consume the same project/composition model and consistent effect definitions wherever possible.
+- Expensive rendering must not block the editor's interaction thread.
+
+This decision is also recorded in the repository README. Future meaningful direction changes must be logged in README.md, with corresponding technical documents updated when the change affects architecture.
