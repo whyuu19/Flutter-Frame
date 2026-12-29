@@ -152,20 +152,25 @@ Implemented foundation:
 - Toolbar zoom and continuous two-finger pinch zoom.
 - Track reorder updates the shared project order and layer evaluation.
 
-User-requested UX backlog — preserve this list for the next Phase 3 refinement pass:
-1. Make ruler labels and major/minor tick marks follow the same zoom/time scale as the timeline; the labels must change spacing with zoom.
-2. Allow vertical track reorder by long-pressing and dragging the track row itself; remove the dedicated side drag handle.
-3. Reduce/collapse the track-name gutter so it does not consume timeline width.
-4. Move keyframe controls beside the playhead rather than keeping a permanent bottom-toolbar item.
-5. Add a short haptic confirmation at the beginning of clip/track dragging.
-6. Replace the generic/basic toolbar with contextual tools that actually operate on the selected item.
-7. Implement real text editing: text content model, editor controls, and preview rendering; do not merely create an empty text track.
-8. Enlarge the pink playhead touch target so it can be grabbed reliably when positioned close to the timeline's left edge.
-9. Fix the overlapping controls in the editor's top-left/top app-bar action area, keeping all actions reachable without collision.
+User-requested UX backlog — active Phase 3 refinement scope:
+1. Synchronize ruler labels and major/minor tick marks with timeline zoom and time scale.
+2. Allow vertical track reordering by long-pressing and dragging the track row itself; remove the dedicated side drag handle.
+3. Reduce/collapse the track-name gutter to preserve timeline width.
+4. Position the keyframe entry/control beside the playhead rather than reserving a permanent bottom-toolbar item. The functional keyframe system remains Phase 5 work.
+5. Add brief haptic feedback when clip/track dragging starts.
+6. Replace the generic toolbar with contextual actions that operate on the selected item.
+7. Implement real text editing: text content data, editing controls, and preview rendering instead of only creating an empty text track.
+8. Keep the pink playhead line thin and fixed at the horizontal center of the timeline viewport, aligned with the transport Play button. The ruler and all track rows must scroll together underneath it; the displayed frame follows the timeline position at the center. Do not enlarge the playhead hit target or use the line itself as a draggable scrub handle.
+9. Fix the crowded/overlapping top app-bar actions so every action remains reachable without visual collision.
+10. Add direct drag handles on each clip's left and right edges to trim or extend its duration. Preserve frame bounds, minimum duration, and source-media headroom; a clip edge must not extend past available source content.
+11. Add pinch-to-zoom and pan for the preview canvas as viewport navigation, independent from the selected object's transform.
+12. Allow direct manipulation of the selected object inside the preview canvas: move it and resize/scale it (and expose rotation where supported), writing changes to the shared project transform model. Canvas zoom must never change the object's actual transform.
+
+Terminology: a **track** is the horizontal lane; the colored rectangle inside it is a **clip**. Duration changes apply to the clip edges, not by stretching the track lane itself.
 
 Still pending:
-- Real media-backed clips and thumbnails (Phase 2 dependency), moving clips between tracks, waveforms, snapping, richer transform controls, and device workflow verification.
-- Actual video preview/playback, effects, keyframe interpolation, and export remain unimplemented.
+- Moving clips between tracks, waveforms, snapping, and required device workflow verification.
+- Actual media decoding/playback, keyframe interpolation/effect graph, and export remain later-phase work.
 
 All timeline edits must continue to mutate the shared project model. Placeholder starter clips remain editing fixtures only, not imported media.
 
@@ -218,6 +223,7 @@ Phase 8 Stabilization
 - **2026-12-30:** Return to Phase 2 before expanding Phase 3: implement Android SAF-based video/image/audio import, app-private persistence, metadata/thumbnails, project library, and timeline placement.
 - **2026-12-30:** User-reported Phase 2 Android device checklist passed 7/7: video, image, and audio import; multi-select; timeline insertion; persistence; and picker cancellation. The user confirmed persistence included an explicit process force-stop/relaunch, with project and imported media available afterward.
 - **2026-12-30:** Phase 3 refinement is authorized to proceed despite CI run #75 being manually cancelled; cancellation is neither a green result nor a code failure. Phase 1 target-device force-stop/relaunch acceptance and Phase 2 device acceptance are confirmed passed. Preserve the existing Phase 3 implementation and all recorded UX backlog; do not begin Phase 4 playback early.
+- **2026-12-30:** Refine Phase 3 interaction requirements: fixed centered playhead with synchronized timeline/ruler scrolling; clip-edge drag trimming/extension; separate preview-canvas zoom/pan and selected-object transforms. The playhead stays thin and is not a drag target. Clarify track-versus-clip terminology and keep playback/decoding, keyframe engine, and effect graph in their later phases.
 
 ## Cross-phase issue — keyboard responsiveness
 

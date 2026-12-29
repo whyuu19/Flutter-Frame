@@ -90,7 +90,7 @@ Record every meaningful product-direction change or clarification in this README
 - **2026-12-29:** The app opens to a dedicated Home Screen with project creation and recent-project reopening. The supplied purple FL/play logo is used for the launcher icon and Home identity.
 - **2026-12-29:** The launcher icon was re-encoded as a validated PNG derived from the user's re-uploaded artwork.
 - **2026-12-30:** Phase 3 began ahead of Phase 2 completion using a model-driven placeholder timeline. Track reorder and continuous pinch zoom were added and covered by CI.
-- **2026-12-30:** User feedback backlog for the next Phase 3 UX pass: synchronize ruler labels/ticks with zoom; allow track reordering by long-pressing the track row itself instead of a separate handle; reduce/collapse track-name header width; move keyframe controls beside the playhead; add brief haptic feedback at drag start; build a contextual editing toolbar; implement editable text content instead of creating an empty text track; enlarge the pink playhead's touch target so it remains easy to grab near the timeline's left edge; and resolve the overlapping controls in the editor's top-left/top app-bar action area.
+- **2026-12-30:** Phase 3 editing-workspace backlog clarified: keep a thin playhead fixed at the timeline viewport center (aligned with the transport Play button) while the ruler and track content scroll together beneath it; do not enlarge or drag the playhead line. Add direct clip-edge trim/extend handles, preview-canvas zoom/pan, and direct selected-object transforms. The complete ordered backlog is listed in the Phase 3 refinement section below.
 - **2026-12-30:** User explicitly directed that Phase 2 must be completed before continuing Phase 3 refinement. Phase 3 UX feedback remains preserved as backlog. The media picker now supports multiple selections in one session, and schema-v1 migration plus imported-metadata persistence have dedicated tests.
 - **2026-12-30:** Reconfirmed and expanded the non-negotiable product direction: AbsentMotion is the architecture/engineering reference; CapCut is the visual design and editing-experience reference. These roles are separate, and the detailed rules and phase mapping are documented in the dedicated section below.
 - **2026-12-30:** User directed strict sequential phase execution: complete each phase's documented scope and exit criteria before starting the next; later-phase work stays deferred, and CI success does not replace required device acceptance.
@@ -98,6 +98,25 @@ Record every meaningful product-direction change or clarification in this README
 
 - **2026-12-30:** Profile APK device performance check passed all 8 tested interactions (startup, navigation, editor, Media Library, scrolling, multi-select, timeline insertion, and UI response). User reported it was much smoother than the prior Debug APK. This indicates build mode likely contributes substantially to perceived lag; it does not prove all performance bottlenecks are gone. Profile APK is diagnostic and is not a substitute for a Release build or broader performance benchmarks.
 - **2026-12-30:** Phase 2 Android device checklist reported by the user as 7/7 passed: video import, image import, audio import, multi-select, add to timeline, persistence, and picker cancellation. The user confirmed that persistence testing included an explicit Android force-stop followed by relaunch, and that the project and imported media remained available.
+
+## Phase 3 refinement backlog
+
+The following items are user-requested Phase 3 editing-workspace requirements. Keep the work sequential and update both this README and `docs/ROADMAP.md` when scope or status changes.
+
+1. Synchronize ruler labels and major/minor tick marks with timeline zoom and time scale.
+2. Allow vertical track reordering by long-pressing and dragging the track row itself; remove the dedicated side drag handle.
+3. Reduce/collapse the track-name gutter to preserve timeline width.
+4. Position the keyframe entry/control beside the playhead rather than reserving a permanent bottom-toolbar item. The functional keyframe system remains Phase 5 work.
+5. Add brief haptic feedback when clip/track dragging starts.
+6. Replace the generic toolbar with contextual actions that operate on the selected item.
+7. Implement real text editing: text content data, editing controls, and preview rendering instead of only creating an empty text track.
+8. Keep the pink playhead line thin and fixed at the horizontal center of the timeline viewport, aligned with the transport Play button. The ruler and all track rows must scroll together underneath it; the displayed frame follows the timeline position at the center. Do not enlarge the playhead hit target or use the line itself as a draggable scrub handle.
+9. Fix the crowded/overlapping top app-bar actions so every action remains reachable without visual collision.
+10. Add direct drag handles on each clip's left and right edges to trim or extend its duration. Preserve frame bounds, minimum duration, and source-media headroom; a clip edge must not extend past available source content.
+11. Add pinch-to-zoom and pan for the preview canvas as viewport navigation, independent from the selected object's transform.
+12. Allow direct manipulation of the selected object inside the preview canvas: move it and resize/scale it (and expose rotation where supported), writing changes to the shared project transform model. Canvas zoom must never change the object's actual transform.
+
+Terminology: a **track** is the horizontal lane; the colored rectangle inside it is a **clip**. Duration changes apply to the clip edges, not by stretching the track lane itself.
 
 ## Strict phase-by-phase execution policy
 
@@ -112,7 +131,7 @@ For every phase:
 6. Update this README and `docs/ROADMAP.md` with evidence and remaining gaps.
 7. Advance only after every exit criterion for the active phase is demonstrated. CI success alone does not replace device acceptance.
 
-Current execution gate: Phase 2 must be completed first. Then complete Phase 3 and its exit criteria. Only after Phase 3 is accepted may Phase 4 playback/frame scheduling begin. Continue the same gate for Phases 5–8. Preserve existing work and backlog; do not silently discard or relabel incomplete work as complete.
+Current execution gate: Phase 1 and Phase 2 acceptance are confirmed. Phase 3 refinement is active by user direction even though CI run #75 was manually cancelled; that run is neither a pass nor a code failure. Complete Phase 3 and its device/CI exit criteria before beginning Phase 4 playback/frame scheduling. Continue the same sequential gate for Phases 5–8. Preserve existing work and backlog; do not silently discard or relabel incomplete work as complete.
 
 ## Current phase
 
@@ -182,7 +201,7 @@ Flutter-Frame has **9 phases total (Phase 0 through Phase 8)**:
 | 7 | Audio and export pipeline | Not started |
 | 8 | Stabilization and performance | Not started |
 
-**Current execution order:** Phase 1 restart persistence and all seven Phase 2 device checks are confirmed passed; confirm CI is green before resuming Phase 3 refinement. Preserve the existing Phase 3 implementation and backlog. Then proceed through Phases 4–8 in order. See [the full roadmap](docs/ROADMAP.md) for scope, exit criteria, dependencies, and backlog.
+**Current execution order:** Phase 1 restart persistence and all seven Phase 2 device checks are confirmed passed. Phase 3 refinement is active by user direction; CI run #75 remains manually cancelled, not green. Preserve the existing Phase 3 implementation and complete its backlog/exit criteria before proceeding through Phases 4–8 in order. See [the full roadmap](docs/ROADMAP.md) for scope, exit criteria, dependencies, and backlog.
 
 ### Current keyboard responsiveness investigation
 
