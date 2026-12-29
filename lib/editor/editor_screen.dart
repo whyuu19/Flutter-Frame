@@ -1653,8 +1653,8 @@ class _EditorScreenState extends State<EditorScreen> {
                                         ),
                                       ),
                                       Positioned(
-                                        right: -9,
-                                        top: -9,
+                                        right: 4,
+                                        top: 4,
                                         child: GestureDetector(
                                           key: const ValueKey(
                                             'preview-object-rotation-handle',
@@ -1683,8 +1683,8 @@ class _EditorScreenState extends State<EditorScreen> {
                                         ),
                                       ),
                                       Positioned(
-                                        right: -9,
-                                        bottom: -9,
+                                        right: 4,
+                                        bottom: 4,
                                         child: GestureDetector(
                                           key: const ValueKey(
                                             'preview-object-resize-handle',
