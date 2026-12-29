@@ -82,6 +82,20 @@ CapCut is not a source-code, asset, branding, or pixel-perfect copying target. F
 
 This direction does not change phase status or execution order. Phase 2 remains the active priority; existing Phase 3 work and backlog remain preserved. Later phases must wait for their documented dependencies and exit criteria.
 
+## Strict phase-by-phase execution gate
+
+Work must proceed in numerical phase order. Do not implement later-phase features while the active phase remains incomplete. Requests or ideas for later phases are recorded as backlog and deferred unless the active phase explicitly depends on them.
+
+A phase may advance only after:
+1. Its scope and dependencies have been reviewed.
+2. Existing code has been audited and implemented/partial/mock/missing states distinguished.
+3. Its required implementation and regression fixes are complete.
+4. Formatting, analysis, automated tests, and Android build checks pass.
+5. All required real-device acceptance criteria are demonstrated.
+6. README and this roadmap record the evidence and remaining limitations.
+
+CI green is necessary where specified, but is not a substitute for device acceptance. The current gate is Phase 2, followed by Phase 3; Phase 4 playback/frame scheduling cannot begin until Phase 3 exit criteria are met. Apply the same gate to each subsequent phase. Preserve existing work and backlog.
+
 ## Delivery rules
 1. Keep this roadmap and README synchronized whenever product direction changes.
 2. Update phase status only when exit criteria are demonstrated.
@@ -193,6 +207,7 @@ Phase 8 Stabilization
 - **2026-12-30:** Begin Phase 3 ahead of Phase 2 completion by implementing model-driven timeline editing against placeholder clips. Real media-backed clips remain gated on Phase 2 picker/import work.
 - **2026-12-30:** Add vertical track reordering and continuous pinch-to-zoom; CI covers model reorder, widget reorder, and pinch gestures.
 - **2026-12-30:** Record user-requested Phase 3 refinement backlog: zoom-synchronized ruler ticks; direct row drag without a separate handle; compact track header; keyframe controls near playhead; haptic drag feedback; contextual toolbar; editable text content.
+- **2026-12-30:** User directed strict sequential phase execution: finish each phase's scope and exit criteria before beginning the next; defer later-phase features and require device acceptance where specified.
 - **2026-12-30:** User explicitly set Phase 2 as the active priority and asked to finish its exit criteria before resuming Phase 3 refinement. Phase 3 feedback remains backlog, not discarded.
 - **2026-12-30:** Media picker configured for multi-selection; add schema-v1-to-v2 migration and imported-metadata round-trip tests.
 - **2026-12-30:** Reconfirmed and documented in detail that AbsentMotion is the architecture/engineering reference and CapCut is the visual design/editing-experience reference. The two roles, engineering rules, and phase implications are explicitly separated in the binding product-direction section above.
