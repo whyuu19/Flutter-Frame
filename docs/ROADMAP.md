@@ -19,7 +19,7 @@ There are **9 phases in total: Phase 0–Phase 8**. Completion is based on demon
 | 7 | Audio and export pipeline | **Not started** |
 | 8 | Stabilization and performance | **Not started** |
 
-Execution order: Phase 2's user-reported device checklist is 7/7 passed, including force-stop/relaunch persistence. The user authorized Phase 3 refinement to proceed while CI run #75 is manually cancelled; cancellation is not a green result and must not be described as a code failure. Preserve all existing Phase 3 work and the UX backlog; then progress through Phases 4–8 in order.
+Execution order: Phase 2's user-reported device checklist is 7/7 passed, including force-stop/relaunch persistence. Phase 3 refinement is active. CI #92 passed format/analyze/tests for its revision; later commits remain under CI validation. Preserve existing Phase 3 work and complete its full UX backlog plus Android device acceptance before Phase 4. Then progress through Phases 4–8 in order.
 
 ## Product north star
 - **Workspace/UX:** CapCut-inspired mobile editing workflow.
@@ -144,7 +144,7 @@ Exit criteria and evidence:
 - **Acceptance detail:** the user confirmed the persistence test included an explicit app force-stop followed by relaunch, and the project plus imported media remained available. The process-restart acceptance is therefore confirmed passed.
 
 ## Phase 3 — CapCut-inspired editing workspace
-**Status: INITIAL MODEL-DRIVEN FOUNDATION PRESENT; REFINEMENT ACTIVE. Phase 1 process-restart and Phase 2 device acceptance are confirmed passed. CI run #75 was manually cancelled, not passed or failed by code. A Phase 3 implementation pass is committed below; automated validation and device acceptance remain pending.**
+**Status: REFINEMENT IMPLEMENTATION ACTIVE.** Phase 1 process-restart and Phase 2 device acceptance are confirmed passed. The current Phase 3 code includes contextual Split/Delete, hide-on-deselect, tap-empty deselection, Timeline resizing, aspect-ratio-preserving object resize, UI-only speed panels, collapsible track headers, and Preview pan lock. CI #92 passed formatting, analysis, and tests for its revision; subsequent CI runs and physical-device acceptance remain pending.
 
 Implemented foundation:
 - Shared model-driven timeline for clip selection/move/split/trim/delete.
@@ -199,7 +199,7 @@ This is the consolidated scope from the latest user device review. Preserve work
 
 **Phase boundary:** thumbnail display and supporting bounded extraction/cache are Phase 3 presentation work. Playback/frame scheduling is Phase 4. Keyframe engine is Phase 5. Speed/slow-motion/curve controls may be UI-only in Phase 3.
 
-**Implementation and validation status:** existing Phase 3 code remains in place. CI #88 passed formatting, analysis, all 42 tests, Debug APK build/upload, and Profile APK build/upload. Latest user device feedback adds the above open refinements. Phase 3 is not complete until these requirements are implemented, CI/build checks pass, and the user confirms the revised workflow on-device.
+**Implementation and validation status (2026-12-30):** commits `68fa0c3`, `512fa70`, `35e623a`, `22fa9ee`, `44a93ee`, and `11b4a02` implement the first slices of the active backlog. CI #92 passed format/analyze/tests for the contextual-toolbar revision; later revisions are still undergoing CI. Remaining open work includes unified transform gestures, draggable toolbar repositioning, video filmstrip thumbnails, compact top area, and further gesture isolation. Phase 3 is not complete until the entire backlog is implemented, CI/build checks pass, and the user confirms the revised workflow on-device.
 
 Terminology: a **track** is the horizontal lane; a **clip** is the item inside it. Trim changes clip boundaries; Transform changes object geometry.
 
