@@ -57,3 +57,14 @@ flutter run
 ## Roadmap
 
 See [docs/ROADMAP.md](docs/ROADMAP.md) for phase goals, exit criteria, current status, and dependencies. A phase is not complete until its exit criteria are demonstrated.
+
+## Legal and privacy documents
+
+Before using Flutter Frame, review the following documents:
+- [Terms of Service](TERMS_OF_SERVICE.md)
+- [Privacy Policy](PRIVACY_POLICY.md)
+- [Legal Disclaimer](DISCLAIMER.md)
+
+**Developer:** Fluttershy (Independent / Solo Developer)  
+**Contact:** fluttershygithub@gmail.com  
+**GitHub:** https://github.com/whyuu19
