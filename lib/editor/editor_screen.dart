@@ -58,6 +58,8 @@ class _EditorScreenState extends State<EditorScreen> {
   EditorProject? _objectDragBefore;
   bool _objectDragChanged = false;
   TransformData? _objectGestureStartTransform;
+  final Map<int, Offset> _objectPointers = {};
+  Map<int, Offset> _objectGestureStartPointers = {};
   Offset _toolbarOffset = Offset.zero;
   double _previewZoom = 1;
   final List<EditorProject> _undoStack = [];
@@ -635,25 +637,97 @@ class _EditorScreenState extends State<EditorScreen> {
     _objectDragChanged = true;
   }
 
-  void _applyObjectGesture(ScaleUpdateDetails details) {
+  void _handleObjectPointerDown(PointerDownEvent event) {
+    if (_activeTool != 'Transform') return;
+    final clip = _findClip(_selectedTrackId, _selectedClipId);
+    if (clip == null) return;
+    if (_objectPointers.isEmpty) _beginObjectDrag();
+    _objectPointers[event.pointer] = event.localPosition;
+    _objectGestureStartTransform = clip.transform;
+    _objectGestureStartPointers = Map<int, Offset>.from(_objectPointers);
+  }
+
+  void _handleObjectPointerMove(PointerMoveEvent event) {
+    if (_activeTool != 'Transform' ||
+        !_objectPointers.containsKey(event.pointer)) {
+      return;
+    }
     final start = _objectGestureStartTransform;
     if (start == null) return;
+    _objectPointers[event.pointer] = event.localPosition;
+    final pointerIds = _objectPointers.keys.take(2).toList();
+    if (pointerIds.isEmpty) return;
+
     final zoom = _previewTransformationController.value
         .getMaxScaleOnAxis()
         .clamp(0.1, 10.0);
-    final scale = details.scale.clamp(0.25, 4.0).toDouble();
+    var x = start.x;
+    var y = start.y;
+    var scale = 1.0;
+    var rotation = 0.0;
+
+    if (pointerIds.length == 1) {
+      final pointerId = pointerIds.first;
+      final origin = _objectGestureStartPointers[pointerId];
+      final current = _objectPointers[pointerId];
+      if (origin == null || current == null) return;
+      x += (current.dx - origin.dx) / zoom;
+      y += (current.dy - origin.dy) / zoom;
+    } else {
+      final firstId = pointerIds[0];
+      final secondId = pointerIds[1];
+      final startFirst = _objectGestureStartPointers[firstId];
+      final startSecond = _objectGestureStartPointers[secondId];
+      final currentFirst = _objectPointers[firstId];
+      final currentSecond = _objectPointers[secondId];
+      if (startFirst == null ||
+          startSecond == null ||
+          currentFirst == null ||
+          currentSecond == null) {
+        return;
+      }
+
+      final startVector = startSecond - startFirst;
+      final currentVector = currentSecond - currentFirst;
+      if (startVector.distance < 1) return;
+      final startCenter = (startFirst + startSecond) / 2;
+      final currentCenter = (currentFirst + currentSecond) / 2;
+      x += (currentCenter.dx - startCenter.dx) / zoom;
+      y += (currentCenter.dy - startCenter.dy) / zoom;
+      scale = (currentVector.distance / startVector.distance)
+          .clamp(0.25, 4.0)
+          .toDouble();
+      rotation = math.atan2(currentVector.dy, currentVector.dx) -
+          math.atan2(startVector.dy, startVector.dx);
+    }
+
     _updateSelectedTransform(
       TransformData(
-        x: start.x + details.focalPointDelta.dx / zoom,
-        y: start.y + details.focalPointDelta.dy / zoom,
+        x: x,
+        y: y,
         scaleX: (start.scaleX * scale).clamp(0.25, 4.0).toDouble(),
         scaleY: (start.scaleY * scale).clamp(0.25, 4.0).toDouble(),
-        rotationDegrees:
-            start.rotationDegrees + details.rotation * 180 / math.pi,
+        rotationDegrees: start.rotationDegrees + rotation * 180 / math.pi,
         opacity: start.opacity,
       ),
     );
   }
+
+  void _handleObjectPointerEnd(PointerEvent event) {
+    if (!_objectPointers.containsKey(event.pointer)) return;
+    _objectPointers.remove(event.pointer);
+    if (_objectPointers.isEmpty) {
+      _objectGestureStartTransform = null;
+      _objectGestureStartPointers.clear();
+      _finishObjectDrag();
+      return;
+    }
+
+    final clip = _findClip(_selectedTrackId, _selectedClipId);
+    _objectGestureStartTransform = clip?.transform;
+    _objectGestureStartPointers = Map<int, Offset>.from(_objectPointers);
+  }
+
   void _finishObjectDrag() {
     final before = _objectDragBefore;
     _objectDragBefore = null;
@@ -1634,33 +1708,18 @@ class _EditorScreenState extends State<EditorScreen> {
                                   child: Stack(
                                     clipBehavior: Clip.none,
                                     children: [
-                                      GestureDetector(
+                                      Listener(
                                         key: const ValueKey(
                                           'preview-selected-object',
                                         ),
-                                        onScaleStart: (_) {
-                                          if (_activeTool != 'Transform') {
-                                            return;
-                                          }
-                                          _beginObjectDrag();
-                                          _objectGestureStartTransform =
-                                              _findClip(
-                                            _selectedTrackId,
-                                            _selectedClipId,
-                                          )?.transform;
-                                        },
-                                        onScaleUpdate: (details) {
-                                          if (_activeTool == 'Transform') {
-                                            _applyObjectGesture(details);
-                                          }
-                                        },
-                                        onScaleEnd: (_) {
-                                          if (_objectGestureStartTransform !=
-                                              null) {
-                                            _objectGestureStartTransform = null;
-                                            _finishObjectDrag();
-                                          }
-                                        },
+                                        behavior: HitTestBehavior.opaque,
+                                        onPointerDown:
+                                            _handleObjectPointerDown,
+                                        onPointerMove:
+                                            _handleObjectPointerMove,
+                                        onPointerUp: _handleObjectPointerEnd,
+                                        onPointerCancel:
+                                            _handleObjectPointerEnd,
                                         child: Container(
                                           constraints: const BoxConstraints(
                                             minWidth: 100,
