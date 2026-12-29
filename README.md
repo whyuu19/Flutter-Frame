@@ -96,6 +96,8 @@ Record every meaningful product-direction change or clarification in this README
 - **2026-12-30:** User directed strict sequential phase execution: complete each phase's documented scope and exit criteria before starting the next; later-phase work stays deferred, and CI success does not replace required device acceptance.
 - **2026-12-30:** Resume Phase 2 before expanding Phase 3: import video, image, and audio into an app-private project media library, persist metadata/thumbnail references, and make imported assets placeable on the model-driven timeline. Keep the Phase 3 UX backlog intact; do not treat it as Phase 2 scope.
 
+- **2026-12-30:** Profile APK device performance check passed all 8 tested interactions (startup, navigation, editor, Media Library, scrolling, multi-select, timeline insertion, and UI response). User reported it was much smoother than the prior Debug APK. This indicates build mode likely contributes substantially to perceived lag; it does not prove all performance bottlenecks are gone. Profile APK is diagnostic and is not a substitute for a Release build or broader performance benchmarks.
+
 ## Strict phase-by-phase execution policy
 
 **The project must follow the roadmap phases in order. Do not start implementation work belonging to a later phase while the current phase is still open.** A later-phase feature request is recorded as backlog unless it is required to complete or validate the current phase.
