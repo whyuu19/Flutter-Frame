@@ -87,3 +87,4 @@ Phase 8 Stabilization
 ## Decision log
 - **2026-12-29:** CapCut-inspired workspace/UX with independently implemented AbsentMotion-inspired rendering architecture; preview responsiveness and final export quality use separate policies over one project model.
 - **2026-12-29:** Dedicated Home Screen becomes the app entry point; the supplied purple FL/play logo is adopted as both Home identity and Android launcher icon.
+- **2026-12-29:** Repair the launcher PNG chunk integrity (IDAT CRC and IEND terminator) without changing its artwork, after the icon generator rejected the malformed source file.

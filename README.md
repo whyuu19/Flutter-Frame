@@ -21,6 +21,7 @@ The product decision is to combine a familiar CapCut-like editing workflow with 
 Record every meaningful product-direction change or clarification in this README in the same commit as the implementation/documentation change.
 - **2026-12-29:** CapCut-inspired workspace/UX with an independently implemented AbsentMotion-inspired rendering architecture; preview responsiveness and high-quality final export are separate operating modes over the same project model.
 - **2026-12-29:** The app now opens to a dedicated Home Screen with project creation and recent-project reopening. The supplied purple FL/play logo replaces the previous launcher icon and is reused in the Home Screen identity.
+- **2026-12-29:** Repair the launcher PNG container (recompute the IDAT CRC and restore the IEND terminator) after CI exposed malformed PNG chunk data. The visible artwork remains unchanged.
 
 ## Current phase
 **Phase 0 complete:** CI passed formatting, analysis, widget tests, Android debug APK build, and artifact upload ([run 52522500868](https://github.com/whyuu19/Flutter-Frame/actions/runs/52522500868)).
