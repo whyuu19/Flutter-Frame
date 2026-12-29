@@ -1,0 +1,135 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_frame/domain/project_model.dart';
+import 'package:flutter_frame/domain/timeline_editing.dart';
+
+EditorProject _project() => const EditorProject(
+  id: 'project',
+  name: 'Timeline test',
+  width: 1920,
+  height: 1080,
+  frameRateNumerator: 30,
+  durationFrames: 300,
+  assets: [
+    AssetReference(
+      id: 'asset',
+      uri: 'content://asset/1',
+      kind: TrackKind.video,
+      durationFrames: 300,
+    ),
+  ],
+  tracks: [
+    TimelineTrack(
+      id: 'track',
+      name: 'Video',
+      kind: TrackKind.video,
+      clips: [
+        TimelineClip(
+          id: 'clip',
+          startFrame: 30,
+          durationFrames: 120,
+          assetId: 'asset',
+          sourceInFrame: 15,
+        ),
+      ],
+    ),
+  ],
+);
+
+TimelineClip _clip(EditorProject project) => project.tracks.single.clips.first;
+
+void main() {
+  test('moves a clip while clamping it to the composition', () {
+    final moved = TimelineEditing.moveClip(
+      _project(),
+      trackId: 'track',
+      clipId: 'clip',
+      startFrame: 250,
+    );
+    expect(_clip(moved).startFrame, 180);
+    expect(moved.validate(), isEmpty);
+  });
+
+  test('trims clip start and advances its source in-point', () {
+    final trimmed = TimelineEditing.trimClipStart(
+      _project(),
+      trackId: 'track',
+      clipId: 'clip',
+      deltaFrames: 15,
+    );
+    expect(_clip(trimmed).startFrame, 45);
+    expect(_clip(trimmed).durationFrames, 105);
+    expect(_clip(trimmed).sourceInFrame, 30);
+    expect(trimmed.validate(), isEmpty);
+  });
+
+  test('trims clip end without allowing a zero duration', () {
+    final trimmed = TimelineEditing.trimClipEnd(
+      _project(),
+      trackId: 'track',
+      clipId: 'clip',
+      durationDeltaFrames: -500,
+    );
+    expect(_clip(trimmed).durationFrames, 1);
+    expect(trimmed.validate(), isEmpty);
+  });
+
+  test('splits clip and preserves continuous source frames', () {
+    final split = TimelineEditing.splitClip(
+      _project(),
+      trackId: 'track',
+      clipId: 'clip',
+      splitFrame: 90,
+      newClipId: 'clip-right',
+    );
+    expect(split, isNotNull);
+    final clips = split!.tracks.single.clips;
+    expect(clips, hasLength(2));
+    expect(clips[0].endFrame, clips[1].startFrame);
+    expect(clips[0].sourceInFrame + clips[0].durationFrames,
+        clips[1].sourceInFrame);
+    expect(split.validate(), isEmpty);
+  });
+
+  test('rejects split at a clip boundary', () {
+    final split = TimelineEditing.splitClip(
+      _project(),
+      trackId: 'track',
+      clipId: 'clip',
+      splitFrame: 30,
+      newClipId: 'clip-right',
+    );
+    expect(split, isNull);
+  });
+
+  test('deletes a clip but preserves its track', () {
+    final deleted = TimelineEditing.deleteClip(
+      _project(),
+      trackId: 'track',
+      clipId: 'clip',
+    );
+    expect(deleted.tracks.single.clips, isEmpty);
+    expect(deleted.validate(), isEmpty);
+  });
+
+  test('renames a track and adds a placeholder track', () {
+    final renamed = TimelineEditing.renameTrack(
+      _project(),
+      trackId: 'track',
+      name: 'Main footage',
+    );
+    expect(renamed.tracks.single.name, 'Main footage');
+    final added = TimelineEditing.addTrack(
+      renamed,
+      trackId: 'text-track',
+      name: 'Text 1',
+      kind: TrackKind.text,
+      initialClip: const TimelineClip(
+        id: 'text-clip',
+        startFrame: 0,
+        durationFrames: 90,
+      ),
+    );
+    expect(added.tracks, hasLength(2));
+    expect(added.validate(), isEmpty);
+  });
+}

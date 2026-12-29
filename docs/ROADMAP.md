@@ -40,7 +40,23 @@ Code/CI exit criteria: project save/load filesystem behavior and editor create/s
 Implement Android media picker integration, persisted URI access where supported, metadata extraction, thumbnails, and graceful missing-media handling. Avoid broad storage permission when picker flow is sufficient.
 
 ## Phase 3 — CapCut-inspired editing workspace
-Build preview controls, multi-track timeline navigation, clip select/move/trim/split/delete/reorder, inspector panels, undo/redo, autosave, and project reopen. All edits must mutate the shared project model.
+**Status: IN PROGRESS — first model-driven editing slice.**
+
+Implemented in this slice:
+- The editor timeline reads and edits the shared serialized `EditorProject` model rather than a detached display-only layer list.
+- Select and drag clips to move them using integer-frame positions.
+- Split the selected clip at the playhead while preserving contiguous source-frame mapping.
+- Delete clips; add placeholder video/audio/text/shape/adjustment tracks; rename tracks.
+- Clip inspector controls for start/end trimming in frame-accurate half-second increments.
+- Undo/redo history and debounced autosave through the project repository.
+- Timeline zoom control and model-driven active-layer count in the preview status.
+
+Still pending:
+- Real media-backed clips and metadata/thumbnails (Phase 2 media import).
+- Clip reorder across tracks, waveform/video thumbnails, snapping, richer transform controls, and device-level workflow verification.
+- Actual video preview/playback, effects, keyframes, and export are not implemented by this slice.
+
+All timeline edits must continue to mutate the shared project model. Placeholder starter clips are editing fixtures only, not real imported footage.
 
 ## Phase 4 — Playback and frame scheduling
 Define frame requests, lifecycle, cancellation, stale-frame rejection, decoding, bounded prefetch, and frame/memory metrics. Keep expensive work off the UI thread.
@@ -81,10 +97,11 @@ Phase 8 Stabilization
 ## Current status snapshot — 2026-12-29
 - **Complete:** Phase 0 CI/build baseline (run 52522500868).
 - **Implementation complete; device acceptance pending:** Phase 1 models, timebase, deterministic evaluation, validation, filesystem repository, and widget-tested editor persistence interactions using an in-memory store, with filesystem behavior covered by repository tests.
-- **Prototype only:** editor screen, Home Screen project shell, preview artwork, transport controls, timeline mock, and tool strip.
-- **Not implemented:** media import, full clip editing, video decoding/playback, native rendering, effect graph, keyframes, audio mixing, and export.
+- **Implemented foundation:** Home Screen and editor shell; Phase 3 has model-driven clip selection/move/split/trim/delete, track add/rename, inspector, undo/redo, autosave, and a zoomable placeholder timeline.
+- **Still prototype/not implemented:** starter preview artwork and placeholder clips; media import and real media thumbnails; playback/decoding; native rendering; effect graph; keyframes; audio mixing; and export.
 
 ## Decision log
 - **2026-12-29:** CapCut-inspired workspace/UX with independently implemented AbsentMotion-inspired rendering architecture; preview responsiveness and final export quality use separate policies over one project model.
 - **2026-12-29:** Dedicated Home Screen becomes the app entry point; the supplied purple FL/play logo is adopted as both Home identity and Android launcher icon.
 - **2026-12-29:** Replace the invalid launcher asset with a newly encoded 384×384 indexed-color PNG from the user's re-uploaded logo; validate every PNG chunk CRC, IEND termination, and the zlib-compressed IDAT stream before committing.
+- **2026-12-30:** Begin Phase 3 ahead of completion of Phase 2 by implementing model-driven timeline editing against placeholder clips. Real media-backed clips remain gated on the Phase 2 picker/import work.

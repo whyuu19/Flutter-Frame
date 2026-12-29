@@ -1,0 +1,247 @@
+import '../domain/project_model.dart';
+
+/// Pure, immutable timeline operations. All positions are integer frames.
+class TimelineEditing {
+  static EditorProject moveClip(
+    EditorProject project, {
+    required String trackId,
+    required String clipId,
+    required int startFrame,
+  }) {
+    return _mapClip(project, trackId, clipId, (clip) {
+      final maxStart = project.durationFrames - clip.durationFrames;
+      final start = startFrame.clamp(0, maxStart).toInt();
+      return _copyClip(clip, startFrame: start);
+    });
+  }
+
+  /// Trims or extends the leading edge. Positive deltas remove source frames;
+  /// negative deltas extend only when both timeline and source headroom exist.
+  static EditorProject trimClipStart(
+    EditorProject project, {
+    required String trackId,
+    required String clipId,
+    required int deltaFrames,
+  }) {
+    return _mapClip(project, trackId, clipId, (clip) {
+      final minimumDelta = -clip.startFrame;
+      final maximumDelta = clip.durationFrames - 1;
+      final delta = deltaFrames.clamp(minimumDelta, maximumDelta).toInt();
+      final sourceDelta = delta.clamp(-clip.sourceInFrame, maximumDelta).toInt();
+      final actualDelta = sourceDelta.clamp(minimumDelta, maximumDelta).toInt();
+      return _copyClip(
+        clip,
+        startFrame: clip.startFrame + actualDelta,
+        durationFrames: clip.durationFrames - actualDelta,
+        sourceInFrame: clip.sourceInFrame + actualDelta,
+      );
+    });
+  }
+
+  static EditorProject trimClipEnd(
+    EditorProject project, {
+    required String trackId,
+    required String clipId,
+    required int durationDeltaFrames,
+  }) {
+    return _mapClip(project, trackId, clipId, (clip) {
+      final maxDuration = project.durationFrames - clip.startFrame;
+      final duration = (clip.durationFrames + durationDeltaFrames)
+          .clamp(1, maxDuration)
+          .toInt();
+      return _copyClip(clip, durationFrames: duration);
+    });
+  }
+
+  /// Splits one clip into two adjacent clips at [splitFrame].
+  static EditorProject? splitClip(
+    EditorProject project, {
+    required String trackId,
+    required String clipId,
+    required int splitFrame,
+    required String newClipId,
+  }) {
+    final trackIndex = project.tracks.indexWhere((track) => track.id == trackId);
+    if (trackIndex < 0) return null;
+    final track = project.tracks[trackIndex];
+    final clipIndex = track.clips.indexWhere((clip) => clip.id == clipId);
+    if (clipIndex < 0) return null;
+
+    final clip = track.clips[clipIndex];
+    if (splitFrame <= clip.startFrame || splitFrame >= clip.endFrame) {
+      return null;
+    }
+    if (newClipId.trim().isEmpty ||
+        project.tracks.any((item) => item.clips.any((c) => c.id == newClipId))) {
+      return null;
+    }
+
+    final leftDuration = splitFrame - clip.startFrame;
+    final left = _copyClip(clip, durationFrames: leftDuration);
+    final right = TimelineClip(
+      id: newClipId,
+      startFrame: splitFrame,
+      durationFrames: clip.durationFrames - leftDuration,
+      assetId: clip.assetId,
+      sourceInFrame: clip.sourceInFrame + leftDuration,
+      transform: clip.transform,
+      effects: clip.effects,
+    );
+
+    final clips = [...track.clips]
+      ..removeAt(clipIndex)
+      ..insertAll(clipIndex, [left, right]);
+    return _replaceTrack(project, trackIndex, _copyTrack(track, clips: clips));
+  }
+
+  static EditorProject deleteClip(
+    EditorProject project, {
+    required String trackId,
+    required String clipId,
+  }) {
+    final trackIndex = project.tracks.indexWhere((track) => track.id == trackId);
+    if (trackIndex < 0) return project;
+    final track = project.tracks[trackIndex];
+    final clips = track.clips.where((clip) => clip.id != clipId).toList();
+    if (clips.length == track.clips.length) return project;
+    return _replaceTrack(project, trackIndex, _copyTrack(track, clips: clips));
+  }
+
+  static EditorProject renameTrack(
+    EditorProject project, {
+    required String trackId,
+    required String name,
+  }) {
+    final cleanName = name.trim();
+    if (cleanName.isEmpty) return project;
+    final index = project.tracks.indexWhere((track) => track.id == trackId);
+    if (index < 0) return project;
+    return _replaceTrack(
+      project,
+      index,
+      _copyTrack(project.tracks[index], name: cleanName),
+    );
+  }
+
+  static EditorProject addTrack(
+    EditorProject project, {
+    required String trackId,
+    required String name,
+    required TrackKind kind,
+    required TimelineClip initialClip,
+  }) {
+    if (trackId.trim().isEmpty ||
+        project.tracks.any((track) => track.id == trackId) ||
+        project.tracks.any((track) =>
+            track.clips.any((clip) => clip.id == initialClip.id))) {
+      return project;
+    }
+    final track = TimelineTrack(
+      id: trackId,
+      name: name,
+      kind: kind,
+      clips: [initialClip],
+    );
+    return EditorProject(
+      id: project.id,
+      name: project.name,
+      width: project.width,
+      height: project.height,
+      frameRateNumerator: project.frameRateNumerator,
+      frameRateDenominator: project.frameRateDenominator,
+      durationFrames: project.durationFrames,
+      schemaVersion: project.schemaVersion,
+      tracks: [...project.tracks, track],
+      assets: project.assets,
+    );
+  }
+
+  static EditorProject updateClipTransform(
+    EditorProject project, {
+    required String trackId,
+    required String clipId,
+    required TransformData transform,
+  }) {
+    return _mapClip(
+      project,
+      trackId,
+      clipId,
+      (clip) => _copyClip(clip, transform: transform),
+    );
+  }
+
+  static EditorProject _mapClip(
+    EditorProject project,
+    String trackId,
+    String clipId,
+    TimelineClip Function(TimelineClip) update,
+  ) {
+    final trackIndex = project.tracks.indexWhere((track) => track.id == trackId);
+    if (trackIndex < 0) return project;
+    final track = project.tracks[trackIndex];
+    final clips = track.clips.map((clip) {
+      return clip.id == clipId ? update(clip) : clip;
+    }).toList();
+    if (clips.every((clip) => identical(
+          clip,
+          track.clips[track.clips.indexOf(clip)],
+        ))) {
+      return project;
+    }
+    return _replaceTrack(project, trackIndex, _copyTrack(track, clips: clips));
+  }
+
+  static EditorProject _replaceTrack(
+    EditorProject project,
+    int index,
+    TimelineTrack replacement,
+  ) {
+    final tracks = [...project.tracks];
+    tracks[index] = replacement;
+    return EditorProject(
+      id: project.id,
+      name: project.name,
+      width: project.width,
+      height: project.height,
+      frameRateNumerator: project.frameRateNumerator,
+      frameRateDenominator: project.frameRateDenominator,
+      durationFrames: project.durationFrames,
+      schemaVersion: project.schemaVersion,
+      tracks: tracks,
+      assets: project.assets,
+    );
+  }
+}
+
+TimelineTrack _copyTrack(
+  TimelineTrack track, {
+  String? name,
+  List<TimelineClip>? clips,
+}) {
+  return TimelineTrack(
+    id: track.id,
+    name: name ?? track.name,
+    kind: track.kind,
+    visible: track.visible,
+    muted: track.muted,
+    clips: clips ?? track.clips,
+  );
+}
+
+TimelineClip _copyClip(
+  TimelineClip clip, {
+  int? startFrame,
+  int? durationFrames,
+  int? sourceInFrame,
+  TransformData? transform,
+}) {
+  return TimelineClip(
+    id: clip.id,
+    startFrame: startFrame ?? clip.startFrame,
+    durationFrames: durationFrames ?? clip.durationFrames,
+    assetId: clip.assetId,
+    sourceInFrame: sourceInFrame ?? clip.sourceInFrame,
+    transform: transform ?? clip.transform,
+    effects: clip.effects,
+  );
+}

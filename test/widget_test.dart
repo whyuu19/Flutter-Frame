@@ -42,6 +42,9 @@ void main() {
     expect(find.byTooltip('Save project'), findsOneWidget);
     expect(find.byTooltip('Open project'), findsOneWidget);
     expect(find.byTooltip('New project'), findsOneWidget);
+    expect(find.byTooltip('Split clip'), findsOneWidget);
+    expect(find.byTooltip('Delete clip'), findsOneWidget);
+    expect(find.byTooltip('Clip inspector'), findsOneWidget);
   });
 
   testWidgets('new, save, and open project flows use the project store',
