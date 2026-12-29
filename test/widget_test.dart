@@ -285,6 +285,17 @@ void main() {
 
     await tester.tap(find.byTooltip('Add to timeline'));
     await tester.pumpAndSettle();
+
+    final trackListScrollable = find.descendant(
+      of: find.byType(ReorderableListView),
+      matching: find.byType(Scrollable),
+    ).first;
+    await tester.scrollUntilVisible(
+      find.text('SAMPLE.MP4'),
+      120,
+      scrollable: trackListScrollable,
+    );
+    await tester.pumpAndSettle();
     expect(find.text('SAMPLE.MP4'), findsOneWidget);
 
     await tester.pump(const Duration(milliseconds: 700));
