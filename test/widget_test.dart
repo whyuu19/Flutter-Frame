@@ -199,13 +199,6 @@ void main() {
 
   testWidgets('media library imports and displays a selected asset',
       (tester) async {
-    // The media sheet's Video action sits below the default 600px test
-    // viewport. Give this interaction test enough vertical room to hit it.
-    tester.view.physicalSize = const Size(800, 1000);
-    tester.view.devicePixelRatio = 1.0;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-
     final repository = _MemoryProjectStore();
     final importer = _FakeMediaImportService([
       AssetReference(
@@ -222,8 +215,7 @@ void main() {
       ),
     ]);
 
-    {
-      await tester.pumpWidget(
+    await tester.pumpWidget(
         MaterialApp(
           home: EditorScreen(
             repository: repository,
@@ -233,18 +225,14 @@ void main() {
       );
       await tester.pump();
       await tester.tap(find.byTooltip('Media library'));
-      await tester.pump(const Duration(milliseconds: 400));
-      await tester.pump();
+      await tester.pumpAndSettle();
       expect(find.text('MEDIA LIBRARY'), findsOneWidget);
 
-      await tester.tap(find.text('Video'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 100));
-      await tester.pump();
+    await tester.tap(find.text('Video'));
+    await tester.pumpAndSettle();
 
-      expect(find.text('sample.mp4'), findsOneWidget);
-      expect(find.textContaining('PROJECT ASSETS • 1'), findsOneWidget);
-    }
+    expect(find.text('sample.mp4'), findsOneWidget);
+    expect(find.textContaining('PROJECT ASSETS • 1'), findsOneWidget);
   }, timeout: const Timeout(Duration(seconds: 45)));
 
   testWidgets('media library places an imported asset on the timeline',
@@ -282,35 +270,32 @@ void main() {
         ),
       );
       await tester.pump();
-      await tester.tap(find.byTooltip('Media library'));
-      await tester.pump(const Duration(milliseconds: 400));
-      await tester.pump();
-      expect(find.text('MEDIA LIBRARY'), findsOneWidget);
+    await tester.tap(find.byTooltip('Media library'));
+    await tester.pumpAndSettle();
+    expect(find.text('MEDIA LIBRARY'), findsOneWidget);
 
       await tester.tap(find.text('Video'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
       await tester.pump();
-      expect(find.text('sample.mp4'), findsOneWidget);
+    expect(find.text('sample.mp4'), findsOneWidget);
 
-      await tester.tap(find.byTooltip('Add to timeline'));
-      await tester.pump(const Duration(milliseconds: 400));
-      await tester.pump();
-      expect(find.text('SAMPLE.MP4'), findsOneWidget);
+    await tester.tap(find.byTooltip('Add to timeline'));
+    await tester.pumpAndSettle();
+    expect(find.text('SAMPLE.MP4'), findsOneWidget);
 
-      await tester.pump(const Duration(milliseconds: 700));
-      final saved =
-          await repository.load((await repository.listProjectIds()).single);
-      expect(saved!.assets.single.id, 'sample-video');
-      expect(
-        saved.tracks.any(
-          (track) => track.clips.any(
-            (clip) => clip.assetId == 'sample-video',
-          ),
+    await tester.pump(const Duration(milliseconds: 700));
+    final saved =
+        await repository.load((await repository.listProjectIds()).single);
+    expect(saved!.assets.single.id, 'sample-video');
+    expect(
+      saved.tracks.any(
+        (track) => track.clips.any(
+          (clip) => clip.assetId == 'sample-video',
         ),
-        isTrue,
-      );
-    }
+      ),
+      isTrue,
+    );
   }, timeout: const Timeout(Duration(seconds: 45)));
 
   testWidgets('timeline supports pinch zoom in and out', (tester) async {
