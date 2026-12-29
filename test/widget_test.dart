@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_frame/data/media_import_service.dart';
@@ -237,11 +239,21 @@ void main() {
 
   testWidgets('media library places an imported asset on the timeline',
       (tester) async {
+    final mediaFile = await tester.runAsync(() async {
+      final directory = await Directory.systemTemp.createTemp(
+        'flutter_frame_media_test_',
+      );
+      final file = File('${directory.path}/sample.mp4');
+      await file.writeAsBytes([0, 0, 0, 0]);
+      return file;
+    });
+    expect(mediaFile, isNotNull);
+
     final repository = _MemoryProjectStore();
     final importer = _FakeMediaImportService([
       AssetReference(
         id: 'sample-video',
-        uri: '/test-fixtures/sample.mp4',
+        uri: mediaFile!.path,
         kind: TrackKind.video,
         displayName: 'sample.mp4',
         durationFrames: 90,
@@ -287,6 +299,10 @@ void main() {
       ),
       isTrue,
     );
+
+    await tester.runAsync(() async {
+      await mediaFile.parent.delete(recursive: true);
+    });
   }, timeout: const Timeout(Duration(seconds: 45)));
 
   testWidgets('timeline supports pinch zoom in and out', (tester) async {
