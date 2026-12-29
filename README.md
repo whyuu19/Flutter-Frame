@@ -97,7 +97,7 @@ Record every meaningful product-direction change or clarification in this README
 - **2026-12-30:** Resume Phase 2 before expanding Phase 3: import video, image, and audio into an app-private project media library, persist metadata/thumbnail references, and make imported assets placeable on the model-driven timeline. Keep the Phase 3 UX backlog intact; do not treat it as Phase 2 scope.
 
 - **2026-12-30:** Profile APK device performance check passed all 8 tested interactions (startup, navigation, editor, Media Library, scrolling, multi-select, timeline insertion, and UI response). User reported it was much smoother than the prior Debug APK. This indicates build mode likely contributes substantially to perceived lag; it does not prove all performance bottlenecks are gone. Profile APK is diagnostic and is not a substitute for a Release build or broader performance benchmarks.
-- **2026-12-30:** Phase 2 Android device checklist reported by the user as 7/7 passed: video import, image import, audio import, multi-select, add to timeline, persistence, and picker cancellation. The user marked persistence as passed, but the report did not spell out whether the Android process was explicitly force-stopped before relaunch. Keep the exact restart acceptance visible rather than silently assuming it.
+- **2026-12-30:** Phase 2 Android device checklist reported by the user as 7/7 passed: video import, image import, audio import, multi-select, add to timeline, persistence, and picker cancellation. The user confirmed that persistence testing included an explicit Android force-stop followed by relaunch, and that the project and imported media remained available.
 
 ## Strict phase-by-phase execution policy
 
@@ -118,13 +118,13 @@ Current execution gate: Phase 2 must be completed first. Then complete Phase 3 a
 
 **Phase 0 — Build foundation:** complete. CI format/analyze/test/debug APK/artifact flow is in place.
 
-**Phase 1 — Project model and timebase:** implementation complete; target-device process-restart persistence check remains pending.
+**Phase 1 — Project model and timebase:** implementation complete; target-device process-restart persistence check confirmed passed by the user.
 
-**Phase 2 — Media library and import:** implementation is present and the user-reported Android device checklist passed **7/7** on 2026-12-30: import video, image, and audio; multi-select; add to timeline; persistence; and cancel selection. The user marked persistence as passed, but the report did not specify whether this included an explicit Android process force-stop/relaunch. Code inspection confirms imports are copied under `getApplicationDocumentsDirectory()` into per-project app-private storage, metadata/thumbnail references are stored in the project model, and import batches roll back on failure. CI run #73 had passed format, analyze, and test; APK packaging was still running during this audit.
+**Phase 2 — Media library and import:** implementation is present and the user-reported Android device checklist passed **7/7** on 2026-12-30: import video, image, and audio; multi-select; add to timeline; persistence; and cancel selection. The user confirmed the persistence test included an explicit Android force-stop/relaunch, with project and imported media still available afterward. Code inspection confirms imports are copied under `getApplicationDocumentsDirectory()` into per-project app-private storage, metadata/thumbnail references are stored in the project model, and import batches roll back on failure. CI run #73 had passed format, analyze, and test; APK packaging was still running during this audit.
 
-**Phase 1 — Project model and timebase:** implementation complete; a dedicated target-device acceptance check remains open. Save a real project edit, force-stop the app, relaunch it, and verify the project reopens with the edit intact. If the already-reported persistence test included this exact sequence, record that detail and close the gate without repeating the test.
+**Phase 1 — Project model and timebase:** implementation complete; target-device persistence acceptance is confirmed by the user. The user reports saving project/media state, force-stopping the app, relaunching it, and verifying the project and imported media remained available.
 
-**Next execution gate:** do not begin Phase 3 refinement until the Phase 1 process-restart acceptance is explicitly confirmed and the current CI workflow completes successfully. Keep all existing Phase 3 work and its UX backlog intact. Imported-media playback, real decoding, native rendering, effects, keyframes, audio mixing, and export remain later-phase work. Broad shared-storage permissions remain intentionally avoided.
+**Next execution gate:** Phase 1 and Phase 2 device acceptance are confirmed. Do not begin Phase 3 refinement until the current CI workflow completes successfully. Keep all existing Phase 3 work and its UX backlog intact. Imported-media playback, real decoding, native rendering, effects, keyframes, audio mixing, and export remain later-phase work. Broad shared-storage permissions remain intentionally avoided.
 
 **Phase 3 — Editing workspace:** initial model-driven foundation is implemented (clip select/move/split/trim/delete, track add/rename/reorder, undo/redo, autosave, toolbar zoom, pinch zoom). It remains in progress. User-requested UX backlog is recorded above and in `docs/ROADMAP.md`.
 
@@ -174,7 +174,7 @@ Flutter-Frame has **9 phases total (Phase 0 through Phase 8)**:
 |---|---|---|
 | 0 | Repository and build baseline | Complete |
 | 1 | Project model and timebase | Implementation complete; target-device acceptance pending |
-| 2 | Media library and import | Device checklist 7/7 passed; explicit process-restart scope and CI packaging closeout pending |
+| 2 | Media library and import | Device checklist 7/7 passed, including confirmed force-stop/relaunch persistence; CI closeout pending |
 | 3 | CapCut-inspired editing workspace | Initial implementation in progress; refinement backlog preserved |
 | 4 | Playback and frame scheduling | Not started |
 | 5 | Animation and effect graph | Not started |
@@ -182,7 +182,7 @@ Flutter-Frame has **9 phases total (Phase 0 through Phase 8)**:
 | 7 | Audio and export pipeline | Not started |
 | 8 | Stabilization and performance | Not started |
 
-**Current execution order:** Phase 2's seven reported device checks have passed; explicitly close the Phase 1 force-stop/relaunch acceptance and confirm CI is green before resuming Phase 3 refinement. Preserve the existing Phase 3 implementation and backlog. Then proceed through Phases 4–8 in order. See [the full roadmap](docs/ROADMAP.md) for scope, exit criteria, dependencies, and backlog.
+**Current execution order:** Phase 1 restart persistence and all seven Phase 2 device checks are confirmed passed; confirm CI is green before resuming Phase 3 refinement. Preserve the existing Phase 3 implementation and backlog. Then proceed through Phases 4–8 in order. See [the full roadmap](docs/ROADMAP.md) for scope, exit criteria, dependencies, and backlog.
 
 ### Current keyboard responsiveness investigation
 

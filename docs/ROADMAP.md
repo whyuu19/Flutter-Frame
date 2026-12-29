@@ -1,6 +1,6 @@
 # Flutter-Frame Development Roadmap
 
-> Status: Phase 1 implementation is complete but target-device force-stop/relaunch acceptance remains open; Phase 2's user-reported device checklist passed 7/7; Phase 3 refinement is held pending acceptance and CI closeout.
+> Status: Phase 1 target-device force-stop/relaunch persistence is confirmed passed; Phase 2's user-reported device checklist passed 7/7 including persistence; Phase 3 refinement is held pending CI closeout.
 > Last updated: 2026-12-30
 
 ## Overall phase tracker
@@ -19,7 +19,7 @@ There are **9 phases in total: Phase 0–Phase 8**. Completion is based on demon
 | 7 | Audio and export pipeline | **Not started** |
 | 8 | Stabilization and performance | **Not started** |
 
-Execution order: the user-reported Phase 2 device checklist is 7/7 passed. Before Phase 3 refinement begins, explicitly close the Phase 1 force-stop/relaunch acceptance and confirm the current CI workflow is green. Preserve all existing Phase 3 work and the UX backlog; then progress through Phases 4–8 in order.
+Execution order: the user-reported Phase 2 device checklist is 7/7 passed. Before Phase 3 refinement begins, confirm the current CI workflow is green; Phase 1 force-stop/relaunch persistence acceptance is now confirmed passed by the user. Preserve all existing Phase 3 work and the UX backlog; then progress through Phases 4–8 in order.
 
 ## Product north star
 - **Workspace/UX:** CapCut-inspired mobile editing workflow.
@@ -96,7 +96,7 @@ A phase may advance only after:
 5. All required real-device acceptance criteria are demonstrated.
 6. README and this roadmap record the evidence and remaining limitations.
 
-CI green is necessary where specified, but is not a substitute for device acceptance. Phase 2's user-reported device checklist has passed 7/7; its persistence test's exact force-stop/relaunch scope was not stated. Phase 1's target-device process-restart acceptance is also still recorded as pending. Close those acceptance details and confirm CI before Phase 3 refinement starts. Phase 4 playback/frame scheduling cannot begin until Phase 3 exit criteria are met. Apply the same gate to each subsequent phase. Preserve existing work and backlog.
+CI green is necessary where specified, but is not a substitute for device acceptance. Phase 2's user-reported device checklist has passed 7/7, including persistence across an explicit Android force-stop/relaunch as subsequently confirmed by the user. Phase 1's target-device process-restart acceptance is also confirmed passed. Confirm CI before Phase 3 refinement starts. Phase 4 playback/frame scheduling cannot begin until Phase 3 exit criteria are met. Apply the same gate to each subsequent phase. Preserve existing work and backlog.
 
 ## Delivery rules
 1. Keep this roadmap and README synchronized whenever product direction changes.
@@ -125,7 +125,7 @@ Remaining:
 Schema policy: schema v1 projects migrate forward to v2 with defaults for newly introduced asset metadata fields. Unknown future versions remain rejected.
 
 ## Phase 2 — Media library and import
-**Status: IMPLEMENTATION PRESENT; USER-REPORTED DEVICE CHECKLIST PASSED 7/7. Formal closeout remains gated on clarifying the exact process-restart persistence scenario and a green CI build. Phase 3 refinement remains paused.**
+**Status: IMPLEMENTATION PRESENT; USER-REPORTED DEVICE CHECKLIST PASSED 7/7, INCLUDING CONFIRMED FORCE-STOP/RELAUNCH PERSISTENCE. Formal closeout remains gated on a green CI build. Phase 3 refinement remains paused.**
 
 Scope:
 - Android system document picker for video, image, and audio, supporting multiple selections in one picker session.
@@ -141,10 +141,10 @@ Exit criteria and evidence:
 - Automated tests cover asset serialization/schema migration, media-library insertion, timeline placement, and composition extension. CI run #73 had passed formatting, analysis, and tests at the time of this audit; debug/profile APK packaging was still running. The documentation closeout commit will trigger another workflow run.
 - User-reported Android device checklist on 2026-12-30: **7/7 passed** — video import, image import, audio import, multi-select, add to timeline, persistence, and picker cancellation.
 - Code audit confirms source media is copied beneath `getApplicationDocumentsDirectory()/flutter_frame/media/<projectId>`, metadata and thumbnail references are included in `AssetReference`, and import batch rollback is implemented and tested.
-- **Acceptance detail still to record:** the user's persistence result was marked passed, but the report did not specify whether the app process was force-stopped before relaunch. Confirm that exact recovery sequence (or explicitly document that the prior persistence test already included it) before declaring the full restart criterion closed.
+- **Acceptance detail:** the user confirmed the persistence test included an explicit app force-stop followed by relaunch, and the project plus imported media remained available. The process-restart acceptance is therefore confirmed passed.
 
 ## Phase 3 — CapCut-inspired editing workspace
-**Status: INITIAL MODEL-DRIVEN FOUNDATION PRESENT; REFINEMENT HELD until Phase 1 process-restart acceptance and Phase 2/CI closeout are explicitly cleared.**
+**Status: INITIAL MODEL-DRIVEN FOUNDATION PRESENT; REFINEMENT HELD until CI closeout is green. Phase 1 process-restart and Phase 2 device acceptance are confirmed passed.**
 
 Implemented foundation:
 - Shared model-driven timeline for clip selection/move/split/trim/delete.
@@ -214,8 +214,8 @@ Phase 8 Stabilization
 - **2026-12-30:** Media picker configured for multi-selection; add schema-v1-to-v2 migration and imported-metadata round-trip tests.
 - **2026-12-30:** Reconfirmed and documented in detail that AbsentMotion is the architecture/engineering reference and CapCut is the visual design/editing-experience reference. The two roles, engineering rules, and phase implications are explicitly separated in the binding product-direction section above.
 - **2026-12-30:** Return to Phase 2 before expanding Phase 3: implement Android SAF-based video/image/audio import, app-private persistence, metadata/thumbnails, project library, and timeline placement.
-- **2026-12-30:** User-reported Phase 2 Android device checklist passed 7/7: video, image, and audio import; multi-select; timeline insertion; persistence; and picker cancellation. The test report did not specify whether persistence included an explicit process force-stop/relaunch, so that exact acceptance detail remains visible.
-- **2026-12-30:** Before Phase 3 refinement, explicitly close the Phase 1 target-device force-stop/relaunch acceptance and confirm CI is green. Preserve the existing Phase 3 implementation and all recorded UX backlog; do not begin Phase 4 playback early.
+- **2026-12-30:** User-reported Phase 2 Android device checklist passed 7/7: video, image, and audio import; multi-select; timeline insertion; persistence; and picker cancellation. The user confirmed persistence included an explicit process force-stop/relaunch, with project and imported media available afterward.
+- **2026-12-30:** Before Phase 3 refinement, confirm CI is green. Phase 1 target-device force-stop/relaunch acceptance is confirmed passed. Preserve the existing Phase 3 implementation and all recorded UX backlog; do not begin Phase 4 playback early.
 
 ## Cross-phase issue — keyboard responsiveness
 
