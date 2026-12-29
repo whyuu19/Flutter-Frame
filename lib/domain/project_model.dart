@@ -1,0 +1,224 @@
+import 'dart:convert';
+
+/// Canonical timeline positions are integer frames, never floating-point seconds.
+class FrameTime {
+  const FrameTime(this.frames) : assert(frames >= 0);
+  final int frames;
+
+  Duration toDuration({required int fpsNumerator, int fpsDenominator = 1}) {
+    if (fpsNumerator <= 0 || fpsDenominator <= 0) {
+      throw ArgumentError('Frame rate must be positive.');
+    }
+    return Duration(microseconds: frames * fpsDenominator *
+        Duration.microsecondsPerSecond ~/ fpsNumerator);
+  }
+
+  static FrameTime fromDuration(Duration duration,
+      {required int fpsNumerator, int fpsDenominator = 1}) {
+    if (duration.isNegative || fpsNumerator <= 0 || fpsDenominator <= 0) {
+      throw ArgumentError('Invalid duration or frame rate.');
+    }
+    return FrameTime(duration.inMicroseconds * fpsNumerator ~/
+        (Duration.microsecondsPerSecond * fpsDenominator));
+  }
+}
+
+enum TrackKind { video, audio, image, text, shape, adjustment }
+
+class TransformData {
+  const TransformData({
+    this.x = 0, this.y = 0, this.scaleX = 1, this.scaleY = 1,
+    this.rotationDegrees = 0, this.opacity = 1,
+  }) : assert(opacity >= 0 && opacity <= 1);
+  final double x, y, scaleX, scaleY, rotationDegrees, opacity;
+
+  Map<String, Object> toJson() => {
+    'x': x, 'y': y, 'scaleX': scaleX, 'scaleY': scaleY,
+    'rotationDegrees': rotationDegrees, 'opacity': opacity,
+  };
+
+  factory TransformData.fromJson(Map<String, dynamic> j) => TransformData(
+    x: _number(j, 'x', 0), y: _number(j, 'y', 0),
+    scaleX: _number(j, 'scaleX', 1), scaleY: _number(j, 'scaleY', 1),
+    rotationDegrees: _number(j, 'rotationDegrees', 0),
+    opacity: _number(j, 'opacity', 1),
+  );
+}
+
+class AssetReference {
+  const AssetReference({required this.id, required this.uri, required this.kind,
+    this.displayName, this.durationFrames, this.width, this.height});
+  final String id, uri;
+  final TrackKind kind;
+  final String? displayName;
+  final int? durationFrames, width, height;
+
+  Map<String, Object?> toJson() => {
+    'id': id, 'uri': uri, 'kind': kind.name, 'displayName': displayName,
+    'durationFrames': durationFrames, 'width': width, 'height': height,
+  };
+
+  factory AssetReference.fromJson(Map<String, dynamic> j) => AssetReference(
+    id: _string(j, 'id'), uri: _string(j, 'uri'),
+    kind: _enumValue(TrackKind.values, j['kind']),
+    displayName: j['displayName'] as String?,
+    durationFrames: j['durationFrames'] as int?,
+    width: j['width'] as int?, height: j['height'] as int?,
+  );
+}
+
+class TimelineClip {
+  const TimelineClip({required this.id, required this.startFrame,
+    required this.durationFrames, this.assetId, this.sourceInFrame = 0,
+    this.transform = const TransformData(), this.effects = const []});
+  final String id;
+  final int startFrame, durationFrames, sourceInFrame;
+  final String? assetId;
+  final TransformData transform;
+  final List<Map<String, Object?>> effects;
+  int get endFrame => startFrame + durationFrames;
+
+  Map<String, Object?> toJson() => {
+    'id': id, 'startFrame': startFrame, 'durationFrames': durationFrames,
+    'assetId': assetId, 'sourceInFrame': sourceInFrame,
+    'transform': transform.toJson(), 'effects': effects,
+  };
+
+  factory TimelineClip.fromJson(Map<String, dynamic> j) => TimelineClip(
+    id: _string(j, 'id'), startFrame: _integer(j, 'startFrame'),
+    durationFrames: _integer(j, 'durationFrames'),
+    assetId: j['assetId'] as String?,
+    sourceInFrame: _integer(j, 'sourceInFrame', fallback: 0),
+    transform: TransformData.fromJson(Map<String, dynamic>.from(
+      j['transform'] as Map? ?? const {})),
+    effects: (j['effects'] as List<dynamic>? ?? const [])
+      .map((e) => Map<String, Object?>.from(e as Map)).toList(),
+  );
+}
+
+class TimelineTrack {
+  const TimelineTrack({required this.id, required this.name,
+    required this.kind, this.visible = true, this.muted = false,
+    this.clips = const []});
+  final String id, name;
+  final TrackKind kind;
+  final bool visible, muted;
+  final List<TimelineClip> clips;
+
+  Map<String, Object?> toJson() => {
+    'id': id, 'name': name, 'kind': kind.name, 'visible': visible,
+    'muted': muted, 'clips': clips.map((c) => c.toJson()).toList(),
+  };
+
+  factory TimelineTrack.fromJson(Map<String, dynamic> j) => TimelineTrack(
+    id: _string(j, 'id'), name: _string(j, 'name'),
+    kind: _enumValue(TrackKind.values, j['kind']),
+    visible: j['visible'] as bool? ?? true,
+    muted: j['muted'] as bool? ?? false,
+    clips: (j['clips'] as List<dynamic>? ?? const [])
+      .map((c) => TimelineClip.fromJson(Map<String, dynamic>.from(c as Map)))
+      .toList(),
+  );
+}
+
+class EditorProject {
+  const EditorProject({required this.id, required this.name, required this.width,
+    required this.height, required this.frameRateNumerator,
+    this.frameRateDenominator = 1, required this.durationFrames,
+    this.schemaVersion = currentSchemaVersion, this.tracks = const [],
+    this.assets = const []});
+  static const currentSchemaVersion = 1;
+
+  final String id, name;
+  final int width, height, frameRateNumerator, frameRateDenominator;
+  final int durationFrames, schemaVersion;
+  final List<TimelineTrack> tracks;
+  final List<AssetReference> assets;
+
+  Map<String, Object?> toJson() => {
+    'schemaVersion': schemaVersion, 'id': id, 'name': name,
+    'width': width, 'height': height,
+    'frameRate': {'numerator': frameRateNumerator,
+      'denominator': frameRateDenominator},
+    'durationFrames': durationFrames,
+    'tracks': tracks.map((t) => t.toJson()).toList(),
+    'assets': assets.map((a) => a.toJson()).toList(),
+  };
+  String encode() => jsonEncode(toJson());
+
+  factory EditorProject.decode(String source) {
+    final value = jsonDecode(source);
+    if (value is! Map<String, dynamic>) {
+      throw const FormatException('Project root must be a JSON object.');
+    }
+    return EditorProject.fromJson(value);
+  }
+
+  factory EditorProject.fromJson(Map<String, dynamic> j) {
+    final version = _integer(j, 'schemaVersion');
+    if (version != currentSchemaVersion) {
+      throw FormatException('Unsupported project schema version: $version');
+    }
+    final rate = Map<String, dynamic>.from(j['frameRate'] as Map);
+    return EditorProject(
+      schemaVersion: version, id: _string(j, 'id'), name: _string(j, 'name'),
+      width: _integer(j, 'width'), height: _integer(j, 'height'),
+      frameRateNumerator: _integer(rate, 'numerator'),
+      frameRateDenominator: _integer(rate, 'denominator'),
+      durationFrames: _integer(j, 'durationFrames'),
+      tracks: (j['tracks'] as List<dynamic>? ?? const [])
+        .map((t) => TimelineTrack.fromJson(Map<String, dynamic>.from(t as Map)))
+        .toList(),
+      assets: (j['assets'] as List<dynamic>? ?? const [])
+        .map((a) => AssetReference.fromJson(Map<String, dynamic>.from(a as Map)))
+        .toList(),
+    );
+  }
+
+  /// Checks IDs and cross-references after decoding or before saving.
+  List<String> validate() {
+    final errors = <String>[], trackIds = <String>{}, clipIds = <String>{};
+    final assetIds = assets.map((a) => a.id).toSet();
+    if (assetIds.length != assets.length) errors.add('Duplicate asset IDs.');
+    for (final track in tracks) {
+      if (!trackIds.add(track.id)) errors.add('Duplicate track ID.');
+      for (final clip in track.clips) {
+        if (!clipIds.add(clip.id)) errors.add('Duplicate clip ID.');
+        if (clip.startFrame < 0 || clip.durationFrames <= 0) {
+          errors.add('Clip has invalid timeline bounds.');
+        }
+        if (clip.endFrame > durationFrames) errors.add('Clip exceeds project duration.');
+        if (clip.assetId != null && !assetIds.contains(clip.assetId)) {
+          errors.add('Clip references a missing asset.');
+        }
+      }
+    }
+    return errors;
+  }
+}
+
+int _integer(Map<String, dynamic> j, String key, {int? fallback}) {
+  final value = j[key] ?? fallback;
+  if (value is! int) throw FormatException('Expected integer field: $key');
+  return value;
+}
+double _number(Map<String, dynamic> j, String key, double fallback) {
+  final value = j[key] ?? fallback;
+  if (value is! num || !value.isFinite) {
+    throw FormatException('Expected finite numeric field: $key');
+  }
+  return value.toDouble();
+}
+String _string(Map<String, dynamic> j, String key) {
+  final value = j[key];
+  if (value is! String || value.isEmpty) {
+    throw FormatException('Expected non-empty string field: $key');
+  }
+  return value;
+}
+T _enumValue<T extends Enum>(List<T> values, Object? raw) {
+  for (final value in values) {
+    if (value.name == raw) return value;
+  }
+  throw FormatException('Unknown enum value: $raw');
+}
