@@ -107,8 +107,7 @@ class _EditorScreenState extends State<EditorScreen> {
                 const Positioned(
                   left: 18,
                   bottom: 20,
-                  child: Text('YOUR NEXT
-FRAME STARTS HERE',
+                  child: Text('YOUR NEXT\\nFRAME STARTS HERE',
                     style: TextStyle(fontSize: 20, height: 1.05, fontWeight: FontWeight.w900, letterSpacing: -0.5)),
                 ),
                 Positioned(
