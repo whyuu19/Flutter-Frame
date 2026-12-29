@@ -26,7 +26,7 @@ Record every meaningful product-direction change or clarification in this README
 
 ## Current phase
 
-This repository starts with the application shell and editor interaction model. It is **not yet a production rendering engine**. Phase 0 setup files (starter widget test, `.gitignore`, and GitHub Actions workflow) have been added, but the Android platform scaffold and a successful build are still unverified. See [the roadmap](docs/ROADMAP.md) for the current blocker.
+This repository starts with the application shell and editor interaction model. It is **not yet a production rendering engine**. Phase 0 now includes a starter widget test, `.gitignore`, a reusable Android platform bootstrap script, and GitHub Actions checks for formatting, analysis, tests, and a debug APK build. CI generates the Android host scaffold from Flutter stable before building; a successful run is still required. See [the roadmap](docs/ROADMAP.md) for current status and exit criteria.
 
 ### Initial architecture
 
