@@ -208,6 +208,7 @@ void main() {
     ]);
 
     try {
+      print('MEDIA_DIAG 01: mounting editor');
       await tester.pumpWidget(
         MaterialApp(
           home: EditorScreen(
@@ -217,30 +218,43 @@ void main() {
         ),
       );
       await tester.pump();
+      print('MEDIA_DIAG 02: editor mounted');
 
+      print('MEDIA_DIAG 03: opening media library');
       await tester.tap(find.byTooltip('Media library'));
+      print('MEDIA_DIAG 04: media library tap returned');
       // Advance the modal transition explicitly. pumpAndSettle can wait
       // indefinitely when an indeterminate progress animation is mounted.
       await tester.pump(const Duration(milliseconds: 400));
       await tester.pump();
       expect(find.text('MEDIA LIBRARY'), findsOneWidget);
+      print('MEDIA_DIAG 05: sheet visible');
 
+      print('MEDIA_DIAG 06: tapping Video');
       await tester.tap(find.text('Video'));
+      print('MEDIA_DIAG 07: Video tap returned');
       // The fake importer completes asynchronously; flush its state updates
       // without waiting for every animation in the sheet to become idle.
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
       await tester.pump();
+      print('MEDIA_DIAG 08: import pump sequence complete');
       expect(find.text('sample.mp4'), findsOneWidget);
+      print('MEDIA_DIAG 09: imported asset visible');
       expect(find.textContaining('PROJECT ASSETS • 1'), findsOneWidget);
 
+      print('MEDIA_DIAG 10: tapping Add to timeline');
       await tester.tap(find.byTooltip('Add to timeline'));
+      print('MEDIA_DIAG 11: Add to timeline tap returned');
       await tester.pump(const Duration(milliseconds: 400));
       await tester.pump();
       expect(find.text('SAMPLE.MP4'), findsOneWidget);
+      print('MEDIA_DIAG 12: timeline clip visible');
 
       await tester.pump(const Duration(milliseconds: 700));
+      print('MEDIA_DIAG 13: checking persisted project');
       final saved = await repository.load((await repository.listProjectIds()).single);
+      print('MEDIA_DIAG 14: persisted project loaded');
       expect(saved!.assets.single.id, 'sample-video');
       expect(saved.tracks.any((track) => track.clips.any(
         (clip) => clip.assetId == 'sample-video',
