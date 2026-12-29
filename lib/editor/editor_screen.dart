@@ -52,6 +52,7 @@ class _EditorScreenState extends State<EditorScreen> {
   bool _syncingTimelineScroll = false;
   bool _timelineInitialPositionScheduled = false;
   double _timelineLaneWidth = 320;
+  double _timelineFlex = 5;
   final TransformationController _previewTransformationController =
       TransformationController();
   EditorProject? _objectDragBefore;
@@ -653,16 +654,16 @@ class _EditorScreenState extends State<EditorScreen> {
         .getMaxScaleOnAxis()
         .clamp(0.1, 10.0);
     final transform = clip.transform;
+    // Scale both axes by one factor so the object's aspect ratio is preserved.
+    final factor = (1 + (delta.dx + delta.dy) / (180 * zoom))
+        .clamp(0.8, 1.2)
+        .toDouble();
     _updateSelectedTransform(
       TransformData(
         x: transform.x,
         y: transform.y,
-        scaleX: (transform.scaleX + delta.dx / (90 * zoom))
-            .clamp(0.25, 4.0)
-            .toDouble(),
-        scaleY: (transform.scaleY + delta.dy / (90 * zoom))
-            .clamp(0.25, 4.0)
-            .toDouble(),
+        scaleX: (transform.scaleX * factor).clamp(0.25, 4.0).toDouble(),
+        scaleY: (transform.scaleY * factor).clamp(0.25, 4.0).toDouble(),
         rotationDegrees: transform.rotationDegrees,
         opacity: transform.opacity,
       ),
@@ -1495,9 +1496,34 @@ class _EditorScreenState extends State<EditorScreen> {
       body: SafeArea(
         child: Column(
           children: [
-            Expanded(flex: 5, child: _preview()),
+            Expanded(flex: 10 - _timelineFlex.round(), child: _preview()),
             _transport(),
-            Expanded(flex: 5, child: _timeline()),
+            GestureDetector(
+              key: const ValueKey('timeline-height-resize-handle'),
+              behavior: HitTestBehavior.opaque,
+              onVerticalDragUpdate: (details) {
+                setState(() {
+                  _timelineFlex = (_timelineFlex -
+                          details.delta.dy / 80)
+                      .clamp(2.0, 8.0)
+                      .toDouble();
+                });
+              },
+              child: Container(
+                height: 12,
+                color: _panel,
+                alignment: Alignment.center,
+                child: Container(
+                  width: 34,
+                  height: 3,
+                  decoration: BoxDecoration(
+                    color: Colors.white38,
+                    borderRadius: BorderRadius.circular(3),
+                  ),
+                ),
+              ),
+            ),
+            Expanded(flex: _timelineFlex.round(), child: _timeline()),
             _toolBar(),
           ],
         ),
