@@ -1,5 +1,7 @@
 import '../domain/project_model.dart';
 
+int mathMin(int a, int b) => a < b ? a : b;
+
 /// Pure, immutable timeline operations. All positions are integer frames.
 class TimelineEditing {
   static EditorProject moveClip(
@@ -45,7 +47,19 @@ class TimelineEditing {
     required int durationDeltaFrames,
   }) {
     return _mapClip(project, trackId, clipId, (clip) {
-      final maxDuration = project.durationFrames - clip.startFrame;
+      var maxDuration = project.durationFrames - clip.startFrame;
+      if (clip.assetId != null) {
+        for (final asset in project.assets) {
+          if (asset.id == clip.assetId && asset.durationFrames != null) {
+            maxDuration = mathMin(
+              maxDuration,
+              asset.durationFrames! - clip.sourceInFrame,
+            );
+            break;
+          }
+        }
+      }
+      if (maxDuration < 1) return clip;
       final duration = (clip.durationFrames + durationDeltaFrames)
           .clamp(1, maxDuration)
           .toInt();
@@ -179,15 +193,13 @@ class TimelineEditing {
     final trackIndex = project.tracks.indexWhere((track) => track.id == trackId);
     if (trackIndex < 0) return project;
     final track = project.tracks[trackIndex];
+    var found = false;
     final clips = track.clips.map((clip) {
-      return clip.id == clipId ? update(clip) : clip;
+      if (clip.id != clipId) return clip;
+      found = true;
+      return update(clip);
     }).toList();
-    if (clips.every((clip) => identical(
-          clip,
-          track.clips[track.clips.indexOf(clip)],
-        ))) {
-      return project;
-    }
+    if (!found) return project;
     return _replaceTrack(project, trackIndex, _copyTrack(track, clips: clips));
   }
 

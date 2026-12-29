@@ -49,9 +49,11 @@ class _EditorScreenState extends State<EditorScreen> {
   static const _accent = Color(0xFFB9AEFF);
   static const _panel = Color(0xFF181A22);
 
-  int get _fps => math.max(1, (_project.frameRateNumerator /
+  int get _fps => (_project.frameRateNumerator /
           _project.frameRateDenominator)
-      .round());
+      .round()
+      .clamp(1, 1000)
+      .toInt();
   int get _durationFrames => _project.durationFrames;
   double get _durationSeconds =>
       _durationFrames * _project.frameRateDenominator /
@@ -377,8 +379,10 @@ class _EditorScreenState extends State<EditorScreen> {
   void _setPlayhead(double dx, double width) {
     if (width <= 0) return;
     setState(() {
-      _playheadFrame =
-          (dx / width * _durationFrames).round().clamp(0, _durationFrames);
+      _playheadFrame = (dx / width * _durationFrames)
+          .round()
+          .clamp(0, _durationFrames)
+          .toInt();
     });
   }
 
@@ -460,14 +464,14 @@ class _EditorScreenState extends State<EditorScreen> {
     );
     if (next.encode() == _project.encode()) return;
     _applyEdit(next);
-    _repairSelection();
+    setState(_repairSelection);
   }
 
   void _addTrack(TrackKind kind) {
     final id = 'track_' + DateTime.now().microsecondsSinceEpoch.toString();
     final clipId = id + '_clip';
     final start = _safePlayhead.clamp(0, _durationFrames - 1).toInt();
-    final duration = math.min(90, _durationFrames - start);
+    final duration = math.min(90, _durationFrames - start).toInt();
     final label = switch (kind) {
       TrackKind.video => 'Video',
       TrackKind.audio => 'Audio',
@@ -485,7 +489,7 @@ class _EditorScreenState extends State<EditorScreen> {
       initialClip: TimelineClip(
         id: clipId,
         startFrame: start,
-        durationFrames: math.max(1, duration),
+        durationFrames: math.max(1, duration).toInt(),
       ),
     );
     _applyEdit(next);
@@ -495,15 +499,15 @@ class _EditorScreenState extends State<EditorScreen> {
   Future<void> _renameSelectedTrack(String trackId) async {
     final track = _findTrack(trackId);
     if (track == null) return;
-    final controller = TextEditingController(text: track.name);
+    var draftName = track.name;
     final name = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Rename track'),
         content: TextField(
-          controller: controller,
           autofocus: true,
           decoration: const InputDecoration(labelText: 'Track name'),
+          onChanged: (value) => draftName = value,
           onSubmitted: (value) => Navigator.pop(context, value.trim()),
         ),
         actions: [
@@ -512,13 +516,12 @@ class _EditorScreenState extends State<EditorScreen> {
             child: const Text('Cancel'),
           ),
           FilledButton(
-            onPressed: () => Navigator.pop(context, controller.text.trim()),
+            onPressed: () => Navigator.pop(context, draftName.trim()),
             child: const Text('Save'),
           ),
         ],
       ),
     );
-    controller.dispose();
     if (name == null || name.trim().isEmpty || !mounted) return;
     _applyEdit(
       TimelineEditing.renameTrack(
@@ -1129,7 +1132,7 @@ class _EditorScreenState extends State<EditorScreen> {
                                 clip.durationFrames /
                                     _durationFrames *
                                     contentWidth,
-                              );
+                              ).toDouble();
                               return Positioned(
                                 left: left,
                                 top: 7,
@@ -1232,15 +1235,19 @@ class _EditorScreenState extends State<EditorScreen> {
               switch (tool.$1) {
                 case 'Transform':
                   _showInspector();
+                  break;
                 case 'Text':
                   _addTrack(TrackKind.text);
+                  break;
                 case 'Effects':
                 case 'Keyframes':
                   _showMessage(
                     tool.$1 + ' editor akan dibangun pada Phase 5.',
                   );
+                  break;
                 case 'Layers':
                   _showMessage('Pilih track pada timeline untuk mengelolanya.');
+                  break;
               }
             },
             child: SizedBox(
