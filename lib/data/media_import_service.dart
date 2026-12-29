@@ -6,7 +6,19 @@ import 'package:path_provider/path_provider.dart';
 
 import '../domain/project_model.dart';
 
-typedef MediaFilesPicker = Future<List<PlatformFile>> Function({
+class PickedMediaFile {
+  const PickedMediaFile({
+    required this.name,
+    required this.path,
+    this.extension,
+  });
+
+  final String name;
+  final String? path;
+  final String? extension;
+}
+
+typedef MediaFilesPicker = Future<List<PickedMediaFile>> Function({
   required FileType type,
 });
 
@@ -44,10 +56,20 @@ class FileSystemMediaImportService implements MediaImportService {
   final MediaMetadataReader _metadataReader;
   final DocumentsDirectoryProvider _documentsDirectoryProvider;
 
-  static Future<List<PlatformFile>> _pickFromPlatform({
+  static Future<List<PickedMediaFile>> _pickFromPlatform({
     required FileType type,
-  }) =>
-      FilePicker.pickFiles(type: type);
+  }) async {
+    final files = await FilePicker.pickFiles(type: type);
+    return files
+        .map(
+          (file) => PickedMediaFile(
+            name: file.name,
+            path: file.path,
+            extension: file.extension,
+          ),
+        )
+        .toList();
+  }
 
   static Future<Metadata?> _readPlatformMetadata(
     String path, {

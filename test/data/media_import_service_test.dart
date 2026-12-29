@@ -15,7 +15,7 @@ void main() {
     temporaryRoot = await Directory.systemTemp.createTemp(
       'flutter_frame_import_test_',
     );
-    documentsDirectory = Directory(temporaryRoot.path + '/documents');
+    documentsDirectory = Directory('${temporaryRoot.path}/documents');
     await documentsDirectory.create(recursive: true);
   });
 
@@ -27,7 +27,7 @@ void main() {
 
   test('copies video into project storage and persists metadata thumbnail',
       () async {
-    final source = File(temporaryRoot.path + '/source.mp4');
+    final source = File('${temporaryRoot.path}/source.mp4');
     await source.writeAsBytes([1, 2, 3, 4]);
 
     var requestedType = FileType.any;
@@ -36,9 +36,8 @@ void main() {
       picker: ({required type}) async {
         requestedType = type;
         return [
-          PlatformFile(
+          PickedMediaFile(
             name: 'source.mp4',
-            size: 4,
             path: source.path,
             extension: 'mp4',
           ),
@@ -88,7 +87,7 @@ void main() {
     expect(
       asset.uri,
       startsWith(
-        documentsDirectory.path + '/flutter_frame/media/project_1/',
+        '${documentsDirectory.path}/flutter_frame/media/project_1/',
       ),
     );
     expect(await File(asset.uri).readAsBytes(), [1, 2, 3, 4]);
@@ -98,16 +97,15 @@ void main() {
 
   test('uses the imported image as its thumbnail without duplicating it',
       () async {
-    final source = File(temporaryRoot.path + '/still.png');
+    final source = File('${temporaryRoot.path}/still.png');
     await source.writeAsBytes([1, 2, 3, 4, 5]);
 
     final service = FileSystemMediaImportService(
       picker: ({required type}) async {
         expect(type, FileType.image);
         return [
-          PlatformFile(
+          PickedMediaFile(
             name: 'still.png',
-            size: 5,
             path: source.path,
             extension: 'png',
           ),
@@ -139,22 +137,21 @@ void main() {
     expect(asset.height, 1080);
     expect(asset.thumbnailUri, asset.uri);
     final files = await Directory(
-      documentsDirectory.path + '/flutter_frame/media/project_1',
+      '${documentsDirectory.path}/flutter_frame/media/project_1',
     ).list().toList();
     expect(files, hasLength(1));
   });
 
   test('preserves audio duration, sample rate, channels, and codec', () async {
-    final source = File(temporaryRoot.path + '/music.mp3');
+    final source = File('${temporaryRoot.path}/music.mp3');
     await source.writeAsBytes([4, 3, 2, 1]);
 
     final service = FileSystemMediaImportService(
       picker: ({required type}) async {
         expect(type, FileType.audio);
         return [
-          PlatformFile(
+          PickedMediaFile(
             name: 'music.mp3',
-            size: 4,
             path: source.path,
             extension: 'mp3',
           ),
@@ -190,21 +187,19 @@ void main() {
 
   test('rolls back earlier copies when a later item in the batch fails',
       () async {
-    final validSource = File(temporaryRoot.path + '/first.mp4');
+    final validSource = File('${temporaryRoot.path}/first.mp4');
     await validSource.writeAsBytes([1, 2, 3]);
-    final missingSource = File(temporaryRoot.path + '/missing.mp4');
+    final missingSource = File('${temporaryRoot.path}/missing.mp4');
 
     final service = FileSystemMediaImportService(
       picker: ({required type}) async => [
-        PlatformFile(
+        PickedMediaFile(
           name: 'first.mp4',
-          size: 3,
           path: validSource.path,
           extension: 'mp4',
         ),
-        PlatformFile(
+        PickedMediaFile(
           name: 'missing.mp4',
-          size: 3,
           path: missingSource.path,
           extension: 'mp4',
         ),
@@ -224,7 +219,7 @@ void main() {
     );
 
     final mediaDirectory = Directory(
-      documentsDirectory.path + '/flutter_frame/media/project_1',
+      '${documentsDirectory.path}/flutter_frame/media/project_1',
     );
     expect(await mediaDirectory.exists(), isFalse);
   });
@@ -244,7 +239,7 @@ void main() {
 
     expect(imported, isEmpty);
     expect(
-      await Directory(documentsDirectory.path + '/flutter_frame').exists(),
+      await Directory('${documentsDirectory.path}/flutter_frame').exists(),
       isFalse,
     );
   });
