@@ -4,6 +4,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../data/media_import_service.dart';
@@ -46,6 +47,15 @@ class _EditorScreenState extends State<EditorScreen> {
   int _playheadFrame = 72;
   String _activeTool = 'Transform';
   double _timelineZoom = 1;
+  final ScrollController _rulerScrollController = ScrollController();
+  final Map<String, ScrollController> _trackScrollControllers = {};
+  bool _syncingTimelineScroll = false;
+  bool _timelineInitialPositionScheduled = false;
+  double _timelineLaneWidth = 320;
+  final TransformationController _previewTransformationController =
+      TransformationController();
+  EditorProject? _objectDragBefore;
+  bool _objectDragChanged = false;
   final List<EditorProject> _undoStack = [];
   final List<EditorProject> _redoStack = [];
   EditorProject? _dragBefore;
@@ -70,6 +80,88 @@ class _EditorScreenState extends State<EditorScreen> {
       _project.frameRateNumerator;
   int get _safePlayhead =>
       _playheadFrame.clamp(0, _durationFrames).toInt();
+  double get _timelineScaleWidth =>
+      math.max(1.0, _timelineLaneWidth * _timelineZoom).toDouble();
+  double get _timelineCenterOffset =>
+      math.max(0.0, (_timelineLaneWidth - 76) / 2).toDouble();
+  double get _timelineContentWidth =>
+      _timelineLaneWidth + _timelineScaleWidth;
+
+  ScrollController _trackScrollController(String trackId) {
+    return _trackScrollControllers.putIfAbsent(
+      trackId,
+      ScrollController.new,
+    );
+  }
+
+  void _syncTimelineScroll(double offset) {
+    if (_syncingTimelineScroll) return;
+    _syncingTimelineScroll = true;
+    final controllers = <ScrollController>[
+      _rulerScrollController,
+      ..._trackScrollControllers.values,
+    ];
+    for (final controller in controllers) {
+      if (!controller.hasClients) continue;
+      final target = offset
+          .clamp(0.0, controller.position.maxScrollExtent)
+          .toDouble();
+      if ((controller.offset - target).abs() > 0.5) {
+        controller.jumpTo(target);
+      }
+    }
+    _syncingTimelineScroll = false;
+    final scaleWidth = _timelineScaleWidth;
+    final frame = (offset.clamp(0.0, scaleWidth) /
+            scaleWidth *
+            _durationFrames)
+        .round()
+        .clamp(0, _durationFrames)
+        .toInt();
+    if (mounted && frame != _safePlayhead) {
+      setState(() => _playheadFrame = frame);
+    }
+  }
+
+  bool _handleTimelineScroll(ScrollNotification notification) {
+    if (notification.metrics.axis == Axis.horizontal) {
+      _syncTimelineScroll(notification.metrics.pixels);
+    }
+    return false;
+  }
+
+  void _scrollTimelineToFrame(int frame) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final target = frame.clamp(0, _durationFrames) /
+          _durationFrames *
+          _timelineScaleWidth;
+      _syncTimelineScroll(target);
+    });
+  }
+
+  void _changeTimelineZoom(double zoom) {
+    final frameAtCenter = _safePlayhead;
+    setState(() => _timelineZoom = zoom.clamp(0.5, 4).toDouble());
+    _scrollTimelineToFrame(frameAtCenter);
+  }
+
+  void _seekTimelineAtContentX(double contentX) {
+    final fraction = ((contentX - _timelineCenterOffset) /
+            _timelineScaleWidth)
+        .clamp(0.0, 1.0);
+    _scrollTimelineToFrame((fraction * _durationFrames).round());
+  }
+
+  double _rulerMajorStep(double scaleWidth) {
+    final pixelsPerSecond = scaleWidth / math.max(0.001, _durationSeconds);
+    for (final step in <double>[
+      0.25, 0.5, 1, 2, 3, 5, 10, 15, 30, 60, 120, 300, 600,
+    ]) {
+      if (step * pixelsPerSecond >= 58) return step;
+    }
+    return 1800;
+  }
 
   @override
   void initState() {
@@ -408,7 +500,7 @@ class _EditorScreenState extends State<EditorScreen> {
         .clamp(0.5, 4.0)
         .toDouble();
     if ((nextZoom - _timelineZoom).abs() < 0.005) return;
-    setState(() => _timelineZoom = nextZoom);
+    _changeTimelineZoom(nextZoom);
   }
 
   void _onTimelinePointerEnd(PointerEvent event) {
@@ -423,6 +515,7 @@ class _EditorScreenState extends State<EditorScreen> {
 
   void _beginClipDrag() {
     if (_pinchConsumedDrag) return;
+    HapticFeedback.selectionClick();
     _dragBefore = _project;
     _dragChanged = false;
     _dragFrameRemainder = 0;
@@ -466,6 +559,179 @@ class _EditorScreenState extends State<EditorScreen> {
     if (_undoStack.length > 100) _undoStack.removeAt(0);
     _redoStack.clear();
     _scheduleAutosave();
+  }
+
+  void _trimClipStartDuringDrag(
+    String trackId,
+    String clipId,
+    double deltaDx,
+    double scaleWidth,
+  ) {
+    if (_pinchConsumedDrag || scaleWidth <= 0) return;
+    _dragFrameRemainder += deltaDx / scaleWidth * _durationFrames;
+    final deltaFrames = _dragFrameRemainder.truncate();
+    _dragFrameRemainder -= deltaFrames;
+    if (deltaFrames == 0) return;
+    final next = TimelineEditing.trimClipStart(
+      _project,
+      trackId: trackId,
+      clipId: clipId,
+      deltaFrames: deltaFrames,
+    );
+    if (next.encode() != _project.encode()) {
+      setState(() => _project = next);
+      _dragChanged = true;
+    }
+  }
+
+  void _trimClipEndDuringDrag(
+    String trackId,
+    String clipId,
+    double deltaDx,
+    double scaleWidth,
+  ) {
+    if (_pinchConsumedDrag || scaleWidth <= 0) return;
+    _dragFrameRemainder += deltaDx / scaleWidth * _durationFrames;
+    final deltaFrames = _dragFrameRemainder.truncate();
+    _dragFrameRemainder -= deltaFrames;
+    if (deltaFrames == 0) return;
+    final next = TimelineEditing.trimClipEnd(
+      _project,
+      trackId: trackId,
+      clipId: clipId,
+      durationDeltaFrames: deltaFrames,
+    );
+    if (next.encode() != _project.encode()) {
+      setState(() => _project = next);
+      _dragChanged = true;
+    }
+  }
+
+  void _beginObjectDrag() {
+    _objectDragBefore = _project;
+    _objectDragChanged = false;
+    HapticFeedback.selectionClick();
+  }
+
+  void _updateSelectedTransform(TransformData transform) {
+    final trackId = _selectedTrackId;
+    final clipId = _selectedClipId;
+    if (trackId == null || clipId == null) return;
+    final next = TimelineEditing.updateClipTransform(
+      _project,
+      trackId: trackId,
+      clipId: clipId,
+      transform: transform,
+    );
+    if (next.encode() == _project.encode()) return;
+    setState(() => _project = next);
+    _objectDragChanged = true;
+  }
+
+  void _moveSelectedObject(Offset delta) {
+    final clip = _findClip(_selectedTrackId, _selectedClipId);
+    if (clip == null) return;
+    final zoom = _previewTransformationController.value
+        .getMaxScaleOnAxis()
+        .clamp(0.1, 10.0);
+    final transform = clip.transform;
+    _updateSelectedTransform(
+      TransformData(
+        x: transform.x + delta.dx / zoom,
+        y: transform.y + delta.dy / zoom,
+        scaleX: transform.scaleX,
+        scaleY: transform.scaleY,
+        rotationDegrees: transform.rotationDegrees,
+        opacity: transform.opacity,
+      ),
+    );
+  }
+
+  void _resizeSelectedObject(Offset delta) {
+    final clip = _findClip(_selectedTrackId, _selectedClipId);
+    if (clip == null) return;
+    final zoom = _previewTransformationController.value
+        .getMaxScaleOnAxis()
+        .clamp(0.1, 10.0);
+    final transform = clip.transform;
+    _updateSelectedTransform(
+      TransformData(
+        x: transform.x,
+        y: transform.y,
+        scaleX: (transform.scaleX + delta.dx / (90 * zoom))
+            .clamp(0.25, 4.0)
+            .toDouble(),
+        scaleY: (transform.scaleY + delta.dy / (90 * zoom))
+            .clamp(0.25, 4.0)
+            .toDouble(),
+        rotationDegrees: transform.rotationDegrees,
+        opacity: transform.opacity,
+      ),
+    );
+  }
+
+  void _finishObjectDrag() {
+    final before = _objectDragBefore;
+    _objectDragBefore = null;
+    if (before == null || !_objectDragChanged) return;
+    _undoStack.add(before);
+    if (_undoStack.length > 100) _undoStack.removeAt(0);
+    _redoStack.clear();
+    _objectDragChanged = false;
+    _scheduleAutosave();
+  }
+
+  Future<void> _editSelectedText() async {
+    final trackId = _selectedTrackId;
+    final clipId = _selectedClipId;
+    final track = _findTrack(trackId);
+    final clip = _findClip(trackId, clipId);
+    if (trackId == null || clipId == null || track == null || clip == null) {
+      _showMessage('Pilih text clip terlebih dahulu.');
+      return;
+    }
+    if (track.kind != TrackKind.text) {
+      _addTrack(TrackKind.text);
+      return;
+    }
+    final controller = TextEditingController(
+      text: clip.text ?? 'YOUR NEXT FRAME STARTS HERE',
+    );
+    final value = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Edit text'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          maxLines: 4,
+          decoration: const InputDecoration(
+            hintText: 'Type your text',
+            border: OutlineInputBorder(),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, controller.text),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (value == null || !mounted) return;
+    _applyEdit(
+      TimelineEditing.updateClipText(
+        _project,
+        trackId: trackId,
+        clipId: clipId,
+        text: value,
+      ),
+    );
   }
 
   void _splitSelectedClip() {
@@ -1005,9 +1271,117 @@ class _EditorScreenState extends State<EditorScreen> {
                         ),
                       ],
                     ),
+                    const SizedBox(height: 14),
+                    const Text(
+                      'OBJECT TRANSFORM',
+                      style: TextStyle(
+                        fontSize: 10,
+                        color: Colors.white54,
+                        letterSpacing: 1.2,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      children: [
+                        OutlinedButton(
+                          onPressed: () => setSheetState(() {
+                            final t = currentClip.transform;
+                            _applyEdit(
+                              TimelineEditing.updateClipTransform(
+                                _project,
+                                trackId: trackId,
+                                clipId: clipId,
+                                transform: TransformData(
+                                  x: t.x,
+                                  y: t.y,
+                                  scaleX: (t.scaleX - 0.1).clamp(0.25, 4.0).toDouble(),
+                                  scaleY: (t.scaleY - 0.1).clamp(0.25, 4.0).toDouble(),
+                                  rotationDegrees: t.rotationDegrees,
+                                  opacity: t.opacity,
+                                ),
+                              ),
+                            );
+                          }),
+                          child: const Text('Scale −'),
+                        ),
+                        OutlinedButton(
+                          onPressed: () => setSheetState(() {
+                            final t = currentClip.transform;
+                            _applyEdit(
+                              TimelineEditing.updateClipTransform(
+                                _project,
+                                trackId: trackId,
+                                clipId: clipId,
+                                transform: TransformData(
+                                  x: t.x,
+                                  y: t.y,
+                                  scaleX: (t.scaleX + 0.1).clamp(0.25, 4.0).toDouble(),
+                                  scaleY: (t.scaleY + 0.1).clamp(0.25, 4.0).toDouble(),
+                                  rotationDegrees: t.rotationDegrees,
+                                  opacity: t.opacity,
+                                ),
+                              ),
+                            );
+                          }),
+                          child: const Text('Scale +'),
+                        ),
+                        OutlinedButton(
+                          onPressed: () => setSheetState(() {
+                            final t = currentClip.transform;
+                            _applyEdit(
+                              TimelineEditing.updateClipTransform(
+                                _project,
+                                trackId: trackId,
+                                clipId: clipId,
+                                transform: TransformData(
+                                  x: t.x,
+                                  y: t.y,
+                                  scaleX: t.scaleX,
+                                  scaleY: t.scaleY,
+                                  rotationDegrees: t.rotationDegrees - 15,
+                                  opacity: t.opacity,
+                                ),
+                              ),
+                            );
+                          }),
+                          child: const Text('Rotate −15°'),
+                        ),
+                        OutlinedButton(
+                          onPressed: () => setSheetState(() {
+                            final t = currentClip.transform;
+                            _applyEdit(
+                              TimelineEditing.updateClipTransform(
+                                _project,
+                                trackId: trackId,
+                                clipId: clipId,
+                                transform: TransformData(
+                                  x: t.x,
+                                  y: t.y,
+                                  scaleX: t.scaleX,
+                                  scaleY: t.scaleY,
+                                  rotationDegrees: t.rotationDegrees + 15,
+                                  opacity: t.opacity,
+                                ),
+                              ),
+                            );
+                          }),
+                          child: const Text('Rotate +15°'),
+                        ),
+                        if (currentTrack.kind == TrackKind.text)
+                          FilledButton.tonal(
+                            onPressed: () {
+                              Navigator.pop(context);
+                              _editSelectedText();
+                            },
+                            child: const Text('Edit text'),
+                          ),
+                      ],
+                    ),
                     const SizedBox(height: 8),
                     const Text(
-                      'Perubahan tersimpan otomatis. Media asli belum tersedia sebelum Phase 2.',
+                      'Changes are saved automatically.',
                       style: TextStyle(color: Colors.white38, fontSize: 11),
                     ),
                   ],
@@ -1023,6 +1397,11 @@ class _EditorScreenState extends State<EditorScreen> {
   @override
   void dispose() {
     _autosaveTimer?.cancel();
+    _rulerScrollController.dispose();
+    for (final controller in _trackScrollControllers.values) {
+      controller.dispose();
+    }
+    _previewTransformationController.dispose();
     super.dispose();
   }
 
@@ -1054,26 +1433,6 @@ class _EditorScreenState extends State<EditorScreen> {
         ),
         actions: [
           IconButton(
-            tooltip: 'Open project',
-            onPressed: (!_storageReady || _storageBusy) ? null : _openProject,
-            icon: const Icon(Icons.folder_open_outlined),
-          ),
-          IconButton(
-            tooltip: 'Media library',
-            onPressed: _showMediaLibrary,
-            icon: const Icon(Icons.perm_media_outlined),
-          ),
-          IconButton(
-            tooltip: 'Save project',
-            onPressed: (!_storageReady || _storageBusy) ? null : _saveProject,
-            icon: const Icon(Icons.save_outlined),
-          ),
-          IconButton(
-            tooltip: 'New project',
-            onPressed: (!_storageReady || _storageBusy) ? null : _newProject,
-            icon: const Icon(Icons.add_box_outlined),
-          ),
-          IconButton(
             tooltip: 'Undo',
             onPressed: _undoStack.isEmpty ? null : _undo,
             icon: const Icon(Icons.undo_rounded),
@@ -1083,8 +1442,33 @@ class _EditorScreenState extends State<EditorScreen> {
             onPressed: _redoStack.isEmpty ? null : _redo,
             icon: const Icon(Icons.redo_rounded),
           ),
+          PopupMenuButton<String>(
+            tooltip: 'More editor actions',
+            onSelected: (action) {
+              switch (action) {
+                case 'open':
+                  if (_storageReady && !_storageBusy) _openProject();
+                  break;
+                case 'media':
+                  _showMediaLibrary();
+                  break;
+                case 'save':
+                  if (_storageReady && !_storageBusy) _saveProject();
+                  break;
+                case 'new':
+                  if (_storageReady && !_storageBusy) _newProject();
+                  break;
+              }
+            },
+            itemBuilder: (context) => const [
+              PopupMenuItem(value: 'open', child: Text('Open project')),
+              PopupMenuItem(value: 'media', child: Text('Media library')),
+              PopupMenuItem(value: 'save', child: Text('Save project')),
+              PopupMenuItem(value: 'new', child: Text('New project')),
+            ],
+          ),
           Padding(
-            padding: const EdgeInsets.only(right: 10),
+            padding: const EdgeInsets.only(right: 8),
             child: FilledButton.tonal(
               onPressed: () => _showMessage(
                 'Export video belum tersedia; pipeline masuk Phase 7.',
@@ -1109,89 +1493,196 @@ class _EditorScreenState extends State<EditorScreen> {
 
   Widget _preview() {
     final active = _project.evaluateAtFrame(_safePlayhead);
-    return Container(
-      width: double.infinity,
-      margin: const EdgeInsets.fromLTRB(14, 8, 14, 8),
-      decoration: BoxDecoration(
-        color: const Color(0xFF08090D),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.white12),
-      ),
-      child: Center(
-        child: AspectRatio(
-          aspectRatio: _project.width / _project.height,
-          child: Container(
-            margin: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [
-                  Color(0xFF24233B),
-                  Color(0xFF101116),
-                  Color(0xFF32234A),
-                ],
-              ),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Stack(
-              children: [
-                const Positioned(
-                  left: 18,
-                  bottom: 20,
-                  child: Text(
-                    'YOUR NEXT\nFRAME STARTS HERE',
-                    style: TextStyle(
-                      fontSize: 20,
-                      height: 1.05,
-                      fontWeight: FontWeight.w900,
-                      letterSpacing: -0.5,
-                    ),
-                  ),
-                ),
-                Positioned(
-                  right: 12,
-                  top: 12,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: Colors.black45,
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 5,
+    final selectedTrack = _findTrack(_selectedTrackId);
+    final selectedClip = _findClip(_selectedTrackId, _selectedClipId);
+    final transform = selectedClip?.transform ?? const TransformData();
+    final previewText = selectedClip == null
+        ? 'YOUR NEXT FRAME STARTS HERE'
+        : selectedTrack?.kind == TrackKind.text
+            ? (selectedClip.text?.isNotEmpty == true
+                ? selectedClip.text!
+                : 'YOUR NEXT\nFRAME STARTS HERE')
+            : selectedTrack?.name ?? 'Preview object';
+    final objectColor = selectedTrack == null
+        ? _accent
+        : _trackColor(selectedTrack.kind);
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final aspect = _project.width / _project.height;
+        var canvasWidth = constraints.maxWidth;
+        var canvasHeight = canvasWidth / aspect;
+        if (canvasHeight > constraints.maxHeight) {
+          canvasHeight = constraints.maxHeight;
+          canvasWidth = canvasHeight * aspect;
+        }
+        return Container(
+          key: const ValueKey('preview-workspace'),
+          width: double.infinity,
+          height: double.infinity,
+          color: const Color(0xFF08090D),
+          child: Center(
+            child: SizedBox(
+              width: canvasWidth,
+              height: canvasHeight,
+              child: ClipRect(
+                child: InteractiveViewer(
+                  key: const ValueKey('preview-viewport'),
+                  transformationController: _previewTransformationController,
+                  minScale: 0.5,
+                  maxScale: 4,
+                  boundaryMargin: const EdgeInsets.all(120),
+                  child: Container(
+                    decoration: const BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [
+                          Color(0xFF24233B),
+                          Color(0xFF101116),
+                          Color(0xFF32234A),
+                        ],
                       ),
-                      child: Text(
-                        'PREVIEW • ' +
-                            _project.width.toString() +
-                            ':' +
-                            _project.height.toString() +
-                            ' • ' +
-                            active.length.toString() +
-                            ' LAYERS',
-                        style: const TextStyle(
-                          fontSize: 9,
-                          letterSpacing: 1,
+                    ),
+                    child: Stack(
+                      children: [
+                        Positioned(
+                          right: 12,
+                          top: 12,
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: Colors.black45,
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 5,
+                              ),
+                              child: Text(
+                                'PREVIEW • ${_project.width}:${_project.height} • ${active.length} LAYERS',
+                                style: const TextStyle(
+                                  fontSize: 9,
+                                  letterSpacing: 1,
+                                ),
+                              ),
+                            ),
+                          ),
                         ),
-                      ),
+                        const Positioned(
+                          right: 18,
+                          bottom: 18,
+                          child: Icon(
+                            Icons.movie_creation_outlined,
+                            size: 28,
+                            color: Colors.white38,
+                          ),
+                        ),
+                        Center(
+                          child: Transform.translate(
+                            offset: Offset(transform.x, transform.y),
+                            child: Transform.rotate(
+                              angle: transform.rotationDegrees *
+                                  math.pi /
+                                  180,
+                              child: Transform.scale(
+                                scaleX: transform.scaleX,
+                                scaleY: transform.scaleY,
+                                child: Opacity(
+                                  opacity: transform.opacity
+                                      .clamp(0.0, 1.0)
+                                      .toDouble(),
+                                  child: Stack(
+                                    clipBehavior: Clip.none,
+                                    children: [
+                                      GestureDetector(
+                                        key: const ValueKey(
+                                          'preview-selected-object',
+                                        ),
+                                        onPanStart: (_) => _beginObjectDrag(),
+                                        onPanUpdate: (details) =>
+                                            _moveSelectedObject(details.delta),
+                                        onPanEnd: (_) => _finishObjectDrag(),
+                                        child: Container(
+                                          constraints: const BoxConstraints(
+                                            minWidth: 100,
+                                            maxWidth: 300,
+                                          ),
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 14,
+                                            vertical: 12,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: selectedTrack?.kind ==
+                                                    TrackKind.text
+                                                ? Colors.transparent
+                                                : objectColor.withValues(
+                                                    alpha: 0.72,
+                                                  ),
+                                            borderRadius:
+                                                BorderRadius.circular(8),
+                                            border: Border.all(
+                                              color: Colors.white,
+                                              width: 1.2,
+                                            ),
+                                          ),
+                                          child: Text(
+                                            previewText,
+                                            textAlign: TextAlign.center,
+                                            style: const TextStyle(
+                                              fontSize: 20,
+                                              height: 1.08,
+                                              fontWeight: FontWeight.w900,
+                                              color: Colors.white,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                      Positioned(
+                                        right: -9,
+                                        bottom: -9,
+                                        child: GestureDetector(
+                                          key: const ValueKey(
+                                            'preview-object-resize-handle',
+                                          ),
+                                          onPanStart: (_) =>
+                                              _beginObjectDrag(),
+                                          onPanUpdate: (details) =>
+                                              _resizeSelectedObject(
+                                            details.delta,
+                                          ),
+                                          onPanEnd: (_) => _finishObjectDrag(),
+                                          child: Container(
+                                            width: 18,
+                                            height: 18,
+                                            decoration: BoxDecoration(
+                                              color: _accent,
+                                              border: Border.all(
+                                                color: Colors.white,
+                                                width: 1.2,
+                                              ),
+                                              borderRadius:
+                                                  BorderRadius.circular(4),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ),
-                const Positioned(
-                  right: 18,
-                  bottom: 18,
-                  child: Icon(
-                    Icons.movie_creation_outlined,
-                    size: 28,
-                    color: Colors.white38,
-                  ),
-                ),
-              ],
+              ),
             ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 
@@ -1208,7 +1699,7 @@ class _EditorScreenState extends State<EditorScreen> {
           IconButton(
             tooltip: 'Go to start',
             visualDensity: VisualDensity.compact,
-            onPressed: () => setState(() => _playheadFrame = 0),
+            onPressed: () => _scrollTimelineToFrame(0),
             icon: const Icon(Icons.skip_previous_rounded),
           ),
           IconButton.filled(
@@ -1219,9 +1710,7 @@ class _EditorScreenState extends State<EditorScreen> {
           IconButton(
             tooltip: 'Go to end',
             visualDensity: VisualDensity.compact,
-            onPressed: () => setState(
-              () => _playheadFrame = _durationFrames,
-            ),
+            onPressed: () => _scrollTimelineToFrame(_durationFrames),
             icon: const Icon(Icons.skip_next_rounded),
           ),
           const Spacer(),
@@ -1236,277 +1725,420 @@ class _EditorScreenState extends State<EditorScreen> {
 
   Widget _timeline() {
     final selected = _findTrack(_selectedTrackId);
-    return Listener(
-      key: const ValueKey('timeline-gesture-surface'),
-      onPointerDown: _onTimelinePointerDown,
-      onPointerMove: _onTimelinePointerMove,
-      onPointerUp: _onTimelinePointerEnd,
-      onPointerCancel: _onTimelinePointerEnd,
-      child: Container(
-      margin: const EdgeInsets.fromLTRB(12, 6, 12, 8),
-      padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
-      decoration: BoxDecoration(
-        color: _panel,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: Colors.white10),
-      ),
-      child: Column(
-        children: [
-          Row(
-            children: [
-              const Text(
-                'TIMELINE',
-                style: TextStyle(
-                  fontSize: 10,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 1.5,
-                ),
-              ),
-              const Spacer(),
-              if (selected != null)
-                IconButton(
-                  tooltip: 'Clip inspector',
-                  visualDensity: VisualDensity.compact,
-                  onPressed: _showInspector,
-                  icon: const Icon(Icons.tune_rounded, size: 17),
-                ),
-              IconButton(
-                tooltip: 'Split clip',
-                visualDensity: VisualDensity.compact,
-                onPressed: _splitSelectedClip,
-                icon: const Icon(Icons.content_cut_rounded, size: 17),
-              ),
-              IconButton(
-                tooltip: 'Delete clip',
-                visualDensity: VisualDensity.compact,
-                onPressed: _selectedClipId == null ? null : _deleteSelectedClip,
-                icon: const Icon(Icons.delete_outline_rounded, size: 17),
-              ),
-              PopupMenuButton<TrackKind>(
-                tooltip: 'Add track',
-                icon: const Icon(Icons.add_rounded, size: 19),
-                onSelected: _addTrack,
-                itemBuilder: (context) => const [
-                  PopupMenuItem(
-                    value: TrackKind.video,
-                    child: Text('Add video track'),
-                  ),
-                  PopupMenuItem(
-                    value: TrackKind.audio,
-                    child: Text('Add audio track'),
-                  ),
-                  PopupMenuItem(
-                    value: TrackKind.text,
-                    child: Text('Add text track'),
-                  ),
-                  PopupMenuItem(
-                    value: TrackKind.shape,
-                    child: Text('Add shape track'),
-                  ),
-                  PopupMenuItem(
-                    value: TrackKind.adjustment,
-                    child: Text('Add adjustment track'),
-                  ),
-                ],
-              ),
-              Text(
-                '${(_timelineZoom * 100).round()}%',
-                key: const ValueKey('timeline-zoom-value'),
-                style: const TextStyle(
-                  fontSize: 9,
-                  color: Colors.white54,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              IconButton(
-                key: const ValueKey('timeline-zoom-control'),
-                tooltip: 'Zoom timeline',
-                visualDensity: VisualDensity.compact,
-                onPressed: () => setState(
-                  () => _timelineZoom = _timelineZoom >= 4
-                      ? 0.5
-                      : math.min(4, _timelineZoom + 0.5).toDouble(),
-                ),
-                icon: const Icon(Icons.zoom_in_rounded, size: 17),
-              ),
-            ],
-          ),
-          SizedBox(
-            height: 20,
-            child: Row(
-              children: List.generate(6, (index) {
-                final second = _durationSeconds * index / 5;
-                return Expanded(
-                  child: Text(
-                    second.toStringAsFixed(0) + 's',
-                    textAlign: index == 0
-                        ? TextAlign.left
-                        : index == 5
-                            ? TextAlign.right
-                            : TextAlign.center,
-                    style: const TextStyle(
-                      fontSize: 9,
-                      color: Colors.white38,
-                    ),
-                  ),
-                );
-              }),
-            ),
-          ),
-          Expanded(
-            child: _project.tracks.isEmpty
-                ? const Center(
-                    child: Text(
-                      'No tracks yet. Use + to add a track.',
-                      style: TextStyle(color: Colors.white54, fontSize: 11),
-                    ),
-                  )
-                : ReorderableListView.builder(
-                    padding: EdgeInsets.zero,
-                    buildDefaultDragHandles: false,
-                    itemCount: _project.tracks.length,
-                    onReorderItem: (oldIndex, newIndex) {
-                      _applyEdit(
-                        TimelineEditing.reorderTrack(
-                          _project,
-                          trackId: _project.tracks[oldIndex].id,
-                          newIndex: newIndex,
-                        ),
-                      );
-                    },
-                    itemBuilder: (context, index) {
-                      final track = _project.tracks[index];
-                      return KeyedSubtree(
-                        key: ValueKey<String>(track.id),
-                        child: _trackRow(track, index),
-                      );
-                    },
-                  ),
-          ),
-          const Align(
-            alignment: Alignment.centerLeft,
-            child: Text(
-              'Drag clips to move • Select a clip for trim controls',
-              style: TextStyle(fontSize: 9, color: Colors.white38),
-            ),
-          ),
-        ],
-      ),
-      ),
-    );
-  }
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        const gutterWidth = 76.0;
+        _timelineLaneWidth =
+            math.max(90.0, constraints.maxWidth - gutterWidth).toDouble();
+        final scaleWidth = _timelineScaleWidth;
+        final contentWidth = _timelineContentWidth;
+        final centerOffset = _timelineCenterOffset;
+        final majorStep = _rulerMajorStep(scaleWidth);
+        final majorCount = (_durationSeconds / majorStep).ceil();
+        final minorStep = majorStep / 5;
+        final minorCount = (_durationSeconds / minorStep).ceil();
 
-  Widget _trackRow(TimelineTrack track, int index) {
-    final trackSelected = track.id == _selectedTrackId;
-    return SizedBox(
-      height: 54,
-      child: Row(
-        children: [
-          SizedBox(
-            width: 94,
-            child: Row(
+        if (!_timelineInitialPositionScheduled) {
+          _timelineInitialPositionScheduled = true;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) _scrollTimelineToFrame(_safePlayhead);
+          });
+        }
+
+        return Listener(
+          key: const ValueKey('timeline-gesture-surface'),
+          onPointerDown: _onTimelinePointerDown,
+          onPointerMove: _onTimelinePointerMove,
+          onPointerUp: _onTimelinePointerEnd,
+          onPointerCancel: _onTimelinePointerEnd,
+          child: Container(
+            width: double.infinity,
+            height: double.infinity,
+            color: _panel,
+            padding: const EdgeInsets.fromLTRB(8, 6, 8, 8),
+            child: Column(
               children: [
-                ReorderableDragStartListener(
-                  index: index,
-                  child: Tooltip(
-                    message: 'Reorder track: ${track.name}',
-                    child: const SizedBox(
-                      width: 25,
-                      height: 44,
-                      child: Icon(
-                        Icons.drag_handle_rounded,
-                        size: 16,
-                        color: Colors.white38,
+                Row(
+                  children: [
+                    const Text(
+                      'TIMELINE',
+                      style: TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 1.5,
                       ),
                     ),
-                  ),
+                    const Spacer(),
+                    if (selected != null)
+                      IconButton(
+                        tooltip: 'Clip inspector',
+                        visualDensity: VisualDensity.compact,
+                        onPressed: _showInspector,
+                        icon: const Icon(Icons.tune_rounded, size: 17),
+                      ),
+                    IconButton(
+                      tooltip: 'Split clip',
+                      visualDensity: VisualDensity.compact,
+                      onPressed: _splitSelectedClip,
+                      icon: const Icon(Icons.content_cut_rounded, size: 17),
+                    ),
+                    IconButton(
+                      tooltip: 'Delete clip',
+                      visualDensity: VisualDensity.compact,
+                      onPressed: _selectedClipId == null
+                          ? null
+                          : _deleteSelectedClip,
+                      icon: const Icon(Icons.delete_outline_rounded, size: 17),
+                    ),
+                    PopupMenuButton<TrackKind>(
+                      tooltip: 'Add track',
+                      icon: const Icon(Icons.add_rounded, size: 19),
+                      onSelected: _addTrack,
+                      itemBuilder: (context) => const [
+                        PopupMenuItem(
+                          value: TrackKind.video,
+                          child: Text('Add video track'),
+                        ),
+                        PopupMenuItem(
+                          value: TrackKind.audio,
+                          child: Text('Add audio track'),
+                        ),
+                        PopupMenuItem(
+                          value: TrackKind.text,
+                          child: Text('Add text track'),
+                        ),
+                        PopupMenuItem(
+                          value: TrackKind.shape,
+                          child: Text('Add shape track'),
+                        ),
+                        PopupMenuItem(
+                          value: TrackKind.adjustment,
+                          child: Text('Add adjustment track'),
+                        ),
+                      ],
+                    ),
+                    Text(
+                      '${(_timelineZoom * 100).round()}%',
+                      key: const ValueKey('timeline-zoom-value'),
+                      style: const TextStyle(
+                        fontSize: 9,
+                        color: Colors.white54,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    IconButton(
+                      key: const ValueKey('timeline-zoom-out-control'),
+                      tooltip: 'Zoom timeline out',
+                      visualDensity: VisualDensity.compact,
+                      onPressed: () => _changeTimelineZoom(
+                        math.max(0.5, _timelineZoom - 0.5).toDouble(),
+                      ),
+                      icon: const Icon(Icons.zoom_out_rounded, size: 17),
+                    ),
+                    IconButton(
+                      key: const ValueKey('timeline-zoom-control'),
+                      tooltip: 'Zoom timeline in',
+                      visualDensity: VisualDensity.compact,
+                      onPressed: () => _changeTimelineZoom(
+                        math.min(4.0, _timelineZoom + 0.5).toDouble(),
+                      ),
+                      icon: const Icon(Icons.zoom_in_rounded, size: 17),
+                    ),
+                  ],
                 ),
                 Expanded(
-                  child: InkWell(
-                    onTap: () {
-                      setState(() {
-                        _selectedTrackId = track.id;
-                        _selectedClipId = track.clips.isEmpty
-                            ? null
-                            : track.clips.first.id;
-                      });
-                    },
-                    onLongPress: () => _renameSelectedTrack(track.id),
-                    child: Container(
-                      padding: const EdgeInsets.only(left: 2, right: 3),
-                      alignment: Alignment.centerLeft,
-                      decoration: BoxDecoration(
-                        color: trackSelected
-                            ? Colors.white10
-                            : Colors.transparent,
-                        border: const Border(
-                          bottom: BorderSide(color: Colors.white10),
+                  child: Stack(
+                    children: [
+                      Column(
+                        children: [
+                          SizedBox(
+                            height: 25,
+                            child: Row(
+                              children: [
+                                const SizedBox(
+                                  width: gutterWidth,
+                                  child: Text(
+                                    'TIME',
+                                    style: TextStyle(
+                                      color: Colors.white38,
+                                      fontSize: 9,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                                Expanded(
+                                  child: NotificationListener<
+                                      ScrollNotification>(
+                                    onNotification: _handleTimelineScroll,
+                                    child: SingleChildScrollView(
+                                      controller: _rulerScrollController,
+                                      scrollDirection: Axis.horizontal,
+                                      child: SizedBox(
+                                        width: contentWidth,
+                                        height: 25,
+                                        child: Stack(
+                                          children: [
+                                            Positioned.fill(
+                                              child: Align(
+                                                alignment:
+                                                    Alignment.bottomCenter,
+                                                child: Container(
+                                                  height: 1,
+                                                  color: Colors.white12,
+                                                ),
+                                              ),
+                                            ),
+                                            for (var i = 0;
+                                                i <= minorCount;
+                                                i++)
+                                              Positioned(
+                                                left: (centerOffset +
+                                                        (i * minorStep /
+                                                            _durationSeconds *
+                                                            scaleWidth))
+                                                    .clamp(
+                                                  0.0,
+                                                  contentWidth - 1,
+                                                ).toDouble(),
+                                                bottom: 0,
+                                                child: Container(
+                                                  width: 1,
+                                                  height: i % 5 == 0 ? 10 : 5,
+                                                  color: Colors.white24,
+                                                ),
+                                              ),
+                                            for (var i = 0;
+                                                i <= majorCount;
+                                                i++)
+                                              Positioned(
+                                                left: (centerOffset +
+                                                        (i * majorStep /
+                                                            _durationSeconds *
+                                                            scaleWidth))
+                                                    .clamp(
+                                                  0.0,
+                                                  contentWidth - 42,
+                                                ).toDouble(),
+                                                top: 0,
+                                                child: SizedBox(
+                                                  width: 42,
+                                                  child: Text(
+                                                    '${(i * majorStep).toStringAsFixed(majorStep < 1 ? 2 : 0)}s',
+                                                    style: const TextStyle(
+                                                      color: Colors.white38,
+                                                      fontSize: 9,
+                                                    ),
+                                                  ),
+                                                ),
+                                              ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Expanded(
+                            child: _project.tracks.isEmpty
+                                ? const Center(
+                                    child: Text(
+                                      'No tracks yet. Use + to add a track.',
+                                      style: TextStyle(
+                                        color: Colors.white54,
+                                        fontSize: 11,
+                                      ),
+                                    ),
+                                  )
+                                : ReorderableListView.builder(
+                                    padding: EdgeInsets.zero,
+                                    buildDefaultDragHandles: false,
+                                    onReorderStart: (_) =>
+                                        HapticFeedback.selectionClick(),
+                                    itemCount: _project.tracks.length,
+                                    onReorderItem: (oldIndex, newIndex) {
+                                      _applyEdit(
+                                        TimelineEditing.reorderTrack(
+                                          _project,
+                                          trackId:
+                                              _project.tracks[oldIndex].id,
+                                          newIndex: newIndex,
+                                        ),
+                                      );
+                                    },
+                                    itemBuilder: (context, index) {
+                                      final track = _project.tracks[index];
+                                      return KeyedSubtree(
+                                        key: ValueKey<String>(track.id),
+                                        child:
+                                            ReorderableDelayedDragStartListener(
+                                          index: index,
+                                          child: _trackRow(
+                                            track,
+                                            index,
+                                            contentWidth,
+                                            scaleWidth,
+                                            centerOffset,
+                                          ),
+                                        ),
+                                      );
+                                    },
+                                  ),
+                          ),
+                          const Align(
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              'Drag clip body to move • Drag clip edges to trim or extend',
+                              style: TextStyle(
+                                fontSize: 9,
+                                color: Colors.white38,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      Positioned(
+                        left: gutterWidth + centerOffset - 1,
+                        top: 0,
+                        bottom: 23,
+                        child: IgnorePointer(
+                          child: Container(
+                            key: const ValueKey('timeline-center-playhead'),
+                            width: 2,
+                            color: const Color(0xFFFF6F91),
+                          ),
                         ),
                       ),
-                      child: Text(
-                        track.name.toUpperCase(),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 8,
-                          fontWeight: FontWeight.w800,
-                          color: trackSelected ? _accent : Colors.white54,
+                      Positioned(
+                        left: gutterWidth + centerOffset - 16,
+                        top: 0,
+                        child: Tooltip(
+                          message: 'Keyframe controls (Phase 5 engine)',
+                          child: Material(
+                            color: _panel,
+                            child: InkWell(
+                              onTap: () => _showMessage(
+                                'Keyframe engine and interpolation are planned for Phase 5.',
+                              ),
+                              child: const SizedBox(
+                                width: 30,
+                                height: 24,
+                                child: Icon(
+                                  Icons.diamond_outlined,
+                                  size: 15,
+                                  color: _accent,
+                                ),
+                              ),
+                            ),
+                          ),
                         ),
                       ),
-                    ),
+                    ],
                   ),
                 ),
               ],
             ),
           ),
+        );
+      },
+    );
+  }
+
+  Widget _trackRow(
+    TimelineTrack track,
+    int index,
+    double contentWidth,
+    double scaleWidth,
+    double centerOffset,
+  ) {
+    final trackSelected = track.id == _selectedTrackId;
+    final controller = _trackScrollController(track.id);
+    return SizedBox(
+      height: 54,
+      child: Row(
+        children: [
+          SizedBox(
+            width: 76,
+            child: InkWell(
+              onTap: () {
+                setState(() {
+                  _selectedTrackId = track.id;
+                  _selectedClipId = track.clips.isEmpty
+                      ? null
+                      : track.clips.first.id;
+                });
+              },
+              child: Container(
+                padding: const EdgeInsets.only(left: 2, right: 4),
+                alignment: Alignment.centerLeft,
+                decoration: BoxDecoration(
+                  color: trackSelected ? Colors.white10 : Colors.transparent,
+                  border: const Border(
+                    bottom: BorderSide(color: Colors.white10),
+                  ),
+                ),
+                child: Text(
+                  track.name.toUpperCase(),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 8,
+                    fontWeight: FontWeight.w800,
+                    color: trackSelected ? _accent : Colors.white54,
+                  ),
+                ),
+              ),
+            ),
+          ),
           Expanded(
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final visibleWidth = constraints.maxWidth;
-                final contentWidth = visibleWidth * _timelineZoom;
-                return ClipRect(
-                  child: SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: SizedBox(
-                      width: contentWidth,
-                      height: 54,
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTapDown: (details) =>
-                            _setPlayhead(details.localPosition.dx, contentWidth),
-                        onHorizontalDragUpdate: (details) => _setPlayhead(
-                          details.localPosition.dx,
-                          contentWidth,
-                        ),
-                        child: Stack(
-                          clipBehavior: Clip.none,
-                          children: [
-                            Positioned.fill(
-                              child: Container(
-                                decoration: const BoxDecoration(
-                                  border: Border(
-                                    bottom: BorderSide(color: Colors.white10),
-                                  ),
-                                ),
+            child: NotificationListener<ScrollNotification>(
+              onNotification: _handleTimelineScroll,
+              child: SingleChildScrollView(
+                controller: controller,
+                scrollDirection: Axis.horizontal,
+                child: SizedBox(
+                  width: contentWidth,
+                  height: 54,
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      Positioned.fill(
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTapDown: (details) =>
+                              _seekTimelineAtContentX(
+                            details.localPosition.dx,
+                          ),
+                          child: Container(
+                            decoration: const BoxDecoration(
+                              border: Border(
+                                bottom: BorderSide(color: Colors.white10),
                               ),
                             ),
-                            ...track.clips.map((clip) {
-                              final isSelected = clip.id == _selectedClipId &&
-                                  track.id == _selectedTrackId;
-                              final left = clip.startFrame /
-                                  _durationFrames *
-                                  contentWidth;
-                              final clipWidth = math.max(
-                                26.0,
-                                clip.durationFrames /
-                                    _durationFrames *
-                                    contentWidth,
-                              ).toDouble();
-                              return Positioned(
-                                left: left,
-                                top: 7,
-                                bottom: 7,
-                                width: clipWidth,
+                          ),
+                        ),
+                      ),
+                      ...track.clips.map((clip) {
+                        final isSelected = clip.id == _selectedClipId &&
+                            track.id == _selectedTrackId;
+                        final left = centerOffset +
+                            clip.startFrame / _durationFrames * scaleWidth;
+                        final clipWidth = math.max(
+                          26.0,
+                          clip.durationFrames /
+                              _durationFrames *
+                              scaleWidth,
+                        ).toDouble();
+                        return Positioned(
+                          left: left,
+                          top: 7,
+                          bottom: 7,
+                          width: clipWidth,
+                          child: Stack(
+                            clipBehavior: Clip.none,
+                            children: [
+                              Positioned.fill(
                                 child: GestureDetector(
                                   onTap: () => _selectClip(track.id, clip.id),
                                   onHorizontalDragStart: (_) {
@@ -1518,14 +2150,14 @@ class _EditorScreenState extends State<EditorScreen> {
                                     track.id,
                                     clip.id,
                                     details.delta.dx,
-                                    contentWidth,
+                                    scaleWidth,
                                   ),
                                   onHorizontalDragEnd: (_) =>
                                       _finishClipDrag(),
                                   child: Container(
                                     alignment: Alignment.centerLeft,
                                     padding: const EdgeInsets.symmetric(
-                                      horizontal: 7,
+                                      horizontal: 8,
                                     ),
                                     decoration: BoxDecoration(
                                       color: _trackColor(track.kind).withValues(
@@ -1540,7 +2172,9 @@ class _EditorScreenState extends State<EditorScreen> {
                                           : null,
                                     ),
                                     child: Text(
-                                      track.name,
+                                      clip.text?.isNotEmpty == true
+                                          ? clip.text!
+                                          : track.name,
                                       maxLines: 1,
                                       overflow: TextOverflow.clip,
                                       style: const TextStyle(
@@ -1550,29 +2184,81 @@ class _EditorScreenState extends State<EditorScreen> {
                                     ),
                                   ),
                                 ),
-                              );
-                            }),
-                            Positioned(
-                              left: (_safePlayhead /
-                                      _durationFrames *
-                                      contentWidth)
-                                  .clamp(0, contentWidth - 1),
-                              top: 0,
-                              bottom: 0,
-                              child: IgnorePointer(
-                                child: Container(
-                                  width: 2,
-                                  color: const Color(0xFFFF6F91),
-                                ),
                               ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
+                              if (isSelected) ...[
+                                Positioned(
+                                  left: 0,
+                                  top: 0,
+                                  bottom: 0,
+                                  width: 14,
+                                  child: GestureDetector(
+                                    key: const ValueKey('clip-trim-start-handle'),
+                                    behavior: HitTestBehavior.opaque,
+                                    onHorizontalDragStart: (_) =>
+                                        _beginClipDrag(),
+                                    onHorizontalDragUpdate: (details) =>
+                                        _trimClipStartDuringDrag(
+                                      track.id,
+                                      clip.id,
+                                      details.delta.dx,
+                                      scaleWidth,
+                                    ),
+                                    onHorizontalDragEnd: (_) =>
+                                        _finishClipDrag(),
+                                    child: Center(
+                                      child: Container(
+                                        width: 3,
+                                        height: 20,
+                                        decoration: BoxDecoration(
+                                          color: Colors.white,
+                                          borderRadius:
+                                              BorderRadius.circular(3),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                Positioned(
+                                  right: 0,
+                                  top: 0,
+                                  bottom: 0,
+                                  width: 14,
+                                  child: GestureDetector(
+                                    key: const ValueKey('clip-trim-end-handle'),
+                                    behavior: HitTestBehavior.opaque,
+                                    onHorizontalDragStart: (_) =>
+                                        _beginClipDrag(),
+                                    onHorizontalDragUpdate: (details) =>
+                                        _trimClipEndDuringDrag(
+                                      track.id,
+                                      clip.id,
+                                      details.delta.dx,
+                                      scaleWidth,
+                                    ),
+                                    onHorizontalDragEnd: (_) =>
+                                        _finishClipDrag(),
+                                    child: Center(
+                                      child: Container(
+                                        width: 3,
+                                        height: 20,
+                                        decoration: BoxDecoration(
+                                          color: Colors.white,
+                                          borderRadius:
+                                              BorderRadius.circular(3),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        );
+                      }),
+                    ],
                   ),
-                );
-              },
+                ),
+              ),
             ),
           ),
         ],
@@ -1581,11 +2267,13 @@ class _EditorScreenState extends State<EditorScreen> {
   }
 
   Widget _toolBar() {
-    const tools = [
+    final selectedTrack = _findTrack(_selectedTrackId);
+    final isText = selectedTrack?.kind == TrackKind.text;
+    final tools = <(String, IconData)>[
       ('Transform', Icons.open_with_rounded),
+      ('Trim', Icons.tune_rounded),
+      (isText ? 'Edit text' : 'Text', Icons.title_rounded),
       ('Effects', Icons.auto_awesome_rounded),
-      ('Keyframes', Icons.diamond_outlined),
-      ('Text', Icons.title_rounded),
       ('Layers', Icons.layers_outlined),
     ];
     return Container(
@@ -1599,23 +2287,31 @@ class _EditorScreenState extends State<EditorScreen> {
         children: tools.map((tool) {
           final selected = _activeTool == tool.$1;
           return InkWell(
+            key: tool.$1 == 'Edit text' || tool.$1 == 'Text'
+                ? const ValueKey('editor-text-action')
+                : null,
             onTap: () {
               setState(() => _activeTool = tool.$1);
               switch (tool.$1) {
                 case 'Transform':
+                case 'Trim':
                   _showInspector();
                   break;
+                case 'Edit text':
                 case 'Text':
-                  _addTrack(TrackKind.text);
+                  _editSelectedText();
                   break;
                 case 'Effects':
-                case 'Keyframes':
                   _showMessage(
-                    tool.$1 + ' editor akan dibangun pada Phase 5.',
+                    'Effect graph and effect controls are planned for Phase 5.',
                   );
                   break;
                 case 'Layers':
-                  _showMessage('Pilih track pada timeline untuk mengelolanya.');
+                  if (_selectedTrackId != null) {
+                    _renameSelectedTrack(_selectedTrackId!);
+                  } else {
+                    _showMessage('Pilih track pada timeline untuk mengelolanya.');
+                  }
                   break;
               }
             },

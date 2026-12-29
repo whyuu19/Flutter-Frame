@@ -57,10 +57,9 @@ void main() {
     expect(find.text('FLUTTER FRAME'), findsOneWidget);
     expect(find.text('TIMELINE'), findsOneWidget);
     expect(find.text('Export'), findsOneWidget);
-    expect(find.byTooltip('Save project'), findsOneWidget);
-    expect(find.byTooltip('Open project'), findsOneWidget);
-    expect(find.byTooltip('Media library'), findsOneWidget);
-    expect(find.byTooltip('New project'), findsOneWidget);
+    expect(find.byTooltip('More editor actions'), findsOneWidget);
+    expect(find.byKey(const ValueKey('preview-viewport')), findsOneWidget);
+    expect(find.byKey(const ValueKey('timeline-center-playhead')), findsOneWidget);
     expect(find.byTooltip('Split clip'), findsOneWidget);
     expect(find.byTooltip('Delete clip'), findsOneWidget);
     expect(find.byTooltip('Clip inspector'), findsOneWidget);
@@ -74,12 +73,16 @@ void main() {
     );
     await tester.pump();
 
-    await tester.tap(find.byTooltip('Save project'));
+    await tester.tap(find.byTooltip('More editor actions'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save project'));
     await tester.pump();
     await tester.pump();
     expect(await repository.listProjectIds(), hasLength(1));
 
-    await tester.tap(find.byTooltip('New project'));
+    await tester.tap(find.byTooltip('More editor actions'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('New project'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'Second cut');
     await tester.tap(find.text('Create'));
@@ -88,7 +91,9 @@ void main() {
     expect(find.text('Second cut'), findsOneWidget);
     expect(await repository.listProjectIds(), hasLength(2));
 
-    await tester.tap(find.byTooltip('Open project'));
+    await tester.tap(find.byTooltip('More editor actions'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Open project'));
     await tester.pumpAndSettle();
     expect(find.text('Untitled composition'), findsWidgets);
     await tester.tap(find.text('Untitled composition').last);
@@ -164,7 +169,7 @@ void main() {
     final saved = await repository.load(projects.single);
     expect(saved!.tracks.first.clips, hasLength(1));
   });
-  testWidgets('track rows can be reordered from their drag handles',
+  testWidgets('track rows reorder after a long press on the row',
       (tester) async {
     final repository = _MemoryProjectStore();
     await tester.pumpWidget(
@@ -172,12 +177,12 @@ void main() {
     );
     await tester.pump();
 
-    final handle = find.byTooltip('Reorder track: Text • Title');
-    expect(handle, findsOneWidget);
-
-    // Use the same multi-event drag path as a real touch gesture. A single
-    // large pointer jump can miss the intermediate reorder target updates.
-    await tester.drag(handle, const Offset(0, 110));
+    final row = find.text('TEXT • TITLE');
+    final gesture = await tester.startGesture(tester.getCenter(row));
+    await tester.pump(const Duration(milliseconds: 650));
+    await gesture.moveBy(const Offset(0, 110));
+    await tester.pump(const Duration(milliseconds: 100));
+    await gesture.up();
     await tester.pumpAndSettle();
 
     final textTop = tester.getTopLeft(find.text('TEXT • TITLE')).dy;
@@ -192,7 +197,9 @@ void main() {
     );
     await tester.pump();
 
-    await tester.tap(find.byTooltip('Media library'));
+    await tester.tap(find.byTooltip('More editor actions'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Media library'));
     await tester.pumpAndSettle();
 
     expect(find.text('MEDIA LIBRARY'), findsOneWidget);
@@ -226,7 +233,9 @@ void main() {
     );
     await tester.pump();
 
-    await tester.tap(find.byTooltip('Media library'));
+    await tester.tap(find.byTooltip('More editor actions'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Media library'));
     await tester.pumpAndSettle();
     expect(find.text('MEDIA LIBRARY'), findsOneWidget);
 
@@ -275,7 +284,9 @@ void main() {
     );
     await tester.pump();
 
-    await tester.tap(find.byTooltip('Media library'));
+    await tester.tap(find.byTooltip('More editor actions'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Media library'));
     await tester.pumpAndSettle();
     expect(find.text('MEDIA LIBRARY'), findsOneWidget);
 

@@ -73,6 +73,40 @@ void main() {
     expect(trimmed.validate(), isEmpty);
   });
 
+  test('extends a generated clip and grows the composition duration', () {
+    final project = EditorProject(
+      id: 'text-project',
+      name: 'Text duration',
+      width: 1920,
+      height: 1080,
+      frameRateNumerator: 30,
+      durationFrames: 100,
+      tracks: const [
+        TimelineTrack(
+          id: 'text-track',
+          name: 'Text',
+          kind: TrackKind.text,
+          clips: [
+            TimelineClip(
+              id: 'text-clip',
+              startFrame: 60,
+              durationFrames: 40,
+            ),
+          ],
+        ),
+      ],
+    );
+    final extended = TimelineEditing.trimClipEnd(
+      project,
+      trackId: 'text-track',
+      clipId: 'text-clip',
+      durationDeltaFrames: 30,
+    );
+    expect(extended.tracks.single.clips.single.durationFrames, 70);
+    expect(extended.durationFrames, 130);
+    expect(extended.validate(), isEmpty);
+  });
+
   test('splits clip and preserves continuous source frames', () {
     final split = TimelineEditing.splitClip(
       _project(),

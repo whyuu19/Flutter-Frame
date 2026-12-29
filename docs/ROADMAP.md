@@ -144,7 +144,7 @@ Exit criteria and evidence:
 - **Acceptance detail:** the user confirmed the persistence test included an explicit app force-stop followed by relaunch, and the project plus imported media remained available. The process-restart acceptance is therefore confirmed passed.
 
 ## Phase 3 — CapCut-inspired editing workspace
-**Status: INITIAL MODEL-DRIVEN FOUNDATION PRESENT; REFINEMENT ACTIVE by user direction. Phase 1 process-restart and Phase 2 device acceptance are confirmed passed. CI run #75 was manually cancelled, not passed or failed by code.**
+**Status: INITIAL MODEL-DRIVEN FOUNDATION PRESENT; REFINEMENT ACTIVE. Phase 1 process-restart and Phase 2 device acceptance are confirmed passed. CI run #75 was manually cancelled, not passed or failed by code. A Phase 3 implementation pass is committed below; automated validation and device acceptance remain pending.**
 
 Implemented foundation:
 - Shared model-driven timeline for clip selection/move/split/trim/delete.
@@ -166,6 +166,8 @@ User-requested UX backlog — active Phase 3 refinement scope:
 11. Add pinch-to-zoom and pan for the preview canvas as viewport navigation, independent from the selected object's transform.
 12. Allow direct manipulation of the selected object inside the preview canvas: move it and resize/scale it (and expose rotation where supported), writing changes to the shared project transform model. Canvas zoom must never change the object's actual transform.
 13. Remove the outer card/border frames around the preview and timeline sections and make both sections extend edge-to-edge across the available screen width. Keep only necessary internal spacing for content and touch controls; do not reintroduce outer side gutters or rounded enclosing boxes.
+
+**Implementation pass status (2026-12-30):** Code now includes a fixed centered playhead with synchronized ruler/track scrolling, adaptive ruler labels/ticks, edge-to-edge Preview/Timeline panels, an app-bar overflow menu, clip-edge trim/extend, long-press track reorder, preview zoom/pan, direct object movement/resizing and rotation controls, and text content editing with JSON persistence. CI and Android device acceptance remain pending. Contextual toolbar refinement and compact track-header polish remain open; actual keyframe interpolation/engine remains Phase 5.
 
 Terminology: a **track** is the horizontal lane; the colored rectangle inside it is a **clip**. Duration changes apply to the clip edges, not by stretching the track lane itself.
 
@@ -226,6 +228,7 @@ Phase 8 Stabilization
 - **2026-12-30:** Phase 3 refinement is authorized to proceed despite CI run #75 being manually cancelled; cancellation is neither a green result nor a code failure. Phase 1 target-device force-stop/relaunch acceptance and Phase 2 device acceptance are confirmed passed. Preserve the existing Phase 3 implementation and all recorded UX backlog; do not begin Phase 4 playback early.
 - **2026-12-30:** Refine Phase 3 interaction requirements: fixed centered playhead with synchronized timeline/ruler scrolling; clip-edge drag trimming/extension; separate preview-canvas zoom/pan and selected-object transforms. The playhead stays thin and is not a drag target. Clarify track-versus-clip terminology and keep playback/decoding, keyframe engine, and effect graph in their later phases.
 - **2026-12-30:** User-requested visual refinement: remove the enclosing card frames and side margins around the preview and timeline sections so both stretch to the left and right screen edges; retain only necessary internal padding for controls and content.
+- **2026-12-30:** Phase 3 implementation pass adds centered synchronized timeline scrolling, clip-edge trim/extend, preview viewport zoom/pan, selected-object transform interactions, editable text persistence, and top app-bar overflow actions. Automated and real-device verification remain open.
 
 ## Cross-phase issue — keyboard responsiveness
 

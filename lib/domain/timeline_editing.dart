@@ -1,6 +1,7 @@
 import '../domain/project_model.dart';
 
 int mathMin(int a, int b) => a < b ? a : b;
+int mathMax(int a, int b) => a > b ? a : b;
 
 /// Pure, immutable timeline operations. All positions are integer frames.
 class TimelineEditing {
@@ -46,25 +47,68 @@ class TimelineEditing {
     required String clipId,
     required int durationDeltaFrames,
   }) {
-    return _mapClip(project, trackId, clipId, (clip) {
-      var maxDuration = project.durationFrames - clip.startFrame;
-      if (clip.assetId != null) {
-        for (final asset in project.assets) {
-          if (asset.id == clip.assetId && asset.durationFrames != null) {
-            maxDuration = mathMin(
-              maxDuration,
-              asset.durationFrames! - clip.sourceInFrame,
-            );
-            break;
-          }
-        }
+    final track = project.tracks.firstWhere(
+      (item) => item.id == trackId,
+      orElse: () => const TimelineTrack(
+        id: '',
+        name: '',
+        kind: TrackKind.video,
+      ),
+    );
+    if (track.id.isEmpty) return project;
+    final clip = track.clips.firstWhere(
+      (item) => item.id == clipId,
+      orElse: () => const TimelineClip(
+        id: '',
+        startFrame: 0,
+        durationFrames: 0,
+      ),
+    );
+    if (clip.id.isEmpty) return project;
+
+    var maxDuration = project.durationFrames - clip.startFrame;
+    AssetReference? sourceAsset;
+    for (final asset in project.assets) {
+      if (asset.id == clip.assetId) {
+        sourceAsset = asset;
+        break;
       }
-      if (maxDuration < 1) return clip;
-      final duration = (clip.durationFrames + durationDeltaFrames)
-          .clamp(1, maxDuration)
-          .toInt();
-      return _copyClip(clip, durationFrames: duration);
-    });
+    }
+    if (sourceAsset?.durationFrames != null) {
+      maxDuration = sourceAsset!.durationFrames! - clip.sourceInFrame;
+    } else if (clip.assetId == null ||
+        sourceAsset?.kind == TrackKind.image) {
+      // Text, shape, adjustment, and still-image clips can extend the
+      // composition itself. Their end drag grows the composition duration.
+      maxDuration = clip.durationFrames + mathMax(0, durationDeltaFrames);
+    }
+    if (maxDuration < 1) return project;
+
+    final duration = (clip.durationFrames + durationDeltaFrames)
+        .clamp(1, maxDuration)
+        .toInt();
+    if (duration == clip.durationFrames) return project;
+    final updated = _mapClip(
+      project,
+      trackId,
+      clipId,
+      (current) => _copyClip(current, durationFrames: duration),
+    );
+    final nextProjectDuration =
+        mathMax(project.durationFrames, clip.startFrame + duration);
+    if (nextProjectDuration == project.durationFrames) return updated;
+    return EditorProject(
+      id: updated.id,
+      name: updated.name,
+      width: updated.width,
+      height: updated.height,
+      frameRateNumerator: updated.frameRateNumerator,
+      frameRateDenominator: updated.frameRateDenominator,
+      durationFrames: nextProjectDuration,
+      schemaVersion: updated.schemaVersion,
+      tracks: updated.tracks,
+      assets: updated.assets,
+    );
   }
 
   /// Splits one clip into two adjacent clips at [splitFrame].

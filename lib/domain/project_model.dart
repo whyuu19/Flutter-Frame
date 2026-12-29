@@ -111,17 +111,18 @@ class AssetReference {
 class TimelineClip {
   const TimelineClip({required this.id, required this.startFrame,
     required this.durationFrames, this.assetId, this.sourceInFrame = 0,
-    this.transform = const TransformData(), this.effects = const []});
+    this.transform = const TransformData(), this.text, this.effects = const []});
   final String id;
   final int startFrame, durationFrames, sourceInFrame;
   final String? assetId;
+  final String? text;
   final TransformData transform;
   final List<Map<String, Object?>> effects;
   int get endFrame => startFrame + durationFrames;
 
   Map<String, Object?> toJson() => {
     'id': id, 'startFrame': startFrame, 'durationFrames': durationFrames,
-    'assetId': assetId, 'sourceInFrame': sourceInFrame,
+    'assetId': assetId, 'sourceInFrame': sourceInFrame, 'text': text,
     'transform': transform.toJson(), 'effects': effects,
   };
 
@@ -130,6 +131,7 @@ class TimelineClip {
     durationFrames: _integer(j, 'durationFrames'),
     assetId: j['assetId'] as String?,
     sourceInFrame: _integer(j, 'sourceInFrame', fallback: 0),
+    text: j['text'] as String?,
     transform: TransformData.fromJson(Map<String, dynamic>.from(
       j['transform'] as Map? ?? const {})),
     effects: (j['effects'] as List<dynamic>? ?? const [])
