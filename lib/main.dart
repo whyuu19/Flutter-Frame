@@ -34,7 +34,10 @@ class FlutterFrameApp extends StatelessWidget {
 }
 
 class EditorScreen extends StatefulWidget {
-  const EditorScreen({super.key});
+  const EditorScreen({super.key, this.repository});
+
+  /// Optional repository injection keeps project lifecycle testable.
+  final ProjectRepository? repository;
 
   @override
   State<EditorScreen> createState() => _EditorScreenState();
@@ -67,10 +70,14 @@ class _EditorScreenState extends State<EditorScreen> {
 
   Future<void> _initializeStorage() async {
     try {
-      final documents = await getApplicationDocumentsDirectory();
-      _repository = ProjectRepository(
-        directory: Directory(documents.path + '/flutter_frame/projects'),
-      );
+      if (widget.repository != null) {
+        _repository = widget.repository!;
+      } else {
+        final documents = await getApplicationDocumentsDirectory();
+        _repository = ProjectRepository(
+          directory: Directory(documents.path + '/flutter_frame/projects'),
+        );
+      }
       _projectId = 'project_' + DateTime.now().microsecondsSinceEpoch.toString();
       if (mounted) setState(() => _storageReady = true);
     } catch (error) {

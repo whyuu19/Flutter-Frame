@@ -175,26 +175,94 @@ class EditorProject {
     );
   }
 
-  /// Checks IDs and cross-references after decoding or before saving.
-  List<String> validate() {
-    final errors = <String>[], trackIds = <String>{}, clipIds = <String>{};
-    final assetIds = assets.map((a) => a.id).toSet();
-    if (assetIds.length != assets.length) errors.add('Duplicate asset IDs.');
+  /// Evaluates the composition at an integer frame without mutating the model.
+  /// Results preserve track order and then clip order for deterministic output.
+  List<EvaluatedClip> evaluateAtFrame(int frame) {
+    if (frame < 0 || frame >= durationFrames) return const [];
+    final active = <EvaluatedClip>[];
     for (final track in tracks) {
-      if (!trackIds.add(track.id)) errors.add('Duplicate track ID.');
+      if (!track.visible) continue;
       for (final clip in track.clips) {
-        if (!clipIds.add(clip.id)) errors.add('Duplicate clip ID.');
-        if (clip.startFrame < 0 || clip.durationFrames <= 0) {
-          errors.add('Clip has invalid timeline bounds.');
+        if (frame >= clip.startFrame && frame < clip.endFrame) {
+          active.add(EvaluatedClip(
+            track: track,
+            clip: clip,
+            sourceFrame: clip.sourceInFrame + frame - clip.startFrame,
+          ));
+        }
+      }
+    }
+    return active;
+  }
+
+  /// Checks scalar constraints, IDs, timeline bounds, and asset source ranges.
+  List<String> validate() {
+    final errors = <String>[];
+    final trackIds = <String>{};
+    final clipIds = <String>{};
+    final assetIds = <String>{};
+    if (id.trim().isEmpty) errors.add('Project ID must not be empty.');
+    if (name.trim().isEmpty) errors.add('Project name must not be empty.');
+    if (width <= 0 || height <= 0) errors.add('Project dimensions must be positive.');
+    if (frameRateNumerator <= 0 || frameRateDenominator <= 0) {
+      errors.add('Frame rate must be positive.');
+    }
+    if (durationFrames <= 0) errors.add('Project duration must be positive.');
+    if (schemaVersion != currentSchemaVersion) errors.add('Unsupported schema version.');
+
+    for (final asset in assets) {
+      if (asset.id.trim().isEmpty || !assetIds.add(asset.id)) {
+        errors.add('Asset IDs must be non-empty and unique.');
+      }
+      if (asset.uri.trim().isEmpty) errors.add('Asset URI must not be empty.');
+      if (asset.durationFrames != null && asset.durationFrames! <= 0) {
+        errors.add('Asset duration must be positive when provided.');
+      }
+      if ((asset.width != null && asset.width! <= 0) ||
+          (asset.height != null && asset.height! <= 0)) {
+        errors.add('Asset dimensions must be positive when provided.');
+      }
+    }
+
+    for (final track in tracks) {
+      if (track.id.trim().isEmpty || !trackIds.add(track.id)) {
+        errors.add('Track IDs must be non-empty and unique.');
+      }
+      if (track.name.trim().isEmpty) errors.add('Track name must not be empty.');
+      for (final clip in track.clips) {
+        if (clip.id.trim().isEmpty || !clipIds.add(clip.id)) {
+          errors.add('Clip IDs must be non-empty and unique.');
+        }
+        if (clip.startFrame < 0 || clip.durationFrames <= 0 || clip.sourceInFrame < 0) {
+          errors.add('Clip has invalid timeline or source bounds.');
         }
         if (clip.endFrame > durationFrames) errors.add('Clip exceeds project duration.');
-        if (clip.assetId != null && !assetIds.contains(clip.assetId)) {
+        final asset = assets.where((a) => a.id == clip.assetId).firstOrNull;
+        if (clip.assetId != null && asset == null) {
           errors.add('Clip references a missing asset.');
+        } else if (asset?.durationFrames != null &&
+            clip.sourceInFrame + clip.durationFrames > asset!.durationFrames!) {
+          errors.add('Clip source range exceeds asset duration.');
+        }
+        final transform = clip.transform;
+        final values = [transform.x, transform.y, transform.scaleX,
+          transform.scaleY, transform.rotationDegrees, transform.opacity];
+        if (values.any((value) => !value.isFinite) ||
+            transform.opacity < 0 || transform.opacity > 1) {
+          errors.add('Clip transform contains invalid values.');
         }
       }
     }
     return errors;
   }
+}
+
+/// Immutable result of evaluating one clip at a timeline frame.
+class EvaluatedClip {
+  const EvaluatedClip({required this.track, required this.clip, required this.sourceFrame});
+  final TimelineTrack track;
+  final TimelineClip clip;
+  final int sourceFrame;
 }
 
 int _integer(Map<String, dynamic> j, String key, {int? fallback}) {

@@ -21,7 +21,7 @@
 **Status: COMPLETE.** CI run [52522500868](https://github.com/whyuu19/Flutter-Frame/actions/runs/52522500868) passed formatting, analysis, widget tests, Android debug APK build, and artifact upload.
 
 ## Phase 1 — Project model and timebase
-**Status: IN PROGRESS.**
+**Status: IMPLEMENTATION COMPLETE; target-device acceptance pending.**
 
 Implemented:
 - Schema-versioned serializable project, track, clip, asset-reference, and transform models.
@@ -31,12 +31,9 @@ Implemented:
 - Unit tests for frame math, JSON round-trip, schema rejection, invalid relationships, repository round-trip, replacement, missing projects, deletion, and path validation.
 
 Remaining:
-- Add focused widget tests for project create/save/reopen interactions.
-- Define migration handling before schema version 2.
-- Add deterministic timeline evaluation and media/source-range validation.
-- Exercise persistence through app restart on the target Android device.
+- Run the generated APK on the target Android device, save a project, force-stop/relaunch the app, and verify it reopens without data loss.
 
-Exit criteria: projects save/load without data loss; seeking deterministically evaluates state; timeline math has automated tests; persistence is integrated with the app.
+Code/CI exit criteria: project save/load and editor create/save/reopen flows have automated tests; frame seeking deterministically evaluates active clips; timeline and source-range validation are covered. Final device acceptance: verify persistence across an actual Android process restart. Schema policy: unknown versions are rejected; before introducing schema v2, add an explicit v1-to-v2 migration and regression fixtures.
 
 ## Phase 2 — Media library and import
 Implement Android media picker integration, persisted URI access where supported, metadata extraction, thumbnails, and graceful missing-media handling. Avoid broad storage permission when picker flow is sufficient.
@@ -82,7 +79,7 @@ Phase 8 Stabilization
 
 ## Current status snapshot — 2026-12-29
 - **Complete:** Phase 0 CI/build baseline (run 52522500868).
-- **In progress:** Phase 1 models, timebase, filesystem repository, and initial editor persistence integration.
+- **Implementation complete; device acceptance pending:** Phase 1 models, timebase, deterministic evaluation, validation, filesystem repository, and tested editor persistence interactions.
 - **Prototype only:** editor screen, preview artwork, transport controls, timeline mock, and tool strip.
 - **Not implemented:** media import, full clip editing, video decoding/playback, native rendering, effect graph, keyframes, audio mixing, and export.
 

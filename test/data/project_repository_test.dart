@@ -30,6 +30,14 @@ void main() {
     }
   });
 
+  test('evaluates active clips deterministically at frame boundaries', () {
+    final atStart = project.evaluateAtFrame(10);
+    expect(atStart, hasLength(1));
+    expect(atStart.single.sourceFrame, 10);
+    expect(project.evaluateAtFrame(99), isEmpty);
+    expect(project.evaluateAtFrame(600), isEmpty);
+  });
+
   test('save and load preserve the complete project', () async {
     await repository.save(project);
     final restored = await repository.load(project.id);
@@ -68,6 +76,20 @@ void main() {
     expect(() => repository.load('../outside'), throwsArgumentError);
   });
 
+  test('rejects source ranges that exceed known asset duration', () async {
+    final invalid = EditorProject(
+      id: 'source-range', name: 'Invalid source range', width: 1280, height: 720,
+      frameRateNumerator: 30, durationFrames: 60,
+      assets: const [AssetReference(id: 'short', uri: 'file:///short.mp4',
+        kind: TrackKind.video, durationFrames: 20)],
+      tracks: const [TimelineTrack(id: 'track', name: 'Video', kind: TrackKind.video,
+        clips: [TimelineClip(id: 'clip', startFrame: 0, durationFrames: 15,
+          sourceInFrame: 10, assetId: 'short')])],
+    );
+    expect(invalid.validate(), contains('Clip source range exceeds asset duration.'));
+    expect(() => repository.save(invalid), throwsArgumentError);
+  });
+
   test('refuses to save projects with invalid references', () async {
     final invalid = EditorProject(
       id: 'invalid', name: 'Invalid', width: 1280, height: 720,
@@ -80,3 +102,4 @@ void main() {
     expect(await repository.load('invalid'), isNull);
   });
 }
+
