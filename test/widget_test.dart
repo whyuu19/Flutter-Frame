@@ -216,16 +216,24 @@ void main() {
       await tester.pump();
 
       await tester.tap(find.byTooltip('Media library'));
-      await tester.pumpAndSettle();
+      // Advance the modal transition explicitly. pumpAndSettle can wait
+      // indefinitely when an indeterminate progress animation is mounted.
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump();
       expect(find.text('MEDIA LIBRARY'), findsOneWidget);
 
       await tester.tap(find.text('Video'));
-      await tester.pumpAndSettle();
+      // The fake importer completes asynchronously; flush its state updates
+      // without waiting for every animation in the sheet to become idle.
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump();
       expect(find.text('sample.mp4'), findsOneWidget);
       expect(find.textContaining('PROJECT ASSETS • 1'), findsOneWidget);
 
       await tester.tap(find.byTooltip('Add to timeline'));
-      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump();
       expect(find.text('SAMPLE.MP4'), findsOneWidget);
 
       await tester.pump(const Duration(milliseconds: 700));
