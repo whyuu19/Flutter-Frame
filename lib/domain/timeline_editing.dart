@@ -143,6 +143,7 @@ class TimelineEditing {
       assetId: clip.assetId,
       sourceInFrame: clip.sourceInFrame + leftDuration,
       transform: clip.transform,
+      text: clip.text,
       effects: clip.effects,
     );
 
@@ -340,6 +341,29 @@ class TimelineEditing {
     );
   }
 
+  static EditorProject updateClipText(
+    EditorProject project, {
+    required String trackId,
+    required String clipId,
+    required String text,
+  }) {
+    return _mapClip(
+      project,
+      trackId,
+      clipId,
+      (clip) => TimelineClip(
+        id: clip.id,
+        startFrame: clip.startFrame,
+        durationFrames: clip.durationFrames,
+        assetId: clip.assetId,
+        sourceInFrame: clip.sourceInFrame,
+        transform: clip.transform,
+        text: text,
+        effects: clip.effects,
+      ),
+    );
+  }
+
   static EditorProject _mapClip(
     EditorProject project,
     String trackId,
@@ -402,6 +426,7 @@ TimelineClip _copyClip(
   int? durationFrames,
   int? sourceInFrame,
   TransformData? transform,
+  String? text,
 }) {
   return TimelineClip(
     id: clip.id,
@@ -410,6 +435,7 @@ TimelineClip _copyClip(
     assetId: clip.assetId,
     sourceInFrame: sourceInFrame ?? clip.sourceInFrame,
     transform: transform ?? clip.transform,
+    text: text ?? clip.text,
     effects: clip.effects,
   );
 }

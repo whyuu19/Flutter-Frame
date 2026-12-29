@@ -90,7 +90,11 @@ class _EditorScreenState extends State<EditorScreen> {
   ScrollController _trackScrollController(String trackId) {
     return _trackScrollControllers.putIfAbsent(
       trackId,
-      ScrollController.new,
+      () => ScrollController(
+        initialScrollOffset: _rulerScrollController.hasClients
+            ? _rulerScrollController.offset
+            : 0,
+      ),
     );
   }
 
@@ -384,6 +388,7 @@ class _EditorScreenState extends State<EditorScreen> {
       _playheadFrame = 0;
       _selectFirstClip();
     });
+    _scrollTimelineToFrame(0);
     await _writeCurrentProject(notify: false);
   }
 
@@ -445,6 +450,7 @@ class _EditorScreenState extends State<EditorScreen> {
         _playheadFrame = 0;
         _selectFirstClip();
       });
+      _scrollTimelineToFrame(0);
     } catch (error) {
       _showMessage('Gagal membuka project: ' + error.toString());
     } finally {
@@ -456,16 +462,6 @@ class _EditorScreenState extends State<EditorScreen> {
     setState(() {
       _selectedTrackId = trackId;
       _selectedClipId = clipId;
-    });
-  }
-
-  void _setPlayhead(double dx, double width) {
-    if (width <= 0) return;
-    setState(() {
-      _playheadFrame = (dx / width * _durationFrames)
-          .round()
-          .clamp(0, _durationFrames)
-          .toInt();
     });
   }
 
@@ -1729,7 +1725,8 @@ class _EditorScreenState extends State<EditorScreen> {
       builder: (context, constraints) {
         const gutterWidth = 76.0;
         _timelineLaneWidth =
-            math.max(90.0, constraints.maxWidth - gutterWidth).toDouble();
+            math.max(90.0, constraints.maxWidth - 16 - gutterWidth)
+                .toDouble();
         final scaleWidth = _timelineScaleWidth;
         final contentWidth = _timelineContentWidth;
         final centerOffset = _timelineCenterOffset;
