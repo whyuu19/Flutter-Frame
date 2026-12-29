@@ -199,6 +199,9 @@ void main() {
     );
     expect(find.byTooltip('Zoom preview in'), findsOneWidget);
     expect(find.byTooltip('Zoom preview out'), findsOneWidget);
+    await tester.tap(find.byTooltip('Zoom preview in'));
+    await tester.pump();
+    expect(find.text('125%'), findsOneWidget);
 
     final object = find.byKey(const ValueKey('preview-selected-object'));
     await tester.drag(object, const Offset(35, 12));
