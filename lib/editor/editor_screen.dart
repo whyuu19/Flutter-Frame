@@ -1394,37 +1394,48 @@ class _EditorScreenState extends State<EditorScreen> {
     return Scaffold(
       backgroundColor: const Color(0xFF101116),
       appBar: AppBar(
+        toolbarHeight: 44,
         backgroundColor: const Color(0xFF101116),
         titleSpacing: 8,
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        title: Row(
           children: [
             const Text(
               'FLUTTER FRAME',
               style: TextStyle(
-                fontSize: 13,
-                letterSpacing: 1.6,
+                fontSize: 10,
+                letterSpacing: 1.1,
                 fontWeight: FontWeight.w900,
               ),
             ),
-            Text(
-              _project.name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 11, color: Colors.white54),
+            const SizedBox(width: 8),
+            Container(width: 1, height: 16, color: Colors.white24),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                _project.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 10, color: Colors.white54),
+              ),
             ),
           ],
         ),
         actions: [
           IconButton(
             tooltip: 'Undo',
+            visualDensity: VisualDensity.compact,
+            constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+            padding: EdgeInsets.zero,
             onPressed: _undoStack.isEmpty ? null : _undo,
-            icon: const Icon(Icons.undo_rounded),
+            icon: const Icon(Icons.undo_rounded, size: 18),
           ),
           IconButton(
             tooltip: 'Redo',
+            visualDensity: VisualDensity.compact,
+            constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+            padding: EdgeInsets.zero,
             onPressed: _redoStack.isEmpty ? null : _redo,
-            icon: const Icon(Icons.redo_rounded),
+            icon: const Icon(Icons.redo_rounded, size: 18),
           ),
           PopupMenuButton<String>(
             tooltip: 'More editor actions',
@@ -1452,8 +1463,14 @@ class _EditorScreenState extends State<EditorScreen> {
             ],
           ),
           Padding(
-            padding: const EdgeInsets.only(right: 8),
+            padding: const EdgeInsets.only(left: 2, right: 6),
             child: FilledButton.tonal(
+              style: FilledButton.styleFrom(
+                minimumSize: const Size(54, 30),
+                padding: const EdgeInsets.symmetric(horizontal: 9),
+                visualDensity: VisualDensity.compact,
+                textStyle: const TextStyle(fontSize: 10),
+              ),
               onPressed: () => _showMessage(
                 'Export video belum tersedia; pipeline masuk Phase 7.',
               ),
@@ -2496,6 +2513,7 @@ class _EditorScreenState extends State<EditorScreen> {
     ];
 
     return Transform.translate(
+      key: const ValueKey('contextual-toolbar'),
       offset: Offset(0, _toolbarOffsetY),
       child: Container(
         height: 62,
