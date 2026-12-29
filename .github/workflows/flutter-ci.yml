@@ -70,20 +70,32 @@ jobs:
               Path("android/app/build.gradle.kts"),
               Path("android/app/build.gradle"),
           ]
+          pattern = re.compile(
+              r"""(?m)^([ \t]*applicationId[ \t]*(?:=[ \t]*)?["'])([^"']+)(["'])"""
+          )
+
           for path in candidates:
               if not path.exists():
                   continue
+
               source = path.read_text()
-              updated, count = re.subn(
-                  r'(?m)(^\\s*applicationId\\s*(?:=\\s*)?["\\'])([^"\\']+)(["\\'])',
-                  lambda match: match.group(1) + match.group(2) + ".profile" + match.group(3),
-                  source,
-                  count=1,
+              match = pattern.search(source)
+              if match is None:
+                  raise SystemExit(f"Could not find applicationId in {path}")
+
+              original_id = match.group(2)
+              profile_id = (
+                  original_id
+                  if original_id.endswith(".profile")
+                  else original_id + ".profile"
               )
-              if count != 1:
-                  raise SystemExit(f"Could not isolate profile application ID in {path}")
+              updated = (
+                  source[:match.start(2)]
+                  + profile_id
+                  + source[match.end(2):]
+              )
               path.write_text(updated)
-              print(f"Profile application ID isolated in {path}")
+              print(f"Profile application ID: {original_id} -> {profile_id}")
               break
           else:
               raise SystemExit("Generated Android app Gradle file was not found")
