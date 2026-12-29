@@ -199,6 +199,12 @@ void main() {
     );
     expect(find.byTooltip('Zoom preview in'), findsOneWidget);
     expect(find.byTooltip('Zoom preview out'), findsOneWidget);
+    expect(find.byTooltip('Pan preview canvas'), findsOneWidget);
+    await tester.tap(find.byTooltip('Pan preview canvas'));
+    await tester.pump();
+    expect(find.byTooltip('Lock preview canvas'), findsOneWidget);
+    await tester.tap(find.byTooltip('Lock preview canvas'));
+    await tester.pump();
     await tester.tap(find.byTooltip('Zoom preview in'));
     await tester.pump();
     expect(find.text('125%'), findsOneWidget);
