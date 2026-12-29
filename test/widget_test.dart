@@ -218,6 +218,15 @@ void main() {
     );
     await tester.pump();
     expect(find.text('Edit text'), findsOneWidget);
+    final toolbar = find.byKey(const ValueKey('contextual-toolbar'));
+    final toolbarDragHandle =
+        find.byKey(const ValueKey('contextual-toolbar-drag-handle'));
+    expect(toolbar, findsOneWidget);
+    expect(toolbarDragHandle, findsOneWidget);
+    final toolbarTopBefore = tester.getTopLeft(toolbar).dy;
+    await tester.drag(toolbarDragHandle, const Offset(0, -28));
+    await tester.pump();
+    expect(tester.getTopLeft(toolbar).dy, lessThan(toolbarTopBefore));
 
     await tester.tap(find.byTooltip('Add track'));
     await tester.pumpAndSettle();
