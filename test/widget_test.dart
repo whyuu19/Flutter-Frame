@@ -202,12 +202,54 @@ void main() {
 
     final object = find.byKey(const ValueKey('preview-selected-object'));
     await tester.drag(object, const Offset(35, 12));
+    await tester.pump();
+
+    var objectRect = tester.getRect(object);
+    var center = objectRect.center;
+    final scaleFirst = await tester.startGesture(
+      center - const Offset(14, 0),
+      pointer: 201,
+    );
+    final scaleSecond = await tester.startGesture(
+      center + const Offset(14, 0),
+      pointer: 202,
+    );
+    await tester.pump();
+    await scaleFirst.moveTo(center - const Offset(24, 0));
+    await scaleSecond.moveTo(center + const Offset(24, 0));
+    await tester.pump();
+    await scaleFirst.up();
+    await scaleSecond.up();
+    await tester.pump();
+
+    objectRect = tester.getRect(object);
+    center = objectRect.center;
+    final rotateFirst = await tester.startGesture(
+      center - const Offset(20, 0),
+      pointer: 203,
+    );
+    final rotateSecond = await tester.startGesture(
+      center + const Offset(20, 0),
+      pointer: 204,
+    );
+    await tester.pump();
+    await rotateFirst.moveTo(center - const Offset(0, 20));
+    await rotateSecond.moveTo(center + const Offset(0, 20));
+    await tester.pump();
+    await rotateFirst.up();
+    await rotateSecond.up();
+    await tester.pump();
+
     await tester.pump(const Duration(milliseconds: 800));
     final ids = await repository.listProjectIds();
     expect(ids, hasLength(1));
     final saved = await repository.load(ids.single);
     expect(saved, isNotNull);
-    expect(saved!.tracks.first.clips.first.transform.x, isNot(0));
+    final transform = saved!.tracks.first.clips.first.transform;
+    expect(transform.x, isNot(0));
+    expect(transform.scaleX, greaterThan(1));
+    expect(transform.scaleY, greaterThan(1));
+    expect(transform.rotationDegrees, isNot(0));
   });
 
   testWidgets('bottom toolbar adapts to the selected track type',
