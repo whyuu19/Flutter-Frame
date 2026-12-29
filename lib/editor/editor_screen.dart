@@ -59,6 +59,7 @@ class _EditorScreenState extends State<EditorScreen> {
   bool _objectDragChanged = false;
   TransformData? _objectGestureStartTransform;
   double _toolbarOffsetY = 0;
+  double _previewZoom = 1;
   final List<EditorProject> _undoStack = [];
   final List<EditorProject> _redoStack = [];
   EditorProject? _dragBefore;
@@ -1499,6 +1500,14 @@ class _EditorScreenState extends State<EditorScreen> {
     );
   }
 
+  void _changePreviewZoom(double delta) {
+    setState(() {
+      _previewZoom = (_previewZoom + delta).clamp(0.5, 4.0).toDouble();
+      _previewTransformationController.value = Matrix4.identity()
+        ..scale(_previewZoom);
+    });
+  }
+
   Widget _preview() {
     final active = _project.evaluateAtFrame(_safePlayhead);
     final selectedTrack = _findTrack(_selectedTrackId);
@@ -1556,6 +1565,48 @@ class _EditorScreenState extends State<EditorScreen> {
                     ),
                     child: Stack(
                       children: [
+                        Positioned(
+                          left: 6,
+                          top: 6,
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: Colors.black.withValues(alpha: 0.28),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                IconButton(
+                                  tooltip: 'Zoom preview out',
+                                  visualDensity: VisualDensity.compact,
+                                  onPressed: () => _changePreviewZoom(-0.25),
+                                  icon: const Icon(
+                                    Icons.remove_rounded,
+                                    size: 16,
+                                    color: Colors.white70,
+                                  ),
+                                ),
+                                Text(
+                                  '${(_previewZoom * 100).round()}%',
+                                  style: const TextStyle(
+                                    fontSize: 9,
+                                    color: Colors.white70,
+                                  ),
+                                ),
+                                IconButton(
+                                  tooltip: 'Zoom preview in',
+                                  visualDensity: VisualDensity.compact,
+                                  onPressed: () => _changePreviewZoom(0.25),
+                                  icon: const Icon(
+                                    Icons.add_rounded,
+                                    size: 16,
+                                    color: Colors.white70,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
                         Positioned(
                           right: 12,
                           top: 12,
