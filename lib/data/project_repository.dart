@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'project_model.dart';
+import '../domain/project_model.dart';
 
 /// Stores each project as a versioned JSON document in an app-owned directory.
 class ProjectRepository {
