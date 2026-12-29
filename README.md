@@ -91,6 +91,7 @@ Record every meaningful product-direction change or clarification in this README
 - **2026-12-29:** The launcher icon was re-encoded as a validated PNG derived from the user's re-uploaded artwork.
 - **2026-12-30:** Phase 3 began ahead of Phase 2 completion using a model-driven placeholder timeline. Track reorder and continuous pinch zoom were added and covered by CI.
 - **2026-12-30:** Phase 3 editing-workspace backlog clarified: keep a thin playhead fixed at the timeline viewport center (aligned with the transport Play button) while the ruler and track content scroll together beneath it; do not enlarge or drag the playhead line. Add direct clip-edge trim/extend handles, preview-canvas zoom/pan, and direct selected-object transforms. The complete ordered backlog is listed in the Phase 3 refinement section below.
+- **2026-12-30:** User-requested visual refinement: remove the enclosing card frames and side margins around the preview and timeline sections so both stretch to the left and right screen edges; retain only necessary internal padding for controls and content.
 - **2026-12-30:** User explicitly directed that Phase 2 must be completed before continuing Phase 3 refinement. Phase 3 UX feedback remains preserved as backlog. The media picker now supports multiple selections in one session, and schema-v1 migration plus imported-metadata persistence have dedicated tests.
 - **2026-12-30:** Reconfirmed and expanded the non-negotiable product direction: AbsentMotion is the architecture/engineering reference; CapCut is the visual design and editing-experience reference. These roles are separate, and the detailed rules and phase mapping are documented in the dedicated section below.
 - **2026-12-30:** User directed strict sequential phase execution: complete each phase's documented scope and exit criteria before starting the next; later-phase work stays deferred, and CI success does not replace required device acceptance.
@@ -115,6 +116,7 @@ The following items are user-requested Phase 3 editing-workspace requirements. K
 10. Add direct drag handles on each clip's left and right edges to trim or extend its duration. Preserve frame bounds, minimum duration, and source-media headroom; a clip edge must not extend past available source content.
 11. Add pinch-to-zoom and pan for the preview canvas as viewport navigation, independent from the selected object's transform.
 12. Allow direct manipulation of the selected object inside the preview canvas: move it and resize/scale it (and expose rotation where supported), writing changes to the shared project transform model. Canvas zoom must never change the object's actual transform.
+13. Remove the outer card/border frames around the preview and timeline sections and make both sections extend edge-to-edge across the available screen width. Keep only necessary internal spacing for content and touch controls; do not reintroduce outer side gutters or rounded enclosing boxes.
 
 Terminology: a **track** is the horizontal lane; the colored rectangle inside it is a **clip**. Duration changes apply to the clip edges, not by stretching the track lane itself.
 

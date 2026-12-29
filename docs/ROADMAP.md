@@ -165,6 +165,7 @@ User-requested UX backlog — active Phase 3 refinement scope:
 10. Add direct drag handles on each clip's left and right edges to trim or extend its duration. Preserve frame bounds, minimum duration, and source-media headroom; a clip edge must not extend past available source content.
 11. Add pinch-to-zoom and pan for the preview canvas as viewport navigation, independent from the selected object's transform.
 12. Allow direct manipulation of the selected object inside the preview canvas: move it and resize/scale it (and expose rotation where supported), writing changes to the shared project transform model. Canvas zoom must never change the object's actual transform.
+13. Remove the outer card/border frames around the preview and timeline sections and make both sections extend edge-to-edge across the available screen width. Keep only necessary internal spacing for content and touch controls; do not reintroduce outer side gutters or rounded enclosing boxes.
 
 Terminology: a **track** is the horizontal lane; the colored rectangle inside it is a **clip**. Duration changes apply to the clip edges, not by stretching the track lane itself.
 
@@ -224,6 +225,7 @@ Phase 8 Stabilization
 - **2026-12-30:** User-reported Phase 2 Android device checklist passed 7/7: video, image, and audio import; multi-select; timeline insertion; persistence; and picker cancellation. The user confirmed persistence included an explicit process force-stop/relaunch, with project and imported media available afterward.
 - **2026-12-30:** Phase 3 refinement is authorized to proceed despite CI run #75 being manually cancelled; cancellation is neither a green result nor a code failure. Phase 1 target-device force-stop/relaunch acceptance and Phase 2 device acceptance are confirmed passed. Preserve the existing Phase 3 implementation and all recorded UX backlog; do not begin Phase 4 playback early.
 - **2026-12-30:** Refine Phase 3 interaction requirements: fixed centered playhead with synchronized timeline/ruler scrolling; clip-edge drag trimming/extension; separate preview-canvas zoom/pan and selected-object transforms. The playhead stays thin and is not a drag target. Clarify track-versus-clip terminology and keep playback/decoding, keyframe engine, and effect graph in their later phases.
+- **2026-12-30:** User-requested visual refinement: remove the enclosing card frames and side margins around the preview and timeline sections so both stretch to the left and right screen edges; retain only necessary internal padding for controls and content.
 
 ## Cross-phase issue — keyboard responsiveness
 
