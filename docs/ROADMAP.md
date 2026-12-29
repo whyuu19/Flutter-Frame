@@ -82,6 +82,8 @@ CapCut is not a source-code, asset, branding, or pixel-perfect copying target. F
 
 This direction does not change phase status or execution order. Phase 2 remains the active priority; existing Phase 3 work and backlog remain preserved. Later phases must wait for their documented dependencies and exit criteria.
 
+- **2026-12-30:** Profile APK device performance check passed 8/8: startup, page navigation, entering Editor, opening Media Library, scrolling media, multi-select, adding media to timeline, and button/animation response. User reported the Profile APK was much smoother than the previous APK. Build mode is therefore a strong contributing factor to perceived lag, but this does not establish that every bottleneck is resolved. Profile mode is diagnostic; Release-mode benchmarking remains separate.
+
 ## Strict phase-by-phase execution gate
 
 Work must proceed in numerical phase order. Do not implement later-phase features while the active phase remains incomplete. Requests or ideas for later phases are recorded as backlog and deferred unless the active phase explicitly depends on them.
