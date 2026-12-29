@@ -265,13 +265,12 @@ void main() {
         find.byKey(const ValueKey('contextual-toolbar-drag-handle'));
     expect(toolbar, findsOneWidget);
     expect(toolbarDragHandle, findsOneWidget);
-    final dragHandleTopBefore = tester.getTopLeft(toolbarDragHandle).dy;
-    await tester.drag(toolbarDragHandle, const Offset(0, -28));
+    final dragHandleBefore = tester.getTopLeft(toolbarDragHandle);
+    await tester.drag(toolbarDragHandle, const Offset(18, -28));
     await tester.pumpAndSettle();
-    expect(
-      tester.getTopLeft(toolbarDragHandle).dy,
-      lessThan(dragHandleTopBefore),
-    );
+    final dragHandleAfter = tester.getTopLeft(toolbarDragHandle);
+    expect(dragHandleAfter.dy, lessThan(dragHandleBefore.dy));
+    expect(dragHandleAfter.dx, greaterThan(dragHandleBefore.dx));
 
     await tester.tap(find.byTooltip('Add track'));
     await tester.pumpAndSettle();
