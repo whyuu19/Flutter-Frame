@@ -142,4 +142,65 @@ void main() {
     final saved = await repository.load(projects.single);
     expect(saved!.tracks.first.clips, hasLength(1));
   });
+  testWidgets('track rows can be reordered from their drag handles',
+      (tester) async {
+    final repository = _MemoryProjectStore();
+    await tester.pumpWidget(
+      MaterialApp(home: EditorScreen(repository: repository)),
+    );
+    await tester.pump();
+
+    final handle = find.byTooltip('Reorder track: Text • Title');
+    expect(handle, findsOneWidget);
+    await tester.drag(handle, const Offset(0, 72));
+    await tester.pumpAndSettle();
+
+    final textTop = tester.getTopLeft(find.text('TEXT • TITLE')).dy;
+    final shapeTop = tester.getTopLeft(find.text('SHAPE • ACCENT')).dy;
+    expect(textTop, greaterThan(shapeTop));
+  });
+
+  testWidgets('timeline supports pinch zoom in and out', (tester) async {
+    final repository = _MemoryProjectStore();
+    await tester.pumpWidget(
+      MaterialApp(home: EditorScreen(repository: repository)),
+    );
+    await tester.pump();
+
+    final surface = tester.getRect(
+      find.byKey(const ValueKey('timeline-gesture-surface')),
+    );
+    final y = surface.top + surface.height * 0.7;
+    final firstStart = Offset(surface.left + surface.width * 0.40, y);
+    final secondStart = Offset(surface.left + surface.width * 0.60, y);
+
+    final first = await tester.startGesture(firstStart, pointer: 101);
+    final second = await tester.startGesture(secondStart, pointer: 102);
+    await tester.pump();
+
+    await first.moveTo(firstStart - const Offset(24, 0));
+    await second.moveTo(secondStart + const Offset(24, 0));
+    await tester.pump();
+
+    var zoomLabel = tester.widget<Text>(
+      find.byKey(const ValueKey('timeline-zoom-value')),
+    );
+    final zoomedIn = int.parse(zoomLabel.data!.replaceAll('%', ''));
+    expect(zoomedIn, greaterThan(100));
+
+    await first.moveTo(firstStart + const Offset(12, 0));
+    await second.moveTo(secondStart - const Offset(12, 0));
+    await tester.pump();
+
+    zoomLabel = tester.widget<Text>(
+      find.byKey(const ValueKey('timeline-zoom-value')),
+    );
+    final zoomedOut = int.parse(zoomLabel.data!.replaceAll('%', ''));
+    expect(zoomedOut, lessThan(100));
+
+    await first.up();
+    await second.up();
+    await tester.pump();
+  });
+
 }

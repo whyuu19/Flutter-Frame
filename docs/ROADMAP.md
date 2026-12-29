@@ -1,7 +1,7 @@
 # Flutter-Frame Development Roadmap
 
 > Status: Phase 1 implementation complete; target-device acceptance pending. Phases are dependency-ordered, not calendar promises.
-> Last updated: 2026-12-29
+> Last updated: 2026-12-30
 
 ## Product north star
 - **Workspace/UX:** CapCut-inspired mobile editing workflow.
@@ -49,11 +49,13 @@ Implemented in this slice:
 - Delete clips; add placeholder video/audio/text/shape/adjustment tracks; rename tracks.
 - Clip inspector controls for start/end trimming in frame-accurate half-second increments.
 - Undo/redo history and debounced autosave through the project repository.
-- Timeline zoom control and model-driven active-layer count in the preview status.
+- Continuous two-finger pinch zoom (50%–400%) plus the toolbar zoom control.
+- Vertical track reordering with a dedicated drag handle; order is stored in the shared project model and affects deterministic layer evaluation.
+- Model-driven active-layer count in the preview status.
 
 Still pending:
 - Real media-backed clips and metadata/thumbnails (Phase 2 media import).
-- Clip reorder across tracks, waveform/video thumbnails, snapping, richer transform controls, and device-level workflow verification.
+- Moving clips between different tracks, waveform/video thumbnails, snapping, richer transform controls, and device-level workflow verification.
 - Actual video preview/playback, effects, keyframes, and export are not implemented by this slice.
 
 All timeline edits must continue to mutate the shared project model. Placeholder starter clips are editing fixtures only, not real imported footage.
@@ -97,7 +99,7 @@ Phase 8 Stabilization
 ## Current status snapshot — 2026-12-29
 - **Complete:** Phase 0 CI/build baseline (run 52522500868).
 - **Implementation complete; device acceptance pending:** Phase 1 models, timebase, deterministic evaluation, validation, filesystem repository, and widget-tested editor persistence interactions using an in-memory store, with filesystem behavior covered by repository tests.
-- **Implemented foundation:** Home Screen and editor shell; Phase 3 has model-driven clip selection/move/split/trim/delete, track add/rename, inspector, undo/redo, autosave, and a zoomable placeholder timeline.
+- **Implemented foundation:** Home Screen and editor shell; Phase 3 has model-driven clip selection/move/split/trim/delete, track add/rename/reorder, inspector, undo/redo, autosave, toolbar zoom, and continuous pinch zoom on the placeholder timeline.
 - **Still prototype/not implemented:** starter preview artwork and placeholder clips; media import and real media thumbnails; playback/decoding; native rendering; effect graph; keyframes; audio mixing; and export.
 
 ## Decision log
@@ -105,3 +107,4 @@ Phase 8 Stabilization
 - **2026-12-29:** Dedicated Home Screen becomes the app entry point; the supplied purple FL/play logo is adopted as both Home identity and Android launcher icon.
 - **2026-12-29:** Replace the invalid launcher asset with a newly encoded 384×384 indexed-color PNG from the user's re-uploaded logo; validate every PNG chunk CRC, IEND termination, and the zlib-compressed IDAT stream before committing.
 - **2026-12-30:** Begin Phase 3 ahead of completion of Phase 2 by implementing model-driven timeline editing against placeholder clips. Real media-backed clips remain gated on the Phase 2 picker/import work.
+- **2026-12-30:** Add vertical track reordering and continuous pinch-to-zoom; both update the editing UI and shared project model where applicable, with widget/domain regression coverage.

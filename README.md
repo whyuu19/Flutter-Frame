@@ -22,7 +22,7 @@ Record every meaningful product-direction change or clarification in this README
 - **2026-12-29:** CapCut-inspired workspace/UX with an independently implemented AbsentMotion-inspired rendering architecture; preview responsiveness and high-quality final export are separate operating modes over the same project model.
 - **2026-12-29:** The app now opens to a dedicated Home Screen with project creation and recent-project reopening. The supplied purple FL/play logo replaces the previous launcher icon and is reused in the Home Screen identity.
 - **2026-12-29:** Replace the mislabeled/invalid launcher asset with a freshly encoded 384×384 PNG derived from the user's re-uploaded logo. The committed image uses a standard indexed-color PNG structure without embedded profile metadata; chunk CRCs, IEND termination, and the compressed IDAT stream were validated before commit.
-- **2026-12-30:** Phase 3 starts with a CapCut-familiar, model-driven timeline. Clip selection/move/split/trim/delete, track creation/rename, inspector controls, undo/redo, and debounced project autosave operate on the shared serialized project model. Timeline items are still placeholders until media import is implemented in Phase 2.
+- **2026-12-30:** Phase 3 starts with a CapCut-familiar, model-driven timeline. Clip selection/move/split/trim/delete, track creation/rename/reordering, inspector controls, undo/redo, autosave, and continuous two-finger timeline zoom operate on the shared project model. Timeline items remain placeholders until Phase 2 media import.
 
 ## Current phase
 **Phase 0 complete:** CI passed formatting, analysis, widget tests, Android debug APK build, and artifact upload ([run 52522500868](https://github.com/whyuu19/Flutter-Frame/actions/runs/52522500868)).
@@ -31,7 +31,7 @@ Record every meaningful product-direction change or clarification in this README
 
 - Android launcher icon: the supplied purple FL/play artwork at `assets/app_icon.png`; CI generates Android launcher resources from this asset. The same asset is displayed on Home.
 
-**Phase 3 — Initial implementation in progress:** the editor now uses the persisted `EditorProject` model for timeline state. Clip select/move/split/delete, start/end trim controls, track add/rename, inspector sheet, undo/redo, and debounced autosave are implemented. Clips shown by the starter composition are placeholders, not imported media. Media import remains a Phase 2 dependency for real source clips; playback/decoding and rendering remain later phases.
+**Phase 3 — Initial implementation in progress:** the editor now uses the persisted `EditorProject` model for timeline state. Clip select/move/split/delete, start/end trim controls, track add/rename/reorder, inspector sheet, undo/redo, debounced autosave, toolbar zoom, and continuous pinch-to-zoom (50%–400%) are implemented. Clips shown by the starter composition are placeholders, not imported media. Media import remains a Phase 2 dependency for real source clips; playback/decoding and rendering remain later phases.
 
 ## Initial architecture
 - **Presentation:** Flutter UI for preview, timeline, track/layer controls, and tool panels.

@@ -132,4 +132,50 @@ void main() {
     expect(added.tracks, hasLength(2));
     expect(added.validate(), isEmpty);
   });
+  test('reorders tracks without changing their clips', () {
+    final withAudio = TimelineEditing.addTrack(
+      _project(),
+      trackId: 'audio-track',
+      name: 'Audio',
+      kind: TrackKind.audio,
+      initialClip: const TimelineClip(
+        id: 'audio-clip',
+        startFrame: 0,
+        durationFrames: 90,
+      ),
+    );
+    final withText = TimelineEditing.addTrack(
+      withAudio,
+      trackId: 'text-track',
+      name: 'Text',
+      kind: TrackKind.text,
+      initialClip: const TimelineClip(
+        id: 'text-clip',
+        startFrame: 30,
+        durationFrames: 60,
+      ),
+    );
+
+    final reordered = TimelineEditing.reorderTrack(
+      withText,
+      trackId: 'track',
+      newIndex: 2,
+    );
+
+    expect(
+      reordered.tracks.map((track) => track.id).toList(),
+      ['audio-track', 'text-track', 'track'],
+    );
+    expect(reordered.tracks.last.clips.single.id, 'clip');
+    expect(reordered.validate(), isEmpty);
+    expect(
+      TimelineEditing.reorderTrack(
+        reordered,
+        trackId: 'missing-track',
+        newIndex: 0,
+      ),
+      same(reordered),
+    );
+  });
+
 }

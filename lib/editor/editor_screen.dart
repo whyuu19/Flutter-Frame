@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
 
@@ -45,6 +46,10 @@ class _EditorScreenState extends State<EditorScreen> {
   EditorProject? _dragBefore;
   bool _dragChanged = false;
   double _dragFrameRemainder = 0;
+  final Map<int, Offset> _timelinePointers = {};
+  double _pinchStartDistance = 0;
+  double _pinchStartZoom = 1;
+  bool _pinchConsumedDrag = false;
 
   static const _accent = Color(0xFFB9AEFF);
   static const _panel = Color(0xFF181A22);
@@ -386,7 +391,52 @@ class _EditorScreenState extends State<EditorScreen> {
     });
   }
 
+  void _onTimelinePointerDown(PointerDownEvent event) {
+    _timelinePointers[event.pointer] = event.localPosition;
+    if (_timelinePointers.length != 2) return;
+
+    final points = _timelinePointers.values.take(2).toList();
+    _pinchStartDistance = (points[0] - points[1]).distance;
+    _pinchStartZoom = _timelineZoom;
+    _pinchConsumedDrag = true;
+
+    // A second finger turns the interaction into a pinch, never a clip drag.
+    final dragBefore = _dragBefore;
+    if (dragBefore != null) {
+      if (_dragChanged) setState(() => _project = dragBefore);
+      _dragBefore = null;
+      _dragChanged = false;
+      _dragFrameRemainder = 0;
+    }
+  }
+
+  void _onTimelinePointerMove(PointerMoveEvent event) {
+    if (!_timelinePointers.containsKey(event.pointer)) return;
+    _timelinePointers[event.pointer] = event.localPosition;
+    if (_timelinePointers.length < 2 || _pinchStartDistance <= 0) return;
+
+    final points = _timelinePointers.values.take(2).toList();
+    final currentDistance = (points[0] - points[1]).distance;
+    if (currentDistance <= 0) return;
+    final nextZoom = (_pinchStartZoom * currentDistance / _pinchStartDistance)
+        .clamp(0.5, 4.0)
+        .toDouble();
+    if ((nextZoom - _timelineZoom).abs() < 0.005) return;
+    setState(() => _timelineZoom = nextZoom);
+  }
+
+  void _onTimelinePointerEnd(PointerEvent event) {
+    _timelinePointers.remove(event.pointer);
+    if (_timelinePointers.isEmpty) {
+      _pinchStartDistance = 0;
+      _pinchConsumedDrag = false;
+    } else if (_timelinePointers.length < 2) {
+      _pinchStartDistance = 0;
+    }
+  }
+
   void _beginClipDrag() {
+    if (_pinchConsumedDrag) return;
     _dragBefore = _project;
     _dragChanged = false;
     _dragFrameRemainder = 0;
@@ -398,7 +448,7 @@ class _EditorScreenState extends State<EditorScreen> {
     double deltaDx,
     double laneWidth,
   ) {
-    if (laneWidth <= 0) return;
+    if (_pinchConsumedDrag || laneWidth <= 0) return;
     _dragFrameRemainder += deltaDx / laneWidth * _durationFrames;
     final deltaFrames = _dragFrameRemainder.truncate();
     _dragFrameRemainder -= deltaFrames;
@@ -418,6 +468,11 @@ class _EditorScreenState extends State<EditorScreen> {
   }
 
   void _finishClipDrag() {
+    if (_pinchConsumedDrag) {
+      _dragBefore = null;
+      _dragChanged = false;
+      return;
+    }
     final before = _dragBefore;
     _dragBefore = null;
     if (before == null || !_dragChanged) return;
@@ -922,7 +977,13 @@ class _EditorScreenState extends State<EditorScreen> {
 
   Widget _timeline() {
     final selected = _findTrack(_selectedTrackId);
-    return Container(
+    return Listener(
+      key: const ValueKey('timeline-gesture-surface'),
+      onPointerDown: _onTimelinePointerDown,
+      onPointerMove: _onTimelinePointerMove,
+      onPointerUp: _onTimelinePointerEnd,
+      onPointerCancel: _onTimelinePointerEnd,
+      child: Container(
       margin: const EdgeInsets.fromLTRB(12, 6, 12, 8),
       padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
       decoration: BoxDecoration(
@@ -989,13 +1050,23 @@ class _EditorScreenState extends State<EditorScreen> {
                   ),
                 ],
               ),
+              Text(
+                '${(_timelineZoom * 100).round()}%',
+                key: const ValueKey('timeline-zoom-value'),
+                style: const TextStyle(
+                  fontSize: 9,
+                  color: Colors.white54,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
               IconButton(
+                key: const ValueKey('timeline-zoom-control'),
                 tooltip: 'Zoom timeline',
                 visualDensity: VisualDensity.compact,
                 onPressed: () => setState(
-                  () => _timelineZoom = _timelineZoom >= 2.5
-                      ? 1
-                      : _timelineZoom + 0.5,
+                  () => _timelineZoom = _timelineZoom >= 4
+                      ? 0.5
+                      : math.min(4, _timelineZoom + 0.5).toDouble(),
                 ),
                 icon: const Icon(Icons.zoom_in_rounded, size: 17),
               ),
@@ -1031,11 +1102,28 @@ class _EditorScreenState extends State<EditorScreen> {
                       style: TextStyle(color: Colors.white54, fontSize: 11),
                     ),
                   )
-                : ListView.builder(
+                : ReorderableListView.builder(
+                    padding: EdgeInsets.zero,
+                    buildDefaultDragHandles: false,
                     itemCount: _project.tracks.length,
+                    onReorder: (oldIndex, newIndex) {
+                      final targetIndex = newIndex > oldIndex
+                          ? newIndex - 1
+                          : newIndex;
+                      _applyEdit(
+                        TimelineEditing.reorderTrack(
+                          _project,
+                          trackId: _project.tracks[oldIndex].id,
+                          newIndex: targetIndex,
+                        ),
+                      );
+                    },
                     itemBuilder: (context, index) {
                       final track = _project.tracks[index];
-                      return _trackRow(track);
+                      return KeyedSubtree(
+                        key: ValueKey<String>(track.id),
+                        child: _trackRow(track, index),
+                      );
                     },
                   ),
           ),
@@ -1048,46 +1136,71 @@ class _EditorScreenState extends State<EditorScreen> {
           ),
         ],
       ),
+      ),
     );
   }
 
-  Widget _trackRow(TimelineTrack track) {
+  Widget _trackRow(TimelineTrack track, int index) {
     final trackSelected = track.id == _selectedTrackId;
     return SizedBox(
       height: 54,
       child: Row(
         children: [
           SizedBox(
-            width: 78,
-            child: InkWell(
-              onTap: () {
-                setState(() {
-                  _selectedTrackId = track.id;
-                  _selectedClipId =
-                      track.clips.isEmpty ? null : track.clips.first.id;
-                });
-              },
-              onLongPress: () => _renameSelectedTrack(track.id),
-              child: Container(
-                padding: const EdgeInsets.only(left: 4, right: 3),
-                alignment: Alignment.centerLeft,
-                decoration: BoxDecoration(
-                  color: trackSelected ? Colors.white10 : Colors.transparent,
-                  border: const Border(
-                    bottom: BorderSide(color: Colors.white10),
+            width: 94,
+            child: Row(
+              children: [
+                ReorderableDragStartListener(
+                  index: index,
+                  child: Tooltip(
+                    message: 'Reorder track: ${track.name}',
+                    child: const SizedBox(
+                      width: 25,
+                      height: 44,
+                      child: Icon(
+                        Icons.drag_handle_rounded,
+                        size: 16,
+                        color: Colors.white38,
+                      ),
+                    ),
                   ),
                 ),
-                child: Text(
-                  track.name.toUpperCase(),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 8,
-                    fontWeight: FontWeight.w800,
-                    color: trackSelected ? _accent : Colors.white54,
+                Expanded(
+                  child: InkWell(
+                    onTap: () {
+                      setState(() {
+                        _selectedTrackId = track.id;
+                        _selectedClipId = track.clips.isEmpty
+                            ? null
+                            : track.clips.first.id;
+                      });
+                    },
+                    onLongPress: () => _renameSelectedTrack(track.id),
+                    child: Container(
+                      padding: const EdgeInsets.only(left: 2, right: 3),
+                      alignment: Alignment.centerLeft,
+                      decoration: BoxDecoration(
+                        color: trackSelected
+                            ? Colors.white10
+                            : Colors.transparent,
+                        border: const Border(
+                          bottom: BorderSide(color: Colors.white10),
+                        ),
+                      ),
+                      child: Text(
+                        track.name.toUpperCase(),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 8,
+                          fontWeight: FontWeight.w800,
+                          color: trackSelected ? _accent : Colors.white54,
+                        ),
+                      ),
+                    ),
                   ),
                 ),
-              ),
+              ],
             ),
           ),
           Expanded(

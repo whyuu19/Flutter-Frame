@@ -137,6 +137,35 @@ class TimelineEditing {
     );
   }
 
+  /// Moves a track to [newIndex] while preserving its clips and metadata.
+  /// [newIndex] is the final index after removing the original entry.
+  static EditorProject reorderTrack(
+    EditorProject project, {
+    required String trackId,
+    required int newIndex,
+  }) {
+    final oldIndex = project.tracks.indexWhere((track) => track.id == trackId);
+    if (oldIndex < 0 || project.tracks.length < 2) return project;
+    final targetIndex = newIndex.clamp(0, project.tracks.length - 1).toInt();
+    if (oldIndex == targetIndex) return project;
+
+    final tracks = [...project.tracks];
+    final moved = tracks.removeAt(oldIndex);
+    tracks.insert(targetIndex, moved);
+    return EditorProject(
+      id: project.id,
+      name: project.name,
+      width: project.width,
+      height: project.height,
+      frameRateNumerator: project.frameRateNumerator,
+      frameRateDenominator: project.frameRateDenominator,
+      durationFrames: project.durationFrames,
+      schemaVersion: project.schemaVersion,
+      tracks: tracks,
+      assets: project.assets,
+    );
+  }
+
   static EditorProject addTrack(
     EditorProject project, {
     required String trackId,
