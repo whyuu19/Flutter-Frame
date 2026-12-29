@@ -111,3 +111,36 @@ void main() {
   });
 
 }
+
+  testWidgets('timeline split, undo, redo, and delete update the visible clips',
+      (tester) async {
+    final repository = _MemoryProjectStore();
+    await tester.pumpWidget(
+      MaterialApp(home: EditorScreen(repository: repository)),
+    );
+    await tester.pump();
+
+    expect(find.text('Text • Title'), findsOneWidget);
+    await tester.tap(find.byTooltip('Split clip'));
+    await tester.pump();
+    expect(find.text('Text • Title'), findsNWidgets(2));
+
+    await tester.tap(find.byTooltip('Undo'));
+    await tester.pump();
+    expect(find.text('Text • Title'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Redo'));
+    await tester.pump();
+    expect(find.text('Text • Title'), findsNWidgets(2));
+
+    await tester.tap(find.byTooltip('Delete clip'));
+    await tester.pump();
+    expect(find.text('Text • Title'), findsOneWidget);
+
+    await tester.pump(const Duration(milliseconds: 700));
+    await tester.pump();
+    final projects = await repository.listProjectIds();
+    expect(projects, hasLength(1));
+    final saved = await repository.load(projects.single);
+    expect(saved!.tracks.first.clips, hasLength(1));
+  });
