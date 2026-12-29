@@ -152,7 +152,7 @@ void main() {
 
     final handle = find.byTooltip('Reorder track: Text • Title');
     expect(handle, findsOneWidget);
-    await tester.drag(handle, const Offset(0, 72));
+    await tester.drag(handle, const Offset(0, 56));
     await tester.pumpAndSettle();
 
     final textTop = tester.getTopLeft(find.text('TEXT • TITLE')).dy;

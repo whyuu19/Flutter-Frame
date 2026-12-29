@@ -1106,15 +1106,12 @@ class _EditorScreenState extends State<EditorScreen> {
                     padding: EdgeInsets.zero,
                     buildDefaultDragHandles: false,
                     itemCount: _project.tracks.length,
-                    onReorder: (oldIndex, newIndex) {
-                      final targetIndex = newIndex > oldIndex
-                          ? newIndex - 1
-                          : newIndex;
+                    onReorderItem: (oldIndex, newIndex) {
                       _applyEdit(
                         TimelineEditing.reorderTrack(
                           _project,
                           trackId: _project.tracks[oldIndex].id,
-                          newIndex: targetIndex,
+                          newIndex: newIndex,
                         ),
                       );
                     },
