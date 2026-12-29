@@ -62,6 +62,7 @@ class _EditorScreenState extends State<EditorScreen> {
   Map<int, Offset> _objectGestureStartPointers = {};
   Offset _toolbarOffset = Offset.zero;
   double _previewZoom = 1;
+  bool _previewPanMode = false;
   final List<EditorProject> _undoStack = [];
   final List<EditorProject> _redoStack = [];
   EditorProject? _dragBefore;
@@ -638,7 +639,7 @@ class _EditorScreenState extends State<EditorScreen> {
   }
 
   void _handleObjectPointerDown(PointerDownEvent event) {
-    if (_activeTool != 'Transform') return;
+    if (_activeTool != 'Transform' || _previewPanMode) return;
     final clip = _findClip(_selectedTrackId, _selectedClipId);
     if (clip == null) return;
     if (_objectPointers.isEmpty) _beginObjectDrag();
@@ -649,6 +650,7 @@ class _EditorScreenState extends State<EditorScreen> {
 
   void _handleObjectPointerMove(PointerMoveEvent event) {
     if (_activeTool != 'Transform' ||
+        _previewPanMode ||
         !_objectPointers.containsKey(event.pointer)) {
       return;
     }
@@ -1642,7 +1644,7 @@ class _EditorScreenState extends State<EditorScreen> {
                   transformationController: _previewTransformationController,
                   minScale: 0.5,
                   maxScale: 4,
-                  panEnabled: false,
+                  panEnabled: _previewPanMode,
                   scaleEnabled: false,
                   boundaryMargin: const EdgeInsets.all(120),
                   child: Container(
@@ -1808,6 +1810,26 @@ class _EditorScreenState extends State<EditorScreen> {
                                           child: Row(
                                             mainAxisSize: MainAxisSize.min,
                                             children: [
+                                              IconButton(
+                                                tooltip: _previewPanMode
+                                                    ? 'Lock preview canvas'
+                                                    : 'Pan preview canvas',
+                                                visualDensity:
+                                                    VisualDensity.compact,
+                                                onPressed: () => setState(
+                                                  () => _previewPanMode =
+                                                      !_previewPanMode,
+                                                ),
+                                                icon: Icon(
+                                                  _previewPanMode
+                                                      ? Icons.lock_outline_rounded
+                                                      : Icons.pan_tool_alt_rounded,
+                                                  size: 14,
+                                                  color: _previewPanMode
+                                                      ? _accent
+                                                      : Colors.white70,
+                                                ),
+                                              ),
                                               IconButton(
                                                 tooltip: 'Zoom preview out',
                                                 visualDensity: VisualDensity.compact,
