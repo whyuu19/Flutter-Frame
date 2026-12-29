@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_frame/data/media_import_service.dart';
@@ -201,15 +199,11 @@ void main() {
 
   testWidgets('media library imports and displays a selected asset',
       (tester) async {
-    final tempDirectory =
-        await Directory.systemTemp.createTemp('flutter_frame_media_test_');
-    final mediaFile = File('${tempDirectory.path}/sample.mp4');
-    await mediaFile.writeAsBytes([0, 0, 0, 0]);
     final repository = _MemoryProjectStore();
     final importer = _FakeMediaImportService([
       AssetReference(
         id: 'sample-video',
-        uri: mediaFile.path,
+        uri: '/test-fixtures/sample.mp4',
         kind: TrackKind.video,
         displayName: 'sample.mp4',
         durationFrames: 90,
@@ -221,7 +215,7 @@ void main() {
       ),
     ]);
 
-    try {
+    {
       await tester.pumpWidget(
         MaterialApp(
           home: EditorScreen(
@@ -243,22 +237,16 @@ void main() {
 
       expect(find.text('sample.mp4'), findsOneWidget);
       expect(find.textContaining('PROJECT ASSETS • 1'), findsOneWidget);
-    } finally {
-      await tempDirectory.delete(recursive: true);
     }
   }, timeout: const Timeout(Duration(seconds: 45)));
 
   testWidgets('media library places an imported asset on the timeline',
       (tester) async {
-    final tempDirectory =
-        await Directory.systemTemp.createTemp('flutter_frame_media_test_');
-    final mediaFile = File('${tempDirectory.path}/sample.mp4');
-    await mediaFile.writeAsBytes([0, 0, 0, 0]);
     final repository = _MemoryProjectStore();
     final importer = _FakeMediaImportService([
       AssetReference(
         id: 'sample-video',
-        uri: mediaFile.path,
+        uri: '/test-fixtures/sample.mp4',
         kind: TrackKind.video,
         displayName: 'sample.mp4',
         durationFrames: 90,
@@ -270,7 +258,7 @@ void main() {
       ),
     ]);
 
-    try {
+    {
       await tester.pumpWidget(
         MaterialApp(
           home: EditorScreen(
@@ -308,8 +296,6 @@ void main() {
         ),
         isTrue,
       );
-    } finally {
-      await tempDirectory.delete(recursive: true);
     }
   }, timeout: const Timeout(Duration(seconds: 45)));
 
