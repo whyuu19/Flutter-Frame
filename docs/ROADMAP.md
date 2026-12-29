@@ -19,7 +19,7 @@ There are **9 phases in total: Phase 0–Phase 8**. Completion is based on demon
 | 7 | Audio and export pipeline | **Not started** |
 | 8 | Stabilization and performance | **Not started** |
 
-Execution order: Phase 2's user-reported device checklist is 7/7 passed, including force-stop/relaunch persistence. Phase 3 refinement is active. CI #92 passed format/analyze/tests for its revision; later commits remain under CI validation. Preserve existing Phase 3 work and complete its full UX backlog plus Android device acceptance before Phase 4. Then progress through Phases 4–8 in order.
+Execution order: Phase 2's user-reported device checklist is 7/7 passed, including force-stop/relaunch persistence. Phase 3 refinement is active. CI #101 passed the full format/analyze/test/Debug/Profile workflow. CI #102 exposed a stale widget assertion that has been updated; later validation is pending. If the user cancels a CI run intentionally, treat it as intentional cancellation and do not investigate or rerun it. Complete the Phase 3 backlog and Android device acceptance before Phase 4. Then progress through Phases 4–8 in order.
 
 ## Product north star
 - **Workspace/UX:** CapCut-inspired mobile editing workflow.
@@ -144,7 +144,7 @@ Exit criteria and evidence:
 - **Acceptance detail:** the user confirmed the persistence test included an explicit app force-stop followed by relaunch, and the project plus imported media remained available. The process-restart acceptance is therefore confirmed passed.
 
 ## Phase 3 — CapCut-inspired editing workspace
-**Status: REFINEMENT IMPLEMENTATION ACTIVE.** Phase 1 process-restart and Phase 2 device acceptance are confirmed passed. The current Phase 3 code includes contextual Split/Delete, hide-on-deselect, tap-empty deselection, Timeline resizing, aspect-ratio-preserving object resize, UI-only speed panels, collapsible track headers, and Preview pan lock. CI #92 passed formatting, analysis, and tests but was cancelled before APK builds completed. CI #95/#96 failed Analyze on a dynamic-const gutter expression; commit `9e88b24` fixes it and awaits revalidation. Physical-device acceptance remains pending.
+**Status: REFINEMENT IMPLEMENTATION ACTIVE.** Phase 1 and Phase 2 acceptance remain confirmed passed. Phase 3 now includes contextual Split/Delete, hide-on-deselect, empty-area deselection, Timeline resizing, aspect-ratio-safe object transforms, UI-only speed panels, collapsible headers, Preview pan lock, unified one-/two-finger object gestures, stored video thumbnail tiles, independent Preview zoom buttons, a compact app bar, and a draggable toolbar grip. CI #101 passed format, analysis, tests, Debug APK build/upload, and Profile APK build/upload. CI #102 exposed an outdated widget assertion for the removed rotation handle; the test was updated in `712957b`. User-cancelled Actions runs are intentional and are not rerun. Current revisions are awaiting validation; physical-device acceptance remains pending.
 
 Implemented foundation:
 - Shared model-driven timeline for clip selection/move/split/trim/delete.
@@ -163,24 +163,24 @@ This is the consolidated scope from the latest user device review. Preserve work
 4. Compact, optionally hideable track header.
 5. Selecting a track must not hide other tracks; selection must not be conflated with visibility.
 6. Tapping empty workspace clears selection.
-7. Video clips display recognizable frame thumbnails/filmstrip imagery rather than plain color. Reuse stored thumbnails; extraction/cache work must be asynchronous and bounded. Playback is not a prerequisite.
+7. Video clips display recognizable frame thumbnails/filmstrip imagery rather than plain color. Current implementation reuses the imported asset's stored thumbnail on video clip tiles; verify rendering on-device. Any future extraction/cache work must be asynchronous and bounded. Playback is not a prerequisite.
 8. Drag clip edges to trim/extend within source bounds and minimum duration.
 9. Add draggable `=`-style divider to resize Timeline height.
 10. Preview and Timeline remain edge-to-edge, without outer frames/side gutters and with only essential internal padding.
 
 #### Preview and transforms
-11. Prevent unintended Preview canvas movement/rotation while manipulating an object.
-12. Consolidate object move, scale, and rotation into one gesture-aware transform control.
-13. Use a quiet/translucent, uncluttered affordance with adequate touch target, separated from viewport zoom.
-14. Preview viewport zoom/pan remains independent of object transform.
-15. Keep movement accurate/straight and preserve object aspect ratio unless free-distort is explicitly selected.
+11. Prevent unintended Preview canvas movement/rotation while manipulating an object. Preview panning and gesture zoom are disabled; explicit Preview zoom buttons control viewport magnification independently.
+12. Consolidate object move, scale, and rotation into one gesture-aware transform control. The selected object now supports one-finger move and two-finger scale/rotate gestures through one recognizer.
+13. Use a quiet/translucent, uncluttered affordance with adequate touch target, separated from viewport zoom. A compact translucent transform glyph identifies the selected-object gesture surface.
+14. Preview viewport zoom remains independent through dedicated zoom controls; object gestures are not consumed by the viewport.
+15. Keep movement accurate/straight and preserve object aspect ratio unless free-distort is explicitly selected. Current unified gesture scales both axes uniformly.
 16. Directly manipulate selected objects and persist geometry in the shared project model.
 17. Real text creation/editing with text rendered in Preview.
 
 #### Contextual toolbar
 18. Hide clip toolbar when nothing is selected; show it for selected clips and dismiss on deselection.
 19. Adapt actions to selected clip/object type and state.
-20. Toolbar is user-draggable and must avoid obscuring the selected clip or essential workspace.
+20. Toolbar is user-draggable and must avoid obscuring the selected clip or essential workspace. A compact drag grip now allows vertical repositioning within a bounded range; verify usability and overlap on-device.
 21. Move Split Clip and Delete Clip into the contextual toolbar.
 22. Audit toolbar actions for duplicates, unclear labels, and overlap. Trim edits clip boundaries; Transform edits object geometry. Remove redundant Trim/scissors entry points while keeping one clear action per operation.
 23. Preserve the accepted contextual-toolbar foundation; refine contents and interaction without unnecessary redesign.
@@ -192,14 +192,14 @@ This is the consolidated scope from the latest user device review. Preserve work
 27. These tools may be cosmetic in Phase 3. Functional retiming, curve evaluation, playback, and rendered output are deferred to later engine work.
 
 #### Layout and controls
-28. Resolve crowded/overlapping top app-bar actions.
-29. Reduce wasted top-area height to maximize usable Preview/Timeline space.
+28. Resolve crowded/overlapping top app-bar actions. The app bar now uses compact action targets and a single-line title/project-name row; verify on narrow devices.
+29. Reduce wasted top-area height to maximize usable Preview/Timeline space. App bar height has been reduced to 44 logical pixels.
 30. Put keyframe entry/control near the playhead rather than consuming a permanent large toolbar area; keyframe engine/interpolation remains Phase 5.
 31. Prefer contextual/collapsible controls over permanently visible panels; every control must justify its workspace cost.
 
 **Phase boundary:** thumbnail display and supporting bounded extraction/cache are Phase 3 presentation work. Playback/frame scheduling is Phase 4. Keyframe engine is Phase 5. Speed/slow-motion/curve controls may be UI-only in Phase 3.
 
-**Implementation and validation status (2026-12-30):** commits `68fa0c3`, `512fa70`, `35e623a`, `22fa9ee`, `44a93ee`, and `11b4a02` implement the first slices of the active backlog. CI #92 passed format/analyze/tests for the contextual-toolbar revision but was cancelled before APK builds completed. CI #95/#96 exposed a dynamic-const gutter analyzer error, fixed in `9e88b24`; revalidation is pending. Remaining open work includes unified transform gestures, draggable toolbar repositioning, video filmstrip thumbnails, compact top area, and further gesture isolation. Phase 3 is not complete until the entire backlog is implemented, CI/build checks pass, and the user confirms the revised workflow on-device.
+**Implementation and validation status (2026-12-30):** commits `3ec2035`, `4b290f4`, `56f2e15`, and `b9ab5e6` add unified object gestures, stored video thumbnail presentation, independent Preview zoom controls, compact app bar, and a draggable toolbar grip; test coverage was updated in `712957b`. CI #101 passed formatting, analysis, tests, Debug APK build/upload, and Profile APK build/upload. CI #102 failed because its test still expected the removed rotation handle; that assertion has been replaced with a unified-transform interaction test. Runs cancelled by the user are intentional and do not trigger investigation or reruns. Remaining work is gesture/thumbnail device polish and keyframe-control placement. Phase 3 is not complete until the revised backlog passes on-device and required CI/build checks pass.
 
 Terminology: a **track** is the horizontal lane; a **clip** is the item inside it. Trim changes clip boundaries; Transform changes object geometry.
 
