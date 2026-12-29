@@ -152,11 +152,10 @@ void main() {
 
     final handle = find.byTooltip('Reorder track: Text • Title');
     expect(handle, findsOneWidget);
-    final drag = await tester.startGesture(tester.getCenter(handle));
-    await tester.pump(const Duration(milliseconds: 100));
-    await drag.moveBy(const Offset(0, 62));
-    await tester.pump();
-    await drag.up();
+
+    // Use the same multi-event drag path as a real touch gesture. A single
+    // large pointer jump can miss the intermediate reorder target updates.
+    await tester.drag(handle, const Offset(0, 110));
     await tester.pumpAndSettle();
 
     final textTop = tester.getTopLeft(find.text('TEXT • TITLE')).dy;
