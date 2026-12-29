@@ -20,13 +20,14 @@ The product decision is to combine a familiar CapCut-like editing workflow with 
 ## Direction-change log
 Record every meaningful product-direction change or clarification in this README in the same commit as the implementation/documentation change.
 - **2026-12-29:** CapCut-inspired workspace/UX with an independently implemented AbsentMotion-inspired rendering architecture; preview responsiveness and high-quality final export are separate operating modes over the same project model.
+- **2026-12-29:** The app now opens to a dedicated Home Screen with project creation and recent-project reopening. The supplied purple FL/play logo replaces the previous launcher icon and is reused in the Home Screen identity.
 
 ## Current phase
 **Phase 0 complete:** CI passed formatting, analysis, widget tests, Android debug APK build, and artifact upload ([run 52522500868](https://github.com/whyuu19/Flutter-Frame/actions/runs/52522500868)).
 
-**Phase 1 implementation:** serializable project models, integer-frame timebase, deterministic frame evaluation, source-range validation, and a filesystem repository are implemented. The repository writes JSON documents through a temporary file and same-directory rename, validates project relationships, and supports load/list/delete. The editor has New / Save / Open actions backed by the application documents directory; widget tests exercise the editor shell and New/Save/Open flows against an in-memory storage contract; filesystem persistence is covered separately by repository tests. Schema version 1 is explicitly rejected when unknown; any future schema version must add a version-to-version migration before being accepted. Target-device process-restart verification remains a manual acceptance check. Real media import, playback, rendering, and export are not implemented.
+**Phase 1 implementation:** serializable project models, integer-frame timebase, deterministic frame evaluation, source-range validation, and a filesystem repository are implemented. The repository writes JSON documents through a temporary file and same-directory rename, validates project relationships, and supports load/list/delete. The app opens to a dedicated Home Screen with a branded project-creation panel and a recent-project list. New projects are saved before entering the editor, and existing projects can be reopened from Home. The editor retains New / Save / Open actions backed by the application documents directory; widget tests exercise the Home creation flow and editor New/Save/Open flows against an in-memory storage contract; filesystem persistence is covered separately by repository tests. Schema version 1 is explicitly rejected when unknown; any future schema version must add a version-to-version migration before being accepted. Target-device process-restart verification remains a manual acceptance check. Real media import, playback, rendering, and export are not implemented.
 
-- Android launcher icon source: `assets/app_icon.svg`, rendered and generated into Android resources during CI.
+- Android launcher icon: the supplied purple FL/play artwork at `assets/app_icon.png`; CI generates Android launcher resources from this asset. The same asset is displayed on Home.
 
 ## Initial architecture
 - **Presentation:** Flutter UI for preview, timeline, track/layer controls, and tool panels.

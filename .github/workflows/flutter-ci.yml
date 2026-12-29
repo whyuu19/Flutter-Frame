@@ -32,10 +32,8 @@ jobs:
       - name: Resolve dependencies
         run: flutter pub get
 
-      - name: Render app icon source
-        run: |
-          sudo apt-get install -y librsvg2-bin
-          rsvg-convert -w 1024 -h 1024 assets/app_icon.svg -o assets/app_icon.png
+      - name: Verify launcher icon asset
+        run: test -s assets/app_icon.png
 
       - name: Generate Android launcher icons
         run: dart run flutter_launcher_icons

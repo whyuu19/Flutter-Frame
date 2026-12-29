@@ -1,6 +1,6 @@
 # Flutter-Frame Development Roadmap
 
-> Status: Phase 1 implementation in progress. Phases are dependency-ordered, not calendar promises.
+> Status: Phase 1 implementation complete; target-device acceptance pending. Phases are dependency-ordered, not calendar promises.
 > Last updated: 2026-12-29
 
 ## Product north star
@@ -28,10 +28,11 @@ Implemented:
 - Integer frame positions as canonical time; rational frame rate stored as numerator/denominator.
 - Frame/duration conversion helpers and relationship validation.
 - Filesystem project repository: JSON save/load/list/delete, project-ID path validation, validation before save and after load, temporary-file writes followed by same-directory rename.
+- Dedicated Home Screen with the supplied FL/play app identity, new-project naming/creation, recent-project listing, and project reopening into the editor.
 - Unit tests for frame math, JSON round-trip, schema rejection, invalid relationships, repository round-trip, replacement, missing projects, deletion, and path validation.
 
 Remaining:
-- Run the generated APK on the target Android device, save a project, force-stop/relaunch the app, and verify it reopens without data loss.
+- Run the generated APK on the target Android device, create a project from Home, save edits, force-stop/relaunch the app, and verify the Home recent-project list reopens it without data loss.
 
 Code/CI exit criteria: project save/load filesystem behavior and editor create/save/reopen flows have automated tests (UI flows use an in-memory store); frame seeking deterministically evaluates active clips; timeline and source-range validation are covered. Final device acceptance: verify persistence across an actual Android process restart. Schema policy: unknown versions are rejected; before introducing schema v2, add an explicit v1-to-v2 migration and regression fixtures.
 
@@ -80,8 +81,9 @@ Phase 8 Stabilization
 ## Current status snapshot — 2026-12-29
 - **Complete:** Phase 0 CI/build baseline (run 52522500868).
 - **Implementation complete; device acceptance pending:** Phase 1 models, timebase, deterministic evaluation, validation, filesystem repository, and widget-tested editor persistence interactions using an in-memory store, with filesystem behavior covered by repository tests.
-- **Prototype only:** editor screen, preview artwork, transport controls, timeline mock, and tool strip.
+- **Prototype only:** editor screen, Home Screen project shell, preview artwork, transport controls, timeline mock, and tool strip.
 - **Not implemented:** media import, full clip editing, video decoding/playback, native rendering, effect graph, keyframes, audio mixing, and export.
 
 ## Decision log
 - **2026-12-29:** CapCut-inspired workspace/UX with independently implemented AbsentMotion-inspired rendering architecture; preview responsiveness and final export quality use separate policies over one project model.
+- **2026-12-29:** Dedicated Home Screen becomes the app entry point; the supplied purple FL/play logo is adopted as both Home identity and Android launcher icon.

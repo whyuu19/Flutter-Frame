@@ -74,4 +74,37 @@ void main() {
 
     expect(find.text('Untitled composition'), findsOneWidget);
   });
+
+  testWidgets('home screen is the initial studio and shows an empty state',
+      (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(home: HomeScreen(repository: _MemoryProjectStore())),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('FLUTTER FRAME'), findsOneWidget);
+    expect(find.text('Recent projects'), findsOneWidget);
+    expect(find.text('Create New Project'), findsOneWidget);
+    expect(find.text('Your next edit starts here'), findsOneWidget);
+  });
+
+  testWidgets('home creates a named project and stores it before editing',
+      (tester) async {
+    final repository = _MemoryProjectStore();
+    await tester.pumpWidget(
+      MaterialApp(home: HomeScreen(repository: repository)),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Create New Project'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'Home draft');
+    await tester.tap(find.text('Create'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Home draft'), findsOneWidget);
+    expect(find.text('TIMELINE'), findsOneWidget);
+    expect(await repository.listProjectIds(), hasLength(1));
+  });
+
 }
