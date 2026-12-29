@@ -1560,7 +1560,10 @@ class _EditorScreenState extends State<EditorScreen> {
               width: canvasWidth,
               height: canvasHeight,
               child: ClipRect(
-                child: InteractiveViewer(
+                child: Stack(
+                  children: [
+                    Positioned.fill(
+                      child: InteractiveViewer(
                   key: const ValueKey('preview-viewport'),
                   transformationController: _previewTransformationController,
                   minScale: 0.5,
@@ -1582,48 +1585,6 @@ class _EditorScreenState extends State<EditorScreen> {
                     ),
                     child: Stack(
                       children: [
-                        Positioned(
-                          left: 6,
-                          top: 6,
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              color: Colors.black.withValues(alpha: 0.28),
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                IconButton(
-                                  tooltip: 'Zoom preview out',
-                                  visualDensity: VisualDensity.compact,
-                                  onPressed: () => _changePreviewZoom(-0.25),
-                                  icon: const Icon(
-                                    Icons.remove_rounded,
-                                    size: 16,
-                                    color: Colors.white70,
-                                  ),
-                                ),
-                                Text(
-                                  '${(_previewZoom * 100).round()}%',
-                                  style: const TextStyle(
-                                    fontSize: 9,
-                                    color: Colors.white70,
-                                  ),
-                                ),
-                                IconButton(
-                                  tooltip: 'Zoom preview in',
-                                  visualDensity: VisualDensity.compact,
-                                  onPressed: () => _changePreviewZoom(0.25),
-                                  icon: const Icon(
-                                    Icons.add_rounded,
-                                    size: 16,
-                                    color: Colors.white70,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
                         Positioned(
                           right: 12,
                           top: 12,
@@ -1765,6 +1726,51 @@ class _EditorScreenState extends State<EditorScreen> {
                       ],
                     ),
                   ),
+                ),
+              ),
+                                      Positioned(
+                                        left: 6,
+                                        top: 6,
+                                        child: DecoratedBox(
+                                          decoration: BoxDecoration(
+                                            color: Colors.black.withValues(alpha: 0.28),
+                                            borderRadius: BorderRadius.circular(8),
+                                          ),
+                                          child: Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              IconButton(
+                                                tooltip: 'Zoom preview out',
+                                                visualDensity: VisualDensity.compact,
+                                                onPressed: () => _changePreviewZoom(-0.25),
+                                                icon: const Icon(
+                                                  Icons.remove_rounded,
+                                                  size: 16,
+                                                  color: Colors.white70,
+                                                ),
+                                              ),
+                                              Text(
+                                                '${(_previewZoom * 100).round()}%',
+                                                style: const TextStyle(
+                                                  fontSize: 9,
+                                                  color: Colors.white70,
+                                                ),
+                                              ),
+                                              IconButton(
+                                                tooltip: 'Zoom preview in',
+                                                visualDensity: VisualDensity.compact,
+                                                onPressed: () => _changePreviewZoom(0.25),
+                                                icon: const Icon(
+                                                  Icons.add_rounded,
+                                                  size: 16,
+                                                  color: Colors.white70,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),,
+                  ],
                 ),
               ),
             ),
