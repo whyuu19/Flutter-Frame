@@ -84,9 +84,13 @@ class _EditorScreenState extends State<EditorScreen> {
   double get _timelineScaleWidth =>
       math.max(1.0, _timelineLaneWidth * _timelineZoom).toDouble();
   static const double _timelineGutterWidth = 64;
+  bool _trackHeadersVisible = true;
+
+  double get _timelineGutter =>
+      _trackHeadersVisible ? _timelineGutterWidth : 8;
 
   double get _timelineCenterOffset =>
-      math.max(0.0, (_timelineLaneWidth - _timelineGutterWidth) / 2)
+      math.max(0.0, (_timelineLaneWidth - _timelineGutter) / 2)
           .toDouble();
   double get _timelineContentWidth =>
       _timelineLaneWidth + _timelineScaleWidth;
@@ -1804,7 +1808,7 @@ class _EditorScreenState extends State<EditorScreen> {
     final selected = _findTrack(_selectedTrackId);
     return LayoutBuilder(
       builder: (context, constraints) {
-        const gutterWidth = _timelineGutterWidth;
+        final gutterWidth = _timelineGutter;
         _timelineLaneWidth =
             math.max(90.0, constraints.maxWidth - 16 - gutterWidth)
                 .toDouble();
@@ -1847,6 +1851,21 @@ class _EditorScreenState extends State<EditorScreen> {
                       ),
                     ),
                     const Spacer(),
+                    IconButton(
+                      tooltip: _trackHeadersVisible
+                          ? 'Hide track headers'
+                          : 'Show track headers',
+                      visualDensity: VisualDensity.compact,
+                      onPressed: () => setState(
+                        () => _trackHeadersVisible = !_trackHeadersVisible,
+                      ),
+                      icon: Icon(
+                        _trackHeadersVisible
+                            ? Icons.view_sidebar_rounded
+                            : Icons.view_sidebar_outlined,
+                        size: 17,
+                      ),
+                    ),
                     if (selected != null)
                       IconButton(
                         tooltip: 'Clip inspector',
@@ -2123,37 +2142,41 @@ class _EditorScreenState extends State<EditorScreen> {
       child: Row(
         children: [
           SizedBox(
-            width: 76,
-            child: InkWell(
-              onTap: () {
-                setState(() {
-                  _selectedTrackId = track.id;
-                  _selectedClipId = track.clips.isEmpty
-                      ? null
-                      : track.clips.first.id;
-                });
-              },
-              child: Container(
-                padding: const EdgeInsets.only(left: 2, right: 4),
-                alignment: Alignment.centerLeft,
-                decoration: BoxDecoration(
-                  color: trackSelected ? Colors.white10 : Colors.transparent,
-                  border: const Border(
-                    bottom: BorderSide(color: Colors.white10),
-                  ),
-                ),
-                child: Text(
-                  track.name.toUpperCase(),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 8,
-                    fontWeight: FontWeight.w800,
-                    color: trackSelected ? _accent : Colors.white54,
-                  ),
-                ),
-              ),
-            ),
+            width: _timelineGutter,
+            child: _trackHeadersVisible
+                ? InkWell(
+                    onTap: () {
+                      setState(() {
+                        _selectedTrackId = track.id;
+                        _selectedClipId = track.clips.isEmpty
+                            ? null
+                            : track.clips.first.id;
+                      });
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.only(left: 2, right: 4),
+                      alignment: Alignment.centerLeft,
+                      decoration: BoxDecoration(
+                        color: trackSelected
+                            ? Colors.white10
+                            : Colors.transparent,
+                        border: const Border(
+                          bottom: BorderSide(color: Colors.white10),
+                        ),
+                      ),
+                      child: Text(
+                        track.name.toUpperCase(),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 8,
+                          fontWeight: FontWeight.w800,
+                          color: trackSelected ? _accent : Colors.white54,
+                        ),
+                      ),
+                    ),
+                  )
+                : const SizedBox.shrink(),
           ),
           Expanded(
             child: NotificationListener<ScrollNotification>(
