@@ -58,6 +58,37 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+      # Keep the diagnostic build isolated so it can be installed beside
+      # the existing app without replacing its private project data.
+      - name: Set isolated profile application ID
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          candidates = [
+              Path("android/app/build.gradle.kts"),
+              Path("android/app/build.gradle"),
+          ]
+          for path in candidates:
+              if not path.exists():
+                  continue
+              source = path.read_text()
+              updated, count = re.subn(
+                  r'(?m)(^\\s*applicationId\\s*(?:=\\s*)?["\\'])([^"\\']+)(["\\'])',
+                  lambda match: match.group(1) + match.group(2) + ".profile" + match.group(3),
+                  source,
+                  count=1,
+              )
+              if count != 1:
+                  raise SystemExit(f"Could not isolate profile application ID in {path}")
+              path.write_text(updated)
+              print(f"Profile application ID isolated in {path}")
+              break
+          else:
+              raise SystemExit("Generated Android app Gradle file was not found")
+          PY
+
       # Profile mode is used for on-device performance evaluation.
       - name: Build profile APK
         run: flutter build apk --profile
