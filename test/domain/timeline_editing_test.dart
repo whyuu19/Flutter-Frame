@@ -132,6 +132,55 @@ void main() {
     expect(added.tracks, hasLength(2));
     expect(added.validate(), isEmpty);
   });
+  test('adds imported assets to the library without changing timeline tracks', () {
+    final imported = const AssetReference(
+      id: 'imported-video',
+      uri: '/app/media/clip.mp4',
+      kind: TrackKind.video,
+      displayName: 'clip.mp4',
+      durationFrames: 900,
+      durationMilliseconds: 30000,
+      width: 1920,
+      height: 1080,
+      fileSizeBytes: 1024,
+      mimeType: 'video/mp4',
+      thumbnailUri: '/app/media/clip-thumb.jpg',
+      frameRate: 30,
+    );
+    final next = TimelineEditing.addAssetsToLibrary(_project(), [imported]);
+    expect(next.assets, hasLength(2));
+    expect(next.tracks, same(_project().tracks));
+    expect(next.assets.last.thumbnailUri, '/app/media/clip-thumb.jpg');
+    expect(next.validate(), isEmpty);
+    expect(
+      TimelineEditing.addAssetsToLibrary(next, [imported]),
+      same(next),
+    );
+  });
+
+  test('places imported media on a track and extends the composition', () {
+    final imported = const AssetReference(
+      id: 'long-video',
+      uri: '/app/media/long.mp4',
+      kind: TrackKind.video,
+      displayName: 'long.mp4',
+      durationFrames: 900,
+    );
+    final withAsset = TimelineEditing.addAssetsToLibrary(_project(), [imported]);
+    final placed = TimelineEditing.placeAssetOnTimeline(
+      withAsset,
+      assetId: 'long-video',
+      trackId: 'long-video-track',
+      clipId: 'long-video-clip',
+      startFrame: 250,
+      fallbackDurationFrames: 150,
+    );
+    expect(placed.tracks.last.clips.single.assetId, 'long-video');
+    expect(placed.tracks.last.clips.single.startFrame, 250);
+    expect(placed.durationFrames, 1150);
+    expect(placed.validate(), isEmpty);
+  });
+
   test('reorders tracks without changing their clips', () {
     final withAudio = TimelineEditing.addTrack(
       _project(),

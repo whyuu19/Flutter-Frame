@@ -6,6 +6,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../data/media_import_service.dart';
 import '../data/project_repository.dart';
 import '../domain/project_model.dart';
 import '../domain/timeline_editing.dart';
@@ -17,12 +18,14 @@ class EditorScreen extends StatefulWidget {
     this.initialProject,
     this.initialProjectName,
     this.autoSaveNewProject = false,
+    this.mediaImporter,
   });
 
   final ProjectStore? repository;
   final EditorProject? initialProject;
   final String? initialProjectName;
   final bool autoSaveNewProject;
+  final MediaImportService? mediaImporter;
 
   @override
   State<EditorScreen> createState() => _EditorScreenState();
@@ -33,6 +36,7 @@ class _EditorScreenState extends State<EditorScreen> {
   late EditorProject _project;
   bool _storageReady = false;
   bool _storageBusy = false;
+  bool _mediaImportBusy = false;
   bool _saveInProgress = false;
   bool _saveQueued = false;
   Timer? _autosaveTimer;
@@ -551,6 +555,274 @@ class _EditorScreenState extends State<EditorScreen> {
     _selectClip(id, clipId);
   }
 
+  Future<void> _importMedia(TrackKind kind) async {
+    if (_mediaImportBusy) return;
+    setState(() => _mediaImportBusy = true);
+    try {
+      final service = widget.mediaImporter ?? FileSystemMediaImportService();
+      final imported = await service.pickAndImport(
+        projectId: _project.id,
+        kind: kind,
+        frameRateNumerator: _project.frameRateNumerator,
+        frameRateDenominator: _project.frameRateDenominator,
+      );
+      if (!mounted || imported.isEmpty) return;
+      final next = TimelineEditing.addAssetsToLibrary(_project, imported);
+      if (next.encode() == _project.encode()) {
+        _showMessage('Media tersebut sudah ada di library project.');
+        return;
+      }
+      _applyEdit(next);
+      _showMessage('${imported.length} media berhasil diimpor ke library.');
+    } catch (error) {
+      _showMessage('Import media gagal: ${error.toString()}');
+    } finally {
+      if (mounted) setState(() => _mediaImportBusy = false);
+    }
+  }
+
+  void _placeAssetOnTimeline(AssetReference asset) {
+    final trackId = 'track_' + DateTime.now().microsecondsSinceEpoch.toString();
+    final clipId = trackId + '_clip';
+    final next = TimelineEditing.placeAssetOnTimeline(
+      _project,
+      assetId: asset.id,
+      trackId: trackId,
+      clipId: clipId,
+      startFrame: _safePlayhead,
+      fallbackDurationFrames: _fps * 5,
+    );
+    if (next.encode() == _project.encode()) {
+      _showMessage('Media tidak dapat ditambahkan ke timeline.');
+      return;
+    }
+    _applyEdit(next);
+    _selectClip(trackId, clipId);
+    _showMessage('Media ditambahkan ke timeline.');
+  }
+
+  void _showMediaLibrary() {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: const Color(0xFF1D1C26),
+      builder: (sheetContext) {
+        return StatefulBuilder(
+          builder: (context, setSheetState) {
+            final assets = _project.assets;
+            return SafeArea(
+              child: SizedBox(
+                height: MediaQuery.of(context).size.height * 0.78,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          const Expanded(
+                            child: Text(
+                              'MEDIA LIBRARY',
+                              style: TextStyle(
+                                fontWeight: FontWeight.w900,
+                                letterSpacing: 1.3,
+                              ),
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: 'Close media library',
+                            onPressed: () => Navigator.pop(sheetContext),
+                            icon: const Icon(Icons.close_rounded),
+                          ),
+                        ],
+                      ),
+                      const Text(
+                        'Import files from your device. Imported media is copied into this app\'s private project storage.',
+                        style: TextStyle(color: Colors.white54, fontSize: 11),
+                      ),
+                      const SizedBox(height: 12),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          FilledButton.tonalIcon(
+                            onPressed: _mediaImportBusy
+                                ? null
+                                : () async {
+                                    await _importMedia(TrackKind.video);
+                                    if (sheetContext.mounted) {
+                                      setSheetState(() {});
+                                    }
+                                  },
+                            icon: const Icon(Icons.video_library_outlined),
+                            label: const Text('Video'),
+                          ),
+                          FilledButton.tonalIcon(
+                            onPressed: _mediaImportBusy
+                                ? null
+                                : () async {
+                                    await _importMedia(TrackKind.image);
+                                    if (sheetContext.mounted) {
+                                      setSheetState(() {});
+                                    }
+                                  },
+                            icon: const Icon(Icons.image_outlined),
+                            label: const Text('Image'),
+                          ),
+                          FilledButton.tonalIcon(
+                            onPressed: _mediaImportBusy
+                                ? null
+                                : () async {
+                                    await _importMedia(TrackKind.audio);
+                                    if (sheetContext.mounted) {
+                                      setSheetState(() {});
+                                    }
+                                  },
+                            icon: const Icon(Icons.audio_file_outlined),
+                            label: const Text('Audio'),
+                          ),
+                        ],
+                      ),
+                      if (_mediaImportBusy) ...[
+                        const SizedBox(height: 10),
+                        const LinearProgressIndicator(minHeight: 2),
+                      ],
+                      const SizedBox(height: 12),
+                      Text(
+                        'PROJECT ASSETS • ${assets.length}',
+                        style: const TextStyle(
+                          color: Colors.white54,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 1,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Expanded(
+                        child: assets.isEmpty
+                            ? const Center(
+                                child: Text(
+                                  'No media yet. Import a video, image, or audio file.',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(color: Colors.white54),
+                                ),
+                              )
+                            : ListView.separated(
+                                itemCount: assets.length,
+                                separatorBuilder: (_, __) =>
+                                    const Divider(color: Colors.white10),
+                                itemBuilder: (context, index) {
+                                  final asset = assets[index];
+                                  final sourceExists =
+                                      File(asset.uri).existsSync();
+                                  final thumbnailPath = asset.thumbnailUri ??
+                                      (asset.kind == TrackKind.image
+                                          ? asset.uri
+                                          : null);
+                                  final thumbnailExists = thumbnailPath != null &&
+                                      File(thumbnailPath).existsSync();
+                                  final metadata = <String>[
+                                    asset.kind.name.toUpperCase(),
+                                    if (asset.width != null && asset.height != null)
+                                      '${asset.width}×${asset.height}',
+                                    if (asset.durationMilliseconds != null)
+                                      _formatMediaDuration(
+                                        asset.durationMilliseconds!,
+                                      ),
+                                    if (asset.fileSizeBytes != null)
+                                      _formatMediaSize(asset.fileSizeBytes!),
+                                  ].join(' • ');
+                                  return ListTile(
+                                    contentPadding: EdgeInsets.zero,
+                                    leading: ClipRRect(
+                                      borderRadius: BorderRadius.circular(8),
+                                      child: SizedBox(
+                                        width: 54,
+                                        height: 48,
+                                        child: thumbnailExists
+                                            ? Image.file(
+                                                File(thumbnailPath),
+                                                fit: BoxFit.cover,
+                                                errorBuilder: (_, __, ___) =>
+                                                    _mediaTypeIcon(asset.kind),
+                                              )
+                                            : _mediaTypeIcon(asset.kind),
+                                      ),
+                                    ),
+                                    title: Text(
+                                      asset.displayName ?? asset.id,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                    subtitle: Text(
+                                      sourceExists
+                                          ? metadata
+                                          : '$metadata • FILE MISSING',
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        color: Colors.white54,
+                                        fontSize: 10,
+                                      ),
+                                    ),
+                                    trailing: IconButton(
+                                      tooltip: sourceExists
+                                          ? 'Add to timeline'
+                                          : 'Source file missing',
+                                      onPressed: sourceExists
+                                          ? () {
+                                              _placeAssetOnTimeline(asset);
+                                              Navigator.pop(sheetContext);
+                                            }
+                                          : null,
+                                      icon: const Icon(
+                                        Icons.add_circle_outline_rounded,
+                                      ),
+                                    ),
+                                  );
+                                },
+                              ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Widget _mediaTypeIcon(TrackKind kind) {
+    final icon = switch (kind) {
+      TrackKind.video => Icons.movie_outlined,
+      TrackKind.image => Icons.image_outlined,
+      TrackKind.audio => Icons.audio_file_outlined,
+      _ => Icons.insert_drive_file_outlined,
+    };
+    return ColoredBox(
+      color: Colors.white10,
+      child: Icon(icon, color: _accent, size: 24),
+    );
+  }
+
+  String _formatMediaDuration(int milliseconds) {
+    final seconds = milliseconds ~/ 1000;
+    final minutes = seconds ~/ 60;
+    return '${minutes.toString().padLeft(2, '0')}:${(seconds % 60).toString().padLeft(2, '0')}';
+  }
+
+  String _formatMediaSize(int bytes) {
+    if (bytes >= 1024 * 1024) {
+      return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
+    }
+    if (bytes >= 1024) {
+      return '${(bytes / 1024).toStringAsFixed(1)} KB';
+    }
+    return '$bytes B';
+  }
+
   Future<void> _renameSelectedTrack(String trackId) async {
     final track = _findTrack(trackId);
     if (track == null) return;
@@ -803,6 +1075,11 @@ class _EditorScreenState extends State<EditorScreen> {
             tooltip: 'Open project',
             onPressed: (!_storageReady || _storageBusy) ? null : _openProject,
             icon: const Icon(Icons.folder_open_outlined),
+          ),
+          IconButton(
+            tooltip: 'Media library',
+            onPressed: _showMediaLibrary,
+            icon: const Icon(Icons.perm_media_outlined),
           ),
           IconButton(
             tooltip: 'Save project',

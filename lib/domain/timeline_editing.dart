@@ -166,6 +166,89 @@ class TimelineEditing {
     );
   }
 
+  /// Adds imported media references to the project library without changing
+  /// the timeline. Existing IDs are ignored to keep repeated imports safe.
+  static EditorProject addAssetsToLibrary(
+    EditorProject project,
+    List<AssetReference> assets,
+  ) {
+    final knownIds = project.assets.map((asset) => asset.id).toSet();
+    final additions = assets.where((asset) => knownIds.add(asset.id)).toList();
+    if (additions.isEmpty) return project;
+    return EditorProject(
+      id: project.id,
+      name: project.name,
+      width: project.width,
+      height: project.height,
+      frameRateNumerator: project.frameRateNumerator,
+      frameRateDenominator: project.frameRateDenominator,
+      durationFrames: project.durationFrames,
+      schemaVersion: project.schemaVersion,
+      tracks: project.tracks,
+      assets: [...project.assets, ...additions],
+    );
+  }
+
+  /// Creates a new track and clip for one item already in the media library.
+  /// Unknown image/audio durations use a short editable placeholder length.
+  static EditorProject placeAssetOnTimeline(
+    EditorProject project, {
+    required String assetId,
+    required String trackId,
+    required String clipId,
+    required int startFrame,
+    required int fallbackDurationFrames,
+  }) {
+    final assetIndex = project.assets.indexWhere((asset) => asset.id == assetId);
+    if (assetIndex < 0 ||
+        trackId.trim().isEmpty ||
+        clipId.trim().isEmpty ||
+        project.tracks.any((track) => track.id == trackId) ||
+        project.tracks.any((track) => track.clips.any((clip) => clip.id == clipId))) {
+      return project;
+    }
+    final asset = project.assets[assetIndex];
+    if (asset.kind != TrackKind.video &&
+        asset.kind != TrackKind.image &&
+        asset.kind != TrackKind.audio) {
+      return project;
+    }
+    final start = startFrame < 0 ? 0 : startFrame;
+    final duration = asset.durationFrames ?? fallbackDurationFrames;
+    if (duration <= 0) return project;
+    final nextDuration = project.durationFrames > start + duration
+        ? project.durationFrames
+        : start + duration;
+    final name = asset.displayName?.trim().isNotEmpty == true
+        ? asset.displayName!
+        : asset.kind.name.toUpperCase();
+    final track = TimelineTrack(
+      id: trackId,
+      name: name,
+      kind: asset.kind,
+      clips: [
+        TimelineClip(
+          id: clipId,
+          startFrame: start,
+          durationFrames: duration,
+          assetId: asset.id,
+        ),
+      ],
+    );
+    return EditorProject(
+      id: project.id,
+      name: project.name,
+      width: project.width,
+      height: project.height,
+      frameRateNumerator: project.frameRateNumerator,
+      frameRateDenominator: project.frameRateDenominator,
+      durationFrames: nextDuration,
+      schemaVersion: project.schemaVersion,
+      tracks: [...project.tracks, track],
+      assets: project.assets,
+    );
+  }
+
   static EditorProject addTrack(
     EditorProject project, {
     required String trackId,

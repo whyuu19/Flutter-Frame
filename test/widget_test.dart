@@ -1,8 +1,26 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_frame/data/media_import_service.dart';
 import 'package:flutter_frame/data/project_repository.dart';
 import 'package:flutter_frame/domain/project_model.dart';
 import 'package:flutter_frame/main.dart';
+
+class _FakeMediaImportService implements MediaImportService {
+  _FakeMediaImportService(this.assets);
+
+  final List<AssetReference> assets;
+
+  @override
+  Future<List<AssetReference>> pickAndImport({
+    required String projectId,
+    required TrackKind kind,
+    required int frameRateNumerator,
+    required int frameRateDenominator,
+  }) async =>
+      assets.where((asset) => asset.kind == kind).toList();
+}
 
 class _MemoryProjectStore implements ProjectStore {
   final Map<String, EditorProject> _projects = {};
@@ -41,6 +59,7 @@ void main() {
     expect(find.text('Export'), findsOneWidget);
     expect(find.byTooltip('Save project'), findsOneWidget);
     expect(find.byTooltip('Open project'), findsOneWidget);
+    expect(find.byTooltip('Media library'), findsOneWidget);
     expect(find.byTooltip('New project'), findsOneWidget);
     expect(find.byTooltip('Split clip'), findsOneWidget);
     expect(find.byTooltip('Delete clip'), findsOneWidget);
@@ -161,6 +180,63 @@ void main() {
     final textTop = tester.getTopLeft(find.text('TEXT • TITLE')).dy;
     final shapeTop = tester.getTopLeft(find.text('SHAPE • ACCENT')).dy;
     expect(textTop, greaterThan(shapeTop));
+  });
+
+  testWidgets('media library imports assets and places selected media on timeline',
+      (tester) async {
+    final tempDirectory =
+        await Directory.systemTemp.createTemp('flutter_frame_media_test_');
+    final mediaFile = File('${tempDirectory.path}/sample.mp4');
+    await mediaFile.writeAsBytes([0, 0, 0, 0]);
+    final repository = _MemoryProjectStore();
+    final importer = _FakeMediaImportService([
+      AssetReference(
+        id: 'sample-video',
+        uri: mediaFile.path,
+        kind: TrackKind.video,
+        displayName: 'sample.mp4',
+        durationFrames: 90,
+        durationMilliseconds: 3000,
+        width: 1280,
+        height: 720,
+        fileSizeBytes: 4,
+        mimeType: 'video/mp4',
+      ),
+    ]);
+
+    try {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: EditorScreen(
+            repository: repository,
+            mediaImporter: importer,
+          ),
+        ),
+      );
+      await tester.pump();
+
+      await tester.tap(find.byTooltip('Media library'));
+      await tester.pumpAndSettle();
+      expect(find.text('MEDIA LIBRARY'), findsOneWidget);
+
+      await tester.tap(find.text('Video'));
+      await tester.pumpAndSettle();
+      expect(find.text('sample.mp4'), findsOneWidget);
+      expect(find.textContaining('PROJECT ASSETS • 1'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Add to timeline'));
+      await tester.pumpAndSettle();
+      expect(find.text('SAMPLE.MP4'), findsOneWidget);
+
+      await tester.pump(const Duration(milliseconds: 700));
+      final saved = await repository.load((await repository.listProjectIds()).single);
+      expect(saved!.assets.single.id, 'sample-video');
+      expect(saved.tracks.any((track) => track.clips.any(
+        (clip) => clip.assetId == 'sample-video',
+      )), isTrue);
+    } finally {
+      await tempDirectory.delete(recursive: true);
+    }
   });
 
   testWidgets('timeline supports pinch zoom in and out', (tester) async {

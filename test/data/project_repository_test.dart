@@ -38,6 +38,18 @@ void main() {
     expect(project.evaluateAtFrame(600), isEmpty);
   });
 
+  test('schema v1 projects migrate to the current schema with safe defaults', () {
+    final legacy = project.toJson()..['schemaVersion'] = 1;
+    final assets = (legacy['assets'] as List).cast<Map<String, Object?>>();
+    assets.first.remove('thumbnailUri');
+    assets.first.remove('fileSizeBytes');
+    final migrated = EditorProject.fromJson(legacy);
+    expect(migrated.schemaVersion, EditorProject.currentSchemaVersion);
+    expect(migrated.assets.single.thumbnailUri, isNull);
+    expect(migrated.assets.single.fileSizeBytes, isNull);
+    expect(migrated.validate(), isEmpty);
+  });
+
   test('save and load preserve the complete project', () async {
     await repository.save(project);
     final restored = await repository.load(project.id);

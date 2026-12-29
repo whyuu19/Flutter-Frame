@@ -46,24 +46,65 @@ class TransformData {
 }
 
 class AssetReference {
-  const AssetReference({required this.id, required this.uri, required this.kind,
-    this.displayName, this.durationFrames, this.width, this.height});
+  const AssetReference({
+    required this.id,
+    required this.uri,
+    required this.kind,
+    this.displayName,
+    this.durationFrames,
+    this.durationMilliseconds,
+    this.width,
+    this.height,
+    this.fileSizeBytes,
+    this.mimeType,
+    this.thumbnailUri,
+    this.frameRate,
+    this.sampleRate,
+    this.audioChannels,
+    this.codec,
+  });
+
   final String id, uri;
   final TrackKind kind;
-  final String? displayName;
-  final int? durationFrames, width, height;
+  final String? displayName, mimeType, thumbnailUri, codec;
+  final int? durationFrames, durationMilliseconds, width, height;
+  final int? fileSizeBytes, sampleRate, audioChannels;
+  final double? frameRate;
 
   Map<String, Object?> toJson() => {
-    'id': id, 'uri': uri, 'kind': kind.name, 'displayName': displayName,
-    'durationFrames': durationFrames, 'width': width, 'height': height,
+    'id': id,
+    'uri': uri,
+    'kind': kind.name,
+    'displayName': displayName,
+    'durationFrames': durationFrames,
+    'durationMilliseconds': durationMilliseconds,
+    'width': width,
+    'height': height,
+    'fileSizeBytes': fileSizeBytes,
+    'mimeType': mimeType,
+    'thumbnailUri': thumbnailUri,
+    'frameRate': frameRate,
+    'sampleRate': sampleRate,
+    'audioChannels': audioChannels,
+    'codec': codec,
   };
 
   factory AssetReference.fromJson(Map<String, dynamic> j) => AssetReference(
-    id: _string(j, 'id'), uri: _string(j, 'uri'),
+    id: _string(j, 'id'),
+    uri: _string(j, 'uri'),
     kind: _enumValue(TrackKind.values, j['kind']),
     displayName: j['displayName'] as String?,
     durationFrames: j['durationFrames'] as int?,
-    width: j['width'] as int?, height: j['height'] as int?,
+    durationMilliseconds: j['durationMilliseconds'] as int?,
+    width: j['width'] as int?,
+    height: j['height'] as int?,
+    fileSizeBytes: j['fileSizeBytes'] as int?,
+    mimeType: j['mimeType'] as String?,
+    thumbnailUri: j['thumbnailUri'] as String?,
+    frameRate: _optionalNumber(j, 'frameRate'),
+    sampleRate: j['sampleRate'] as int?,
+    audioChannels: j['audioChannels'] as int?,
+    codec: j['codec'] as String?,
   );
 }
 
@@ -127,7 +168,7 @@ class EditorProject {
     this.frameRateDenominator = 1, required this.durationFrames,
     this.schemaVersion = currentSchemaVersion, this.tracks = const [],
     this.assets = const []});
-  static const currentSchemaVersion = 1;
+  static const currentSchemaVersion = 2;
 
   final String id, name;
   final int width, height, frameRateNumerator, frameRateDenominator;
@@ -156,12 +197,14 @@ class EditorProject {
 
   factory EditorProject.fromJson(Map<String, dynamic> j) {
     final version = _integer(j, 'schemaVersion');
-    if (version != currentSchemaVersion) {
+    // Schema v1 contained the original project/track/clip/asset fields.
+    // It is upgraded in memory to v2; new asset metadata fields default to null.
+    if (version < 1 || version > currentSchemaVersion) {
       throw FormatException('Unsupported project schema version: $version');
     }
     final rate = Map<String, dynamic>.from(j['frameRate'] as Map);
     return EditorProject(
-      schemaVersion: version, id: _string(j, 'id'), name: _string(j, 'name'),
+      schemaVersion: currentSchemaVersion, id: _string(j, 'id'), name: _string(j, 'name'),
       width: _integer(j, 'width'), height: _integer(j, 'height'),
       frameRateNumerator: _integer(rate, 'numerator'),
       frameRateDenominator: _integer(rate, 'denominator'),
@@ -218,6 +261,21 @@ class EditorProject {
       if (asset.durationFrames != null && asset.durationFrames! <= 0) {
         errors.add('Asset duration must be positive when provided.');
       }
+      if (asset.durationMilliseconds != null &&
+          asset.durationMilliseconds! <= 0) {
+        errors.add('Asset duration milliseconds must be positive when provided.');
+      }
+      if (asset.fileSizeBytes != null && asset.fileSizeBytes! < 0) {
+        errors.add('Asset file size must not be negative.');
+      }
+      if (asset.frameRate != null &&
+          (!asset.frameRate!.isFinite || asset.frameRate! <= 0)) {
+        errors.add('Asset frame rate must be positive when provided.');
+      }
+      if ((asset.sampleRate != null && asset.sampleRate! <= 0) ||
+          (asset.audioChannels != null && asset.audioChannels! <= 0)) {
+        errors.add('Audio metadata values must be positive when provided.');
+      }
       if ((asset.width != null && asset.width! <= 0) ||
           (asset.height != null && asset.height! <= 0)) {
         errors.add('Asset dimensions must be positive when provided.');
@@ -272,6 +330,14 @@ int _integer(Map<String, dynamic> j, String key, {int? fallback}) {
 }
 double _number(Map<String, dynamic> j, String key, double fallback) {
   final value = j[key] ?? fallback;
+  if (value is! num || !value.isFinite) {
+    throw FormatException('Expected finite numeric field: $key');
+  }
+  return value.toDouble();
+}
+double? _optionalNumber(Map<String, dynamic> j, String key) {
+  final value = j[key];
+  if (value == null) return null;
   if (value is! num || !value.isFinite) {
     throw FormatException('Expected finite numeric field: $key');
   }
