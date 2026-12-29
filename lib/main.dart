@@ -15,6 +15,51 @@ class FlutterFrameApp extends StatelessWidget {
 
 
   @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      title: 'Flutter Frame',
+      debugShowCheckedModeBanner: false,
+      theme: ThemeData(
+        brightness: Brightness.dark,
+        scaffoldBackgroundColor: const Color(0xFF101116),
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: const Color(0xFF8B7CFF),
+          brightness: Brightness.dark,
+        ),
+        useMaterial3: true,
+      ),
+      home: const EditorScreen(),
+    );
+  }
+}
+
+class EditorScreen extends StatefulWidget {
+  const EditorScreen({super.key});
+
+  @override
+  State<EditorScreen> createState() => _EditorScreenState();
+}
+
+class _EditorScreenState extends State<EditorScreen> {
+  double _duration = 15.0;
+  bool _storageReady = false;
+  bool _storageBusy = false;
+  late ProjectRepository _repository;
+  String _projectId = '';
+  String _projectName = 'Untitled composition';
+  double _playhead = 2.4;
+  bool _playing = false;
+  int _selectedLayer = 0;
+  String _activeTool = 'Transform';
+
+  final List<_EditorLayer> _layers = [
+    _EditorLayer(name: 'Text • Title', type: 'TEXT', start: 0, length: 5.5),
+    _EditorLayer(name: 'Shape • Accent', type: 'SHAPE', start: 1.2, length: 7.0),
+    _EditorLayer(name: 'Footage', type: 'VIDEO', start: 0, length: 15),
+    _EditorLayer(name: 'Background', type: 'COLOR', start: 0, length: 15),
+  ];
+
+  @override
   void initState() {
     super.initState();
     _initializeStorage();
@@ -192,58 +237,13 @@ class FlutterFrameApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Flutter Frame',
-      debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        brightness: Brightness.dark,
-        scaffoldBackgroundColor: const Color(0xFF101116),
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFF8B7CFF),
-          brightness: Brightness.dark,
-        ),
-        useMaterial3: true,
-      ),
-      home: const EditorScreen(),
-    );
-  }
-}
-
-class EditorScreen extends StatefulWidget {
-  const EditorScreen({super.key});
-
-  @override
-  State<EditorScreen> createState() => _EditorScreenState();
-}
-
-class _EditorScreenState extends State<EditorScreen> {
-  double _duration = 15.0;
-  bool _storageReady = false;
-  bool _storageBusy = false;
-  late ProjectRepository _repository;
-  String _projectId = '';
-  String _projectName = 'Untitled composition';
-  double _playhead = 2.4;
-  bool _playing = false;
-  int _selectedLayer = 0;
-  String _activeTool = 'Transform';
-
-  final List<_EditorLayer> _layers = [
-    _EditorLayer(name: 'Text • Title', type: 'TEXT', start: 0, length: 5.5),
-    _EditorLayer(name: 'Shape • Accent', type: 'SHAPE', start: 1.2, length: 7.0),
-    _EditorLayer(name: 'Footage', type: 'VIDEO', start: 0, length: 15),
-    _EditorLayer(name: 'Background', type: 'COLOR', start: 0, length: 15),
-  ];
-
-  @override
-  Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Column(
+        title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text('FLUTTER FRAME', style: TextStyle(fontSize: 13, letterSpacing: 1.8, fontWeight: FontWeight.w800)),
-            Text(_projectName, style: TextStyle(fontSize: 11, color: Colors.white54)),
+            Text(_projectName, style: const TextStyle(fontSize: 11, color: Colors.white54)),
           ],
         ),
         actions: [
