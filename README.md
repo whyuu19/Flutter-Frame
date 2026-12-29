@@ -19,6 +19,7 @@ Record every meaningful product-direction change or clarification in this README
 - **2026-12-29:** The launcher icon was re-encoded as a validated PNG derived from the user's re-uploaded artwork.
 - **2026-12-30:** Phase 3 began ahead of Phase 2 completion using a model-driven placeholder timeline. Track reorder and continuous pinch zoom were added and covered by CI.
 - **2026-12-30:** User feedback backlog for the next Phase 3 UX pass: synchronize ruler labels/ticks with zoom; allow track reordering by long-pressing the track row itself instead of a separate handle; reduce/collapse track-name header width; move keyframe controls beside the playhead; add brief haptic feedback at drag start; build a contextual editing toolbar; and implement editable text content instead of creating an empty text track.
+- **2026-12-30:** User explicitly directed that Phase 2 must be completed before continuing Phase 3 refinement. Phase 3 UX feedback remains preserved as backlog. The media picker now supports multiple selections in one session, and schema-v1 migration plus imported-metadata persistence have dedicated tests.
 - **2026-12-30:** Resume Phase 2 before expanding Phase 3: import video, image, and audio into an app-private project media library, persist metadata/thumbnail references, and make imported assets placeable on the model-driven timeline. Keep the Phase 3 UX backlog intact; do not treat it as Phase 2 scope.
 
 ## Current phase
@@ -27,7 +28,7 @@ Record every meaningful product-direction change or clarification in this README
 
 **Phase 1 — Project model and timebase:** implementation complete; target-device process-restart persistence check remains pending.
 
-**Phase 2 — Media library and import:** now being implemented. The intended workflow uses the Android system document picker, copies selected media into app-private storage, extracts available metadata/thumbnails, persists asset references in the project, and places chosen assets onto the timeline. Broad shared-storage permissions are intentionally avoided.
+**Current priority: Phase 2 — Media library and import.** Phase 3 feature expansion is paused until Phase 2 exit criteria are met. The intended workflow uses the Android system document picker, copies selected media into app-private storage, extracts available metadata/thumbnails, persists asset references in the project, and places chosen assets onto the timeline. Broad shared-storage permissions are intentionally avoided.
 
 **Phase 3 — Editing workspace:** initial model-driven foundation is implemented (clip select/move/split/trim/delete, track add/rename/reorder, undo/redo, autosave, toolbar zoom, pinch zoom). It remains in progress. User-requested UX backlog is recorded above and in `docs/ROADMAP.md`.
 
