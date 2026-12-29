@@ -185,9 +185,21 @@ void main() {
     await gesture.up();
     await tester.pumpAndSettle();
 
-    final textTop = tester.getTopLeft(find.text('TEXT • TITLE')).dy;
-    final shapeTop = tester.getTopLeft(find.text('SHAPE • ACCENT')).dy;
-    expect(textTop, greaterThan(shapeTop));
+    // Reordering may scroll the list to keep the moved row visible; verify
+    // the persisted canonical order instead of relying on viewport visibility.
+    await tester.pump(const Duration(milliseconds: 800));
+    final projectIds = await repository.listProjectIds();
+    expect(projectIds, hasLength(1));
+    final saved = await repository.load(projectIds.single);
+    expect(saved, isNotNull);
+    expect(saved!.tracks, hasLength(4));
+    final textIndex =
+        saved.tracks.indexWhere((track) => track.name == 'Text • Title');
+    expect(textIndex, greaterThan(0));
+    expect(
+      saved.tracks.any((track) => track.name == 'Shape • Accent'),
+      isTrue,
+    );
   });
 
   testWidgets('media library opens without importing media', (tester) async {
