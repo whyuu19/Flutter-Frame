@@ -3,6 +3,24 @@
 > Status: Phase 1 implementation complete; Phase 2 media import is being implemented; Phase 3 editing workspace remains in progress.
 > Last updated: 2026-12-30
 
+## Overall phase tracker
+
+There are **9 phases in total: Phase 0–Phase 8**. Completion is based on demonstrated exit criteria, not merely the presence of starter code.
+
+| Phase | Name | Status |
+|---|---|---|
+| 0 | Repository and build baseline | **Complete** |
+| 1 | Project model and timebase | **Implementation complete; device acceptance pending** |
+| 2 | Media library and import | **Active priority; not complete** |
+| 3 | Editing workspace | **Initial implementation in progress; refinement paused behind Phase 2** |
+| 4 | Playback and frame scheduling | **Not started** |
+| 5 | Animation and effect graph | **Not started** |
+| 6 | Native renderer and GPU resource management | **Not started** |
+| 7 | Audio and export pipeline | **Not started** |
+| 8 | Stabilization and performance | **Not started** |
+
+Execution order: complete Phase 2 exit criteria, resume Phase 3 refinement, then progress through Phases 4–8. Existing Phase 3 work and the user-requested UX backlog must be preserved while Phase 2 is completed.
+
 ## Product north star
 - **Workspace/UX:** CapCut-inspired mobile editing workflow.
 - **Engine:** independently implemented AbsentMotion-inspired architecture: deterministic frame scheduling, scene evaluation, effect dependency graph, GPU resource lifecycle, caching, and separate preview/export policies.
@@ -123,3 +141,13 @@ Phase 8 Stabilization
 - **2026-12-30:** User explicitly set Phase 2 as the active priority and asked to finish its exit criteria before resuming Phase 3 refinement. Phase 3 feedback remains backlog, not discarded.
 - **2026-12-30:** Media picker configured for multi-selection; add schema-v1-to-v2 migration and imported-metadata round-trip tests.
 - **2026-12-30:** Return to Phase 2 before expanding Phase 3: implement Android SAF-based video/image/audio import, app-private persistence, metadata/thumbnails, project library, and timeline placement.
+
+## Cross-phase issue — keyboard responsiveness
+
+**Status: initial code change committed; CI and real-device verification pending.**
+
+- Added a reusable stateful project-name dialog in lib/widgets/project_name_dialog.dart.
+- Replaced implicit autofocus in Home Screen Create Project and Editor New Composition with an explicitly owned FocusNode requested after the dialog's first frame.
+- Added a widget assertion that the project-name field is focused after the dialog opens.
+- This change is intended to make focus timing deterministic; it does not prove Android IME startup latency is fixed. Verify first-open and subsequent-open keyboard latency and dialog positioning on a physical Android device.
+- Latest known CI run for this change: [workflow #51](https://github.com/whyuu19/Flutter-Frame/actions/runs/52587059110). Its final result was not yet confirmed at the time of this documentation update.
