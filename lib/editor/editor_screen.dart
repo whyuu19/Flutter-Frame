@@ -301,7 +301,7 @@ class _EditorScreenState extends State<EditorScreen> {
       _playheadFrame = 0;
       _selectFirstClip();
     });
-    _scheduleAutosave();
+    await _writeCurrentProject(notify: false);
   }
 
   Future<void> _openProject() async {
