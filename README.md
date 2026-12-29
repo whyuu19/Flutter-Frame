@@ -84,6 +84,8 @@ The architecture is the foundation underneath the experience:
 
 ## Direction-change log
 
+- **2026-12-30:** Consolidated the latest Phase 3 device feedback into an expanded refinement backlog: video frame thumbnails in clips; track header hide/show and independent track visibility; tap-empty deselection; resizable Timeline; locked Preview viewport and unified object transform gestures; accurate aspect-ratio-preserving transforms; draggable contextual toolbar with Split/Delete; toolbar duplication audit (Trim vs Transform); Speed, Static Slow Motion, and Speed Curve UI; compact top area and workspace-first layout. New rule: minimize permanent UI chrome and maximize usable editing workspace without shrinking essential touch targets. Functional playback/retiming remains later-phase work; keyframe engine remains Phase 5.
+
 Record every meaningful product-direction change or clarification in this README in the same commit as the implementation/documentation change.
 
 - **2026-12-29:** CapCut-inspired workspace/UX with an independently implemented AbsentMotion-inspired rendering architecture; preview responsiveness and high-quality final export are separate operating modes over the same project model.
@@ -104,25 +106,56 @@ Record every meaningful product-direction change or clarification in this README
 
 ## Phase 3 refinement backlog
 
-The following items are user-requested Phase 3 editing-workspace requirements. Keep the work sequential and update both this README and `docs/ROADMAP.md` when scope or status changes.
+The following consolidated backlog records the user's latest on-device feedback. Treat it as the active Phase 3 scope; preserve completed implementation and fix regressions rather than rebuilding working areas. Optimize for a compact mobile workspace: reclaim vertical and horizontal space, avoid duplicate controls, keep touch targets usable, and prefer collapsible/contextual UI over permanently visible panels.
 
-1. Synchronize ruler labels and major/minor tick marks with timeline zoom and time scale.
-2. Allow vertical track reordering by long-pressing and dragging the track row itself; remove the dedicated side drag handle.
-3. Reduce/collapse the track-name gutter to preserve timeline width.
-4. Position the keyframe entry/control beside the playhead rather than reserving a permanent bottom-toolbar item. The functional keyframe system remains Phase 5 work.
-5. Add brief haptic feedback when clip/track dragging starts.
-6. Replace the generic toolbar with contextual actions that operate on the selected item.
-7. Implement real text editing: text content data, editing controls, and preview rendering instead of only creating an empty text track.
-8. Keep the pink playhead line thin and fixed at the horizontal center of the timeline viewport, aligned with the transport Play button. The ruler and all track rows must scroll together underneath it; the displayed frame follows the timeline position at the center. Do not enlarge the playhead hit target or use the line itself as a draggable scrub handle.
-9. Fix the crowded/overlapping top app-bar actions so every action remains reachable without visual collision.
-10. Add direct drag handles on each clip's left and right edges to trim or extend its duration. Preserve frame bounds, minimum duration, and source-media headroom; a clip edge must not extend past available source content.
-11. Add pinch-to-zoom and pan for the preview canvas as viewport navigation, independent from the selected object's transform.
-12. Allow direct manipulation of the selected object inside the preview canvas: move it and resize/scale it (and expose rotation where supported), writing changes to the shared project transform model. Canvas zoom must never change the object's actual transform.
-13. Remove the outer card/border frames around the preview and timeline sections and make both sections extend edge-to-edge across the available screen width. Keep only necessary internal spacing for content and touch controls; do not reintroduce outer side gutters or rounded enclosing boxes.
+### A. Timeline and tracks
+1. Synchronize ruler labels and major/minor ticks with timeline zoom.
+2. Keep a thin playhead fixed at the timeline viewport center, aligned with the Play control; ruler and tracks scroll beneath it.
+3. Support direct track-row reordering with haptic feedback at drag start.
+4. Make the track header compact and optionally hideable.
+5. Selecting a track must not hide unrelated tracks; selection and visibility are separate concepts.
+6. Tapping empty workspace clears the current track/clip/object selection.
+7. Show recognizable video frame thumbnails/filmstrip imagery inside video clips instead of plain color blocks. Reuse persisted thumbnails and use bounded/asynchronous extraction and caching; do not build playback as a prerequisite.
+8. Trim/extend clips by dragging their edges while respecting source bounds and minimum duration.
+9. Add a draggable `=`-style divider/handle to resize Timeline height.
+10. Keep Timeline and Preview edge-to-edge without outer cards or side gutters; retain only essential internal padding.
 
-**Implementation pass status (2026-12-30):** Centered playhead with synchronized ruler/track scrolling, adaptive ruler labels/ticks, edge-to-edge panels, app-bar overflow menu, clip-edge trim/extend handles, delayed track-row reorder with haptic feedback, preview zoom/pan, direct object movement/resizing/rotation, editable text persistence, a first-pass selection-aware toolbar, and a compact 64px track-name gutter are implemented in code. Added widget coverage for edge-to-edge workspace sizing, rotation persistence, and audio-context toolbar switching. CI and physical-device verification remain pending; contextual actions still need broader real-device UX validation.
+### B. Preview and transforms
+11. Lock the preview canvas/viewport against unintended movement or rotation while transforming an object.
+12. Unify object move, scale, and rotation under one clear gesture-aware transform control.
+13. Make the transform affordance visually quiet/translucent, uncluttered, sufficiently touchable, and separated from the Preview zoom control.
+14. Keep Preview viewport zoom/pan independent from object transforms.
+15. Make object movement geometrically accurate and straight; preserve aspect ratio during scaling unless free-distort mode is explicitly selected.
+16. Support direct manipulation of selected objects in Preview and persist transforms in the shared project model.
+17. Provide real text creation/editing and render the text in Preview.
 
-Terminology: a **track** is the horizontal lane; the colored rectangle inside it is a **clip**. Duration changes apply to the clip edges, not by stretching the track lane itself.
+### C. Contextual editing toolbar
+18. Show no clip toolbar when nothing is selected; reveal it when a clip is selected and dismiss it when selection is cleared.
+19. Adapt available actions to the selected clip/object type and state.
+20. Allow the toolbar to be dragged by the user, while avoiding obstruction of the selected clip and essential workspace.
+21. Move Split Clip and Delete Clip actions into the contextual toolbar.
+22. Audit all toolbar actions for duplicates, misleading labels, and overlapping behavior. Clarify Trim (clip boundaries) versus Transform (object geometry); remove redundant Trim/generic scissors duplicates while retaining one clear entry point per action.
+23. Preserve the currently accepted contextual-toolbar behavior while refining its contents and interaction.
+
+### D. Speed and slow-motion presentation
+24. Add a Speed UI entry and settings presentation.
+25. Add a Static Slow Motion UI flow for constant-speed slow motion.
+26. Add a Speed Curve UI with a visual curve/control presentation.
+27. Phase 3 requires presentation and cosmetic interaction only for these speed tools. Functional retiming, curve evaluation, playback, and rendering belong to later engine work.
+
+### E. Compact layout and remaining controls
+28. Fix crowded/overlapping top app-bar controls.
+29. Reduce wasted vertical space in the top area and prioritize usable Preview/Timeline workspace.
+30. Place the keyframe entry/control near the playhead rather than reserving a large permanent toolbar area; keyframe engine/interpolation remains Phase 5.
+31. Keep all controls discoverable without permanently consuming workspace; use contextual or collapsible presentation where appropriate.
+
+**Workspace-efficiency rule:** every new control must justify its screen-space cost. Prefer one gesture-aware transform affordance over several adjacent icons, contextual toolbars over permanent action rows, collapsible track headers, and a resizable Timeline. Do not shrink essential touch targets or compromise accessibility to save space.
+
+**Phase boundary:** video thumbnail presentation and its supporting bounded thumbnail extraction/cache are in Phase 3. Playback/frame scheduling is Phase 4; keyframe engine is Phase 5. Speed/slow-motion/curve UI may be cosmetic in Phase 3; functional retiming and rendered output are deferred to the appropriate engine phases.
+
+**Implementation status:** existing Phase 3 foundation and the rotation interaction fix are retained. CI #88 passed format, analysis, 42 tests, Debug APK build/upload, and Profile APK build/upload. User's latest device feedback identifies the refinements above as still open; do not mark Phase 3 complete until the revised checklist passes on-device and all required CI/build checks pass.
+
+Terminology: a **track** is the horizontal lane; a **clip** is the media/object block within it. Trimming changes clip source/time boundaries; transforming changes object geometry.
 
 ## Strict phase-by-phase execution policy
 
