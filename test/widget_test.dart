@@ -120,6 +120,9 @@ void main() {
 
     await tester.tap(find.text('Create New Project'));
     await tester.pumpAndSettle();
+    final projectNameField = tester.widget<TextField>(find.byType(TextField));
+    expect(projectNameField.autofocus, isFalse);
+    expect(projectNameField.focusNode?.hasFocus, isTrue);
     await tester.enterText(find.byType(TextField), 'Home draft');
     await tester.tap(find.text('Create'));
     await tester.pumpAndSettle();
