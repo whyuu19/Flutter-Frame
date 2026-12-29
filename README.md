@@ -69,3 +69,25 @@ Before using Flutter Frame, review the following documents:
 **Developer:** Fluttershy (Independent / Solo Developer)  
 **Contact:** fluttershygithub@gmail.com  
 **GitHub:** https://github.com/whyuu19
+
+## Roadmap at a glance
+
+Flutter-Frame has **9 phases total (Phase 0 through Phase 8)**:
+
+| Phase | Focus | Current status |
+|---|---|---|
+| 0 | Repository and build baseline | Complete |
+| 1 | Project model and timebase | Implementation complete; target-device acceptance pending |
+| 2 | Media library and import | Active priority; implementation, CI test diagnosis, and device verification remain |
+| 3 | CapCut-inspired editing workspace | Initial implementation in progress; refinement backlog preserved |
+| 4 | Playback and frame scheduling | Not started |
+| 5 | Animation and effect graph | Not started |
+| 6 | Native renderer and GPU resource management | Not started |
+| 7 | Audio and export pipeline | Not started |
+| 8 | Stabilization and performance | Not started |
+
+**Current execution order:** finish Phase 2 exit criteria first, then resume Phase 3 refinement, followed by Phases 4–8. Phase 3 work already present must be preserved; its refinement is paused, not discarded. See [the full roadmap](docs/ROADMAP.md) for scope, exit criteria, dependencies, and backlog.
+
+### Current keyboard responsiveness investigation
+
+A shared project-name dialog now manages its FocusNode explicitly and requests focus after its first frame, replacing implicit autofocus in the Home Screen Create Project and Editor New Composition flows. A widget assertion checks that the field receives focus. This is an initial, unverified responsiveness improvement: CI and real Android keyboard timing/position behavior must be checked before calling the issue fixed. It does not change the overall Phase 2 priority.
