@@ -18,24 +18,25 @@
 6. Stabilize the model/timebase before a large effect catalog.
 
 ## Phase 0 — Repository and build baseline
-**Status: COMPLETE.** CI run [52522500868](https://github.com/whyuu19/Flutter-Frame/actions/runs/52522500868) passed formatting, analysis, widget tests, Android debug APK build, and artifact upload. Android host scaffold is generated in CI using Flutter stable.
+**Status: COMPLETE.** CI run [52522500868](https://github.com/whyuu19/Flutter-Frame/actions/runs/52522500868) passed formatting, analysis, widget tests, Android debug APK build, and artifact upload.
 
 ## Phase 1 — Project model and timebase
 **Status: IN PROGRESS.**
 
-Initial implementation:
+Implemented:
 - Schema-versioned serializable project, track, clip, asset-reference, and transform models.
 - Integer frame positions as canonical time; rational frame rate stored as numerator/denominator.
-- Frame/duration conversion helpers.
-- Relationship validation for duplicate IDs, missing assets, and clips outside project duration.
-- Unit tests for frame math, JSON round-trip, schema rejection, and invalid relationships.
+- Frame/duration conversion helpers and relationship validation.
+- Filesystem project repository: JSON save/load/list/delete, project-ID path validation, validation before save and after load, temporary-file writes followed by same-directory rename.
+- Unit tests for frame math, JSON round-trip, schema rejection, invalid relationships, repository round-trip, replacement, missing projects, deletion, and path validation.
 
 Remaining:
-- Add explicit save/load storage repository and atomic persistence.
+- Connect the repository to an application documents directory and editor lifecycle.
 - Define migration handling before schema version 2.
 - Add deterministic timeline evaluation and media/source-range validation.
+- Exercise persistence through app restart on the target Android device.
 
-Exit criteria: projects save/load without data loss; seeking deterministically evaluates state; timeline math has automated tests.
+Exit criteria: projects save/load without data loss; seeking deterministically evaluates state; timeline math has automated tests; persistence is integrated with the app.
 
 ## Phase 2 — Media library and import
 Implement Android media picker integration, persisted URI access where supported, metadata extraction, thumbnails, and graceful missing-media handling. Avoid broad storage permission when picker flow is sufficient.
@@ -59,7 +60,7 @@ Add audio timeline/gain/mute/sync, device-aware export profiles, timestamp-order
 Add repeatable benchmark fixtures, p50/p95 frame latency, dropped-frame/export/RAM/thermal metrics, lifecycle and permission tests, diagnostics, migration regression, and published device-specific limitations.
 
 ## Dependency map
-```text
+\`\`\`text
 Phase 0 Build baseline
        |
 Phase 1 Project model + timebase
@@ -77,13 +78,13 @@ Phase 6 Native renderer/GPU resources
 Phase 7 Audio + export
        |
 Phase 8 Stabilization
-```
+\`\`\`
 
 ## Current status snapshot — 2026-12-29
 - **Complete:** Phase 0 CI/build baseline (run 52522500868).
-- **In progress:** Phase 1 project model/timebase foundation.
+- **In progress:** Phase 1 models, timebase, and filesystem repository foundation.
 - **Prototype only:** editor screen, preview artwork, transport controls, timeline mock, and tool strip.
-- **Not implemented:** media import, persistence repository, real timeline editing, video decoding/playback, native rendering, effect graph, keyframes, audio mixing, and export.
+- **Not implemented:** app-integrated persistence, media import, real timeline editing, video decoding/playback, native rendering, effect graph, keyframes, audio mixing, and export.
 
 ## Decision log
 - **2026-12-29:** CapCut-inspired workspace/UX with independently implemented AbsentMotion-inspired rendering architecture; preview responsiveness and final export quality use separate policies over one project model.
