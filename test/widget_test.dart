@@ -191,8 +191,7 @@ void main() {
     await tester.pump();
 
     await tester.tap(find.byTooltip('Media library'));
-    await tester.pump(const Duration(milliseconds: 400));
-    await tester.pump();
+    await tester.pumpAndSettle();
 
     expect(find.text('MEDIA LIBRARY'), findsOneWidget);
   }, timeout: const Timeout(Duration(seconds: 45)));
@@ -216,17 +215,18 @@ void main() {
     ]);
 
     await tester.pumpWidget(
-        MaterialApp(
-          home: EditorScreen(
-            repository: repository,
-            mediaImporter: importer,
-          ),
+      MaterialApp(
+        home: EditorScreen(
+          repository: repository,
+          mediaImporter: importer,
         ),
-      );
-      await tester.pump();
-      await tester.tap(find.byTooltip('Media library'));
-      await tester.pumpAndSettle();
-      expect(find.text('MEDIA LIBRARY'), findsOneWidget);
+      ),
+    );
+    await tester.pump();
+
+    await tester.tap(find.byTooltip('Media library'));
+    await tester.pumpAndSettle();
+    expect(find.text('MEDIA LIBRARY'), findsOneWidget);
 
     await tester.tap(find.text('Video'));
     await tester.pumpAndSettle();
@@ -237,13 +237,6 @@ void main() {
 
   testWidgets('media library places an imported asset on the timeline',
       (tester) async {
-    // The media sheet's Video action sits below the default 600px test
-    // viewport. Give this interaction test enough vertical room to hit it.
-    tester.view.physicalSize = const Size(800, 1000);
-    tester.view.devicePixelRatio = 1.0;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-
     final repository = _MemoryProjectStore();
     final importer = _FakeMediaImportService([
       AssetReference(
@@ -260,24 +253,22 @@ void main() {
       ),
     ]);
 
-    {
-      await tester.pumpWidget(
-        MaterialApp(
-          home: EditorScreen(
-            repository: repository,
-            mediaImporter: importer,
-          ),
+    await tester.pumpWidget(
+      MaterialApp(
+        home: EditorScreen(
+          repository: repository,
+          mediaImporter: importer,
         ),
-      );
-      await tester.pump();
+      ),
+    );
+    await tester.pump();
+
     await tester.tap(find.byTooltip('Media library'));
     await tester.pumpAndSettle();
     expect(find.text('MEDIA LIBRARY'), findsOneWidget);
 
-      await tester.tap(find.text('Video'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 100));
-      await tester.pump();
+    await tester.tap(find.text('Video'));
+    await tester.pumpAndSettle();
     expect(find.text('sample.mp4'), findsOneWidget);
 
     await tester.tap(find.byTooltip('Add to timeline'));
