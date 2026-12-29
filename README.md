@@ -93,7 +93,23 @@ Record every meaningful product-direction change or clarification in this README
 - **2026-12-30:** User feedback backlog for the next Phase 3 UX pass: synchronize ruler labels/ticks with zoom; allow track reordering by long-pressing the track row itself instead of a separate handle; reduce/collapse track-name header width; move keyframe controls beside the playhead; add brief haptic feedback at drag start; build a contextual editing toolbar; and implement editable text content instead of creating an empty text track.
 - **2026-12-30:** User explicitly directed that Phase 2 must be completed before continuing Phase 3 refinement. Phase 3 UX feedback remains preserved as backlog. The media picker now supports multiple selections in one session, and schema-v1 migration plus imported-metadata persistence have dedicated tests.
 - **2026-12-30:** Reconfirmed and expanded the non-negotiable product direction: AbsentMotion is the architecture/engineering reference; CapCut is the visual design and editing-experience reference. These roles are separate, and the detailed rules and phase mapping are documented in the dedicated section below.
+- **2026-12-30:** User directed strict sequential phase execution: complete each phase's documented scope and exit criteria before starting the next; later-phase work stays deferred, and CI success does not replace required device acceptance.
 - **2026-12-30:** Resume Phase 2 before expanding Phase 3: import video, image, and audio into an app-private project media library, persist metadata/thumbnail references, and make imported assets placeable on the model-driven timeline. Keep the Phase 3 UX backlog intact; do not treat it as Phase 2 scope.
+
+## Strict phase-by-phase execution policy
+
+**The project must follow the roadmap phases in order. Do not start implementation work belonging to a later phase while the current phase is still open.** A later-phase feature request is recorded as backlog unless it is required to complete or validate the current phase.
+
+For every phase:
+1. Review its documented scope, dependencies, and exit criteria before implementation.
+2. Audit the existing code and tests to identify what is implemented, partial, mocked, missing, or broken.
+3. Implement only work within the active phase; fix regressions in their originating phase.
+4. Run formatting, static analysis, automated tests, and Android build checks.
+5. Perform the required real-device acceptance checks where specified.
+6. Update this README and `docs/ROADMAP.md` with evidence and remaining gaps.
+7. Advance only after every exit criterion for the active phase is demonstrated. CI success alone does not replace device acceptance.
+
+Current execution gate: Phase 2 must be completed first. Then complete Phase 3 and its exit criteria. Only after Phase 3 is accepted may Phase 4 playback/frame scheduling begin. Continue the same gate for Phases 5–8. Preserve existing work and backlog; do not silently discard or relabel incomplete work as complete.
 
 ## Current phase
 
