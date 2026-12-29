@@ -169,7 +169,7 @@ void main() {
     final saved = await repository.load(projects.single);
     expect(saved!.tracks.first.clips, hasLength(1));
   });
-  testWidgets('preview workspace is edge-to-edge and exposes object rotation',
+  testWidgets('preview workspace exposes unified object transform gestures',
       (tester) async {
     final repository = _MemoryProjectStore();
     await tester.pumpWidget(
@@ -193,17 +193,21 @@ void main() {
       closeTo(screenWidth, 0.1),
     );
 
-    final rotationHandle =
-        find.byKey(const ValueKey('preview-object-rotation-handle'));
-    expect(rotationHandle, findsOneWidget);
-    await tester.drag(rotationHandle, const Offset(35, 0));
+    expect(
+      find.byKey(const ValueKey('preview-unified-transform-control')),
+      findsOneWidget,
+    );
+    expect(find.byTooltip('Zoom preview in'), findsOneWidget);
+    expect(find.byTooltip('Zoom preview out'), findsOneWidget);
+
+    final object = find.byKey(const ValueKey('preview-selected-object'));
+    await tester.drag(object, const Offset(35, 12));
     await tester.pump(const Duration(milliseconds: 800));
     final ids = await repository.listProjectIds();
     expect(ids, hasLength(1));
     final saved = await repository.load(ids.single);
     expect(saved, isNotNull);
-    expect(saved!.tracks.first.clips.first.transform.rotationDegrees,
-        isNot(0));
+    expect(saved!.tracks.first.clips.first.transform.x, isNot(0));
   });
 
   testWidgets('bottom toolbar adapts to the selected track type',
