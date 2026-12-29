@@ -1575,6 +1575,8 @@ class _EditorScreenState extends State<EditorScreen> {
                   transformationController: _previewTransformationController,
                   minScale: 0.5,
                   maxScale: 4,
+                  panEnabled: false,
+                  scaleEnabled: true,
                   boundaryMargin: const EdgeInsets.all(120),
                   child: Container(
                     decoration: const BoxDecoration(
