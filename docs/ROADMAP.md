@@ -144,7 +144,7 @@ Exit criteria and evidence:
 - **Acceptance detail:** the user confirmed the persistence test included an explicit app force-stop followed by relaunch, and the project plus imported media remained available. The process-restart acceptance is therefore confirmed passed.
 
 ## Phase 3 — CapCut-inspired editing workspace
-**Status: REFINEMENT IMPLEMENTATION ACTIVE.** Phase 1 and Phase 2 acceptance remain confirmed passed. Phase 3 now includes contextual Split/Delete, hide-on-deselect, empty-area deselection, Timeline resizing, aspect-ratio-safe object transforms, UI-only speed panels, collapsible headers, Preview pan lock, unified one-/two-finger object gestures, stored video thumbnail tiles, independent Preview zoom buttons, a compact app bar, and a draggable toolbar grip. CI #101 passed format, analysis, tests, Debug APK build/upload, and Profile APK build/upload. CI #102 exposed an outdated rotation-handle assertion; CI #106 exposed a toolbar-position assertion issue. The tests were corrected in `712957b` and `4f61ba4`. Preview zoom controls were moved outside the transformed canvas in `6b62825`; `22fa8e3` fixes its overlay layout; `f82cca2` scopes object gestures to Transform mode. CI #111 was cancelled during tests; user-cancelled runs are intentional and are not investigated or rerun. Later validation and physical-device acceptance remain pending.
+**Status: REFINEMENT IMPLEMENTATION ACTIVE.** Phase 1 and Phase 2 acceptance remain confirmed passed. Phase 3 now includes contextual Split/Delete, hide-on-deselect, empty-area deselection, Timeline resizing, aspect-ratio-safe object transforms, UI-only speed panels, collapsible headers, Preview pan lock, unified one-/two-finger object gestures, stored video thumbnail tiles, independent Preview zoom buttons, a compact app bar, and a draggable toolbar grip. CI #101 passed format, analysis, tests, Debug APK build/upload, and Profile APK build/upload. CI #102's obsolete rotation-handle assertion and CI #106's toolbar-position assertion were corrected in `712957b` and `4f61ba4`. Preview zoom controls sit outside the scaled canvas (`6b62825`); `22fa8e3` fixes the overlay layout; `f82cca2` scopes object gestures to Transform mode; `4edeb26` tests move/scale/rotate gestures; `c24f8ed` makes the toolbar draggable on both axes within bounds. CI #112 passed Format, Analyze, and Test, then was intentionally cancelled during Debug APK build. User-cancelled runs are intentional and are not investigated or rerun. Latest validation and physical-device acceptance remain pending.
 
 Implemented foundation:
 - Shared model-driven timeline for clip selection/move/split/trim/delete.
@@ -171,7 +171,7 @@ This is the consolidated scope from the latest user device review. Preserve work
 #### Preview and transforms
 11. Prevent unintended Preview canvas movement/rotation while manipulating an object. Preview panning and gesture zoom are disabled; explicit Preview zoom buttons control viewport magnification independently.
 12. Consolidate object move, scale, and rotation into one gesture-aware transform control. The selected object now supports one-finger move and two-finger scale/rotate gestures through one recognizer.
-13. Use a quiet/translucent, uncluttered affordance with adequate touch target, separated from viewport zoom. A compact translucent transform glyph identifies the selected-object gesture surface.
+13. Use a quiet/translucent, uncluttered affordance with adequate touch target, separated from viewport zoom. A compact translucent transform glyph identifies the selected-object gesture surface. Gesture tests cover one-finger movement and two-finger scaling/rotation.
 14. Preview viewport zoom remains independent through dedicated zoom controls; object gestures are not consumed by the viewport.
 15. Keep movement accurate/straight and preserve object aspect ratio unless free-distort is explicitly selected. Current unified gesture scales both axes uniformly.
 16. Directly manipulate selected objects and persist geometry in the shared project model.
@@ -180,7 +180,7 @@ This is the consolidated scope from the latest user device review. Preserve work
 #### Contextual toolbar
 18. Hide clip toolbar when nothing is selected; show it for selected clips and dismiss on deselection.
 19. Adapt actions to selected clip/object type and state.
-20. Toolbar is user-draggable and must avoid obscuring the selected clip or essential workspace. A compact drag grip now allows vertical repositioning within a bounded range; verify usability and overlap on-device.
+20. Toolbar is user-draggable and must avoid obscuring the selected clip or essential workspace. A compact drag grip now allows bounded horizontal and vertical repositioning; verify usability and overlap on-device.
 21. Move Split Clip and Delete Clip into the contextual toolbar.
 22. Audit toolbar actions for duplicates, unclear labels, and overlap. Trim edits clip boundaries; Transform edits object geometry. Remove redundant Trim/scissors entry points while keeping one clear action per operation.
 23. Preserve the accepted contextual-toolbar foundation; refine contents and interaction without unnecessary redesign.
