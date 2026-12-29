@@ -1828,20 +1828,6 @@ class _EditorScreenState extends State<EditorScreen> {
                         onPressed: _showInspector,
                         icon: const Icon(Icons.tune_rounded, size: 17),
                       ),
-                    IconButton(
-                      tooltip: 'Split clip',
-                      visualDensity: VisualDensity.compact,
-                      onPressed: _splitSelectedClip,
-                      icon: const Icon(Icons.content_cut_rounded, size: 17),
-                    ),
-                    IconButton(
-                      tooltip: 'Delete clip',
-                      visualDensity: VisualDensity.compact,
-                      onPressed: _selectedClipId == null
-                          ? null
-                          : _deleteSelectedClip,
-                      icon: const Icon(Icons.delete_outline_rounded, size: 17),
-                    ),
                     PopupMenuButton<TrackKind>(
                       tooltip: 'Add track',
                       icon: const Icon(Icons.add_rounded, size: 19),
@@ -2162,6 +2148,15 @@ class _EditorScreenState extends State<EditorScreen> {
                               _seekTimelineAtContentX(
                             details.localPosition.dx,
                           ),
+                          onTap: () {
+                            if (_selectedTrackId != null ||
+                                _selectedClipId != null) {
+                              setState(() {
+                                _selectedTrackId = null;
+                                _selectedClipId = null;
+                              });
+                            }
+                          },
                           child: Container(
                             decoration: const BoxDecoration(
                               border: Border(
@@ -2321,11 +2316,17 @@ class _EditorScreenState extends State<EditorScreen> {
   Widget _toolBar() {
     final selectedTrack = _findTrack(_selectedTrackId);
     final selectedClip = _findClip(_selectedTrackId, _selectedClipId);
-    final isText = selectedTrack?.kind == TrackKind.text;
-    final isAudio = selectedTrack?.kind == TrackKind.audio;
+    if (selectedTrack == null || selectedClip == null) {
+      return const SizedBox.shrink();
+    }
+
+    final isText = selectedTrack.kind == TrackKind.text;
+    final isAudio = selectedTrack.kind == TrackKind.audio;
     final tools = <(String, IconData)>[
+      ('Split', Icons.content_cut_rounded),
+      ('Delete', Icons.delete_outline_rounded),
+      ('Trim', Icons.tune_rounded),
       ('Transform', Icons.open_with_rounded),
-      if (selectedClip != null) ('Trim', Icons.tune_rounded),
       (isText ? 'Edit text' : 'Text', Icons.title_rounded),
       if (isAudio)
         ('Audio', Icons.graphic_eq_rounded)
@@ -2333,76 +2334,88 @@ class _EditorScreenState extends State<EditorScreen> {
         ('Effects', Icons.auto_awesome_rounded),
       ('Layers', Icons.layers_outlined),
     ];
+
     return Container(
-      height: 70,
+      height: 62,
       decoration: const BoxDecoration(
         color: _panel,
         border: Border(top: BorderSide(color: Colors.white10)),
       ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-        children: tools.map((tool) {
-          final selected = _activeTool == tool.$1;
-          return InkWell(
-            key: tool.$1 == 'Edit text' || tool.$1 == 'Text'
-                ? const ValueKey('editor-text-action')
-                : ValueKey('editor-tool-' + tool.$1.toLowerCase()),
-            onTap: () {
-              setState(() => _activeTool = tool.$1);
-              switch (tool.$1) {
-                case 'Transform':
-                case 'Trim':
-                  _showInspector();
-                  break;
-                case 'Edit text':
-                case 'Text':
-                  _editSelectedText();
-                  break;
-                case 'Audio':
-                  _showMessage(
-                    'Audio controls and waveform editing are planned for Phase 7.',
-                  );
-                  break;
-                case 'Effects':
-                  _showMessage(
-                    'Effect graph and effect controls are planned for Phase 5.',
-                  );
-                  break;
-                case 'Layers':
-                  if (_selectedTrackId != null) {
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: tools.map((tool) {
+            final selected = _activeTool == tool.$1;
+            return InkWell(
+              key: tool.$1 == 'Edit text' || tool.$1 == 'Text'
+                  ? const ValueKey('editor-text-action')
+                  : ValueKey('editor-tool-' + tool.$1.toLowerCase()),
+              onTap: () {
+                setState(() => _activeTool = tool.$1);
+                switch (tool.$1) {
+                  case 'Split':
+                    _splitSelectedClip();
+                    break;
+                  case 'Delete':
+                    _deleteSelectedClip();
+                    break;
+                  case 'Trim':
+                    _showInspector();
+                    break;
+                  case 'Transform':
+                    // Direct manipulation handles stay on the preview.
+                    // This action selects transform mode without opening the
+                    // clip inspector, keeping it distinct from Trim.
+                    break;
+                  case 'Edit text':
+                  case 'Text':
+                    _editSelectedText();
+                    break;
+                  case 'Audio':
+                    _showMessage(
+                      'Audio controls and waveform editing are planned for Phase 7.',
+                    );
+                    break;
+                  case 'Effects':
+                    _showMessage(
+                      'Effect graph and effect controls are planned for Phase 5.',
+                    );
+                    break;
+                  case 'Layers':
                     _renameSelectedTrack(_selectedTrackId!);
-                  } else {
-                    _showMessage('Pilih track pada timeline untuk mengelolanya.');
-                  }
-                  break;
-              }
-            },
-            child: SizedBox(
-              width: 66,
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(
-                    tool.$2,
-                    size: 20,
-                    color: selected ? _accent : Colors.white54,
-                  ),
-                  const SizedBox(height: 5),
-                  Text(
-                    tool.$1,
-                    style: TextStyle(
-                      fontSize: 9,
-                      color: selected ? Colors.white : Colors.white54,
+                    break;
+                }
+              },
+              child: SizedBox(
+                width: 64,
+                height: 62,
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(
+                      tool.$2,
+                      size: 19,
+                      color: selected ? _accent : Colors.white54,
                     ),
-                  ),
-                ],
+                    const SizedBox(height: 4),
+                    Text(
+                      tool.$1,
+                      style: TextStyle(
+                        fontSize: 9,
+                        color: selected ? Colors.white : Colors.white54,
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ),
-          );
-        }).toList(),
+            );
+          }).toList(),
+        ),
       ),
     );
   }
+
   Color _trackColor(TrackKind kind) {
     return switch (kind) {
       TrackKind.text => const Color(0xFF8B7CFF),
