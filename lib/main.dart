@@ -137,26 +137,26 @@ class _EditorScreenState extends State<EditorScreen> {
   }
 
   Future<void> _newProject() async {
-    final controller = TextEditingController(text: 'Untitled composition');
+    var draftName = 'Untitled composition';
     final name = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('New composition'),
         content: TextField(
-          controller: controller,
           autofocus: true,
           decoration: const InputDecoration(labelText: 'Project name'),
+          onChanged: (value) => draftName = value,
+          onSubmitted: (value) => Navigator.pop(context, value.trim()),
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
           FilledButton(
-            onPressed: () => Navigator.pop(context, controller.text.trim()),
+            onPressed: () => Navigator.pop(context, draftName.trim()),
             child: const Text('Create'),
           ),
         ],
       ),
     );
-    controller.dispose();
     if (name == null || name.isEmpty) return;
     await _saveProject();
     setState(() {

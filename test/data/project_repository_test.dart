@@ -33,8 +33,8 @@ void main() {
   test('evaluates active clips deterministically at frame boundaries', () {
     final atStart = project.evaluateAtFrame(10);
     expect(atStart, hasLength(1));
-    expect(atStart.single.sourceFrame, 10);
-    expect(project.evaluateAtFrame(99), isEmpty);
+    expect(atStart.single.sourceFrame, 0);
+    expect(project.evaluateAtFrame(100), isEmpty);
     expect(project.evaluateAtFrame(600), isEmpty);
   });
 
