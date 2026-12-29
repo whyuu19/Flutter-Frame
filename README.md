@@ -51,11 +51,9 @@ flutter run
 
 ## Roadmap
 
-1. Editor shell and editable timeline.
-2. Project/layer/keyframe model and persistence.
-3. Real media import and playback preview.
-4. Effects and keyframe interpolation.
-5. Rendering and export pipeline.
-6. Performance profiling and device-specific optimization.
+Development is organized into dependency-ordered phases: build baseline, project model/timebase, media import, editing workspace, playback/frame scheduling, animation/effect graph, native renderer/GPU resource management, audio/export, and stabilization.
+
+See [docs/ROADMAP.md](docs/ROADMAP.md) for goals, implementation tasks, exit criteria, current status, and the dependency map. A phase is not marked complete until its exit criteria are demonstrated.
+
 
 No cloud API key is required for the initial editor shell.
