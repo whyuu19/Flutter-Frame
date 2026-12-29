@@ -169,10 +169,10 @@ This is the consolidated scope from the latest user device review. Preserve work
 10. Preview and Timeline remain edge-to-edge, without outer frames/side gutters and with only essential internal padding.
 
 #### Preview and transforms
-11. Prevent unintended Preview canvas movement/rotation while manipulating an object. Preview panning and gesture zoom are disabled; explicit Preview zoom buttons control viewport magnification independently.
+11. Prevent unintended Preview canvas movement/rotation while manipulating an object. Preview is locked by default; an explicit Pan mode enables viewport movement only when requested. Gesture zoom remains disabled.
 12. Consolidate object move, scale, and rotation into one gesture-aware transform control. The selected object now supports one-finger move and two-finger scale/rotate gestures through one recognizer.
 13. Use a quiet/translucent, uncluttered affordance with adequate touch target, separated from viewport zoom. A compact translucent transform glyph identifies the selected-object gesture surface. Gesture tests cover one-finger movement and two-finger scaling/rotation using raw pointer positions and stable global coordinates. Gesture tests cover one-finger movement and two-finger scaling/rotation.
-14. Preview viewport zoom remains independent through dedicated zoom controls; object gestures are not consumed by the viewport.
+14. Preview viewport pan is available only through the explicit Pan mode; zoom remains on dedicated controls. Neither is conflated with object transforms.
 15. Keep movement accurate/straight and preserve object aspect ratio unless free-distort is explicitly selected. Current unified gesture scales both axes uniformly.
 16. Directly manipulate selected objects and persist geometry in the shared project model.
 17. Real text creation/editing with text rendered in Preview.
