@@ -36,10 +36,10 @@ Remaining:
 Schema policy: schema v1 projects migrate forward to v2 with defaults for newly introduced asset metadata fields. Unknown future versions remain rejected.
 
 ## Phase 2 — Media library and import
-**Status: IN PROGRESS — implement and verify this phase before declaring it complete.**
+**Status: ACTIVE PRIORITY — implementation and device verification in progress. Phase 3 expansion is paused until this phase meets its exit criteria.**
 
 Scope:
-- Android system document picker for video, image, and audio, supporting multiple selections.
+- Android system document picker for video, image, and audio, supporting multiple selections in one picker session.
 - Copy imports into app-private per-project media storage so selected files do not depend on temporary picker/cache locations.
 - Extract available metadata: duration, dimensions, file size, MIME type, frame rate, audio sample rate/channels, and codec where supported.
 - Generate/persist video thumbnails and preserve available image/audio artwork.
@@ -120,4 +120,6 @@ Phase 8 Stabilization
 - **2026-12-30:** Begin Phase 3 ahead of Phase 2 completion by implementing model-driven timeline editing against placeholder clips. Real media-backed clips remain gated on Phase 2 picker/import work.
 - **2026-12-30:** Add vertical track reordering and continuous pinch-to-zoom; CI covers model reorder, widget reorder, and pinch gestures.
 - **2026-12-30:** Record user-requested Phase 3 refinement backlog: zoom-synchronized ruler ticks; direct row drag without a separate handle; compact track header; keyframe controls near playhead; haptic drag feedback; contextual toolbar; editable text content.
+- **2026-12-30:** User explicitly set Phase 2 as the active priority and asked to finish its exit criteria before resuming Phase 3 refinement. Phase 3 feedback remains backlog, not discarded.
+- **2026-12-30:** Media picker configured for multi-selection; add schema-v1-to-v2 migration and imported-metadata round-trip tests.
 - **2026-12-30:** Return to Phase 2 before expanding Phase 3: implement Android SAF-based video/image/audio import, app-private persistence, metadata/thumbnails, project library, and timeline placement.
