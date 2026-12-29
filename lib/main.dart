@@ -37,7 +37,7 @@ class EditorScreen extends StatefulWidget {
   const EditorScreen({super.key, this.repository});
 
   /// Optional repository injection keeps project lifecycle testable.
-  final ProjectRepository? repository;
+  final ProjectStore? repository;
 
   @override
   State<EditorScreen> createState() => _EditorScreenState();
@@ -47,7 +47,7 @@ class _EditorScreenState extends State<EditorScreen> {
   double _duration = 15.0;
   bool _storageReady = false;
   bool _storageBusy = false;
-  late ProjectRepository _repository;
+  late ProjectStore _repository;
   String _projectId = '';
   String _projectName = 'Untitled composition';
   double _playhead = 2.4;

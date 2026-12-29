@@ -2,11 +2,20 @@ import 'dart:io';
 
 import '../domain/project_model.dart';
 
+/// Storage contract used by the editor and replaceable in tests.
+abstract interface class ProjectStore {
+  Future<void> save(EditorProject project);
+  Future<EditorProject?> load(String projectId);
+  Future<List<String>> listProjectIds();
+  Future<bool> delete(String projectId);
+}
+
 /// Stores each project as a versioned JSON document in an app-owned directory.
-class ProjectRepository {
+class ProjectRepository implements ProjectStore {
   ProjectRepository({required this.directory});
   final Directory directory;
 
+  @override
   Future<void> save(EditorProject project) async {
     final errors = project.validate();
     if (errors.isNotEmpty) {
@@ -27,6 +36,7 @@ class ProjectRepository {
   }
 
   /// Returns null when the project does not exist.
+  @override
   Future<EditorProject?> load(String projectId) async {
     _validateProjectId(projectId);
     final file = _projectFile(projectId);
@@ -42,6 +52,7 @@ class ProjectRepository {
     return project;
   }
 
+  @override
   Future<List<String>> listProjectIds() async {
     if (!await directory.exists()) return const [];
     final ids = <String>[];
@@ -61,6 +72,7 @@ class ProjectRepository {
     return ids;
   }
 
+  @override
   Future<bool> delete(String projectId) async {
     _validateProjectId(projectId);
     final file = _projectFile(projectId);
