@@ -10,6 +10,7 @@ import '../data/media_import_service.dart';
 import '../data/project_repository.dart';
 import '../domain/project_model.dart';
 import '../domain/timeline_editing.dart';
+import '../widgets/project_name_dialog.dart';
 
 class EditorScreen extends StatefulWidget {
   const EditorScreen({
@@ -274,28 +275,9 @@ class _EditorScreenState extends State<EditorScreen> {
   }
 
   Future<void> _newProject() async {
-    var draftName = 'Untitled composition';
-    final name = await showDialog<String>(
+    final name = await showProjectNameDialog(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('New composition'),
-        content: TextField(
-          autofocus: true,
-          decoration: const InputDecoration(labelText: 'Project name'),
-          onChanged: (value) => draftName = value,
-          onSubmitted: (value) => Navigator.pop(context, value.trim()),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, draftName.trim()),
-            child: const Text('Create'),
-          ),
-        ],
-      ),
+      title: 'New composition',
     );
     if (name == null || name.trim().isEmpty || !mounted) return;
     await _saveProject();
