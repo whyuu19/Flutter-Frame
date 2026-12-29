@@ -6,6 +6,17 @@ import 'package:path_provider/path_provider.dart';
 
 import '../domain/project_model.dart';
 
+typedef MediaFilesPicker = Future<List<PlatformFile>> Function({
+  required FileType type,
+});
+
+typedef MediaMetadataReader = Future<Metadata?> Function(
+  String path, {
+  required bool createThumbnail,
+});
+
+typedef DocumentsDirectoryProvider = Future<Directory> Function();
+
 /// Media import contract keeps picker/platform I/O replaceable in widget tests.
 abstract interface class MediaImportService {
   Future<List<AssetReference>> pickAndImport({
@@ -20,6 +31,30 @@ abstract interface class MediaImportService {
 /// into app-private storage so project assets do not depend on temporary cache
 /// files or broad shared-storage permissions.
 class FileSystemMediaImportService implements MediaImportService {
+  FileSystemMediaImportService({
+    MediaFilesPicker? picker,
+    MediaMetadataReader? metadataReader,
+    DocumentsDirectoryProvider? documentsDirectoryProvider,
+  })  : _picker = picker ?? _pickFromPlatform,
+        _metadataReader = metadataReader ?? _readPlatformMetadata,
+        _documentsDirectoryProvider =
+            documentsDirectoryProvider ?? getApplicationDocumentsDirectory;
+
+  final MediaFilesPicker _picker;
+  final MediaMetadataReader _metadataReader;
+  final DocumentsDirectoryProvider _documentsDirectoryProvider;
+
+  static Future<List<PlatformFile>> _pickFromPlatform({
+    required FileType type,
+  }) =>
+      FilePicker.pickFiles(type: type);
+
+  static Future<Metadata?> _readPlatformMetadata(
+    String path, {
+    required bool createThumbnail,
+  }) =>
+      MediaMetadata.read(path, createThumbnail: createThumbnail);
+
   @override
   Future<List<AssetReference>> pickAndImport({
     required String projectId,
@@ -40,99 +75,145 @@ class FileSystemMediaImportService implements MediaImportService {
       TrackKind.audio => FileType.audio,
       _ => throw ArgumentError('Only video, image, and audio can be imported.'),
     };
-    // file_picker v13 selects multiple files by default; the legacy
+    // file_picker v13 uses pickFiles() for multi-selection. The old
     // allowMultiple/withData arguments were removed in v13.
-    final pickedFiles = await FilePicker.pickFiles(type: fileType);
+    final pickedFiles = await _picker(type: fileType);
     if (pickedFiles.isEmpty) return const [];
 
-    final documents = await getApplicationDocumentsDirectory();
+    final documents = await _documentsDirectoryProvider();
     final mediaDirectory = Directory(
-      '${documents.path}/flutter_frame/media/$projectId',
+      documents.path + '/flutter_frame/media/' + projectId,
     );
-    await mediaDirectory.create(recursive: true);
+    final directoryExisted = await mediaDirectory.exists();
+    final createdFiles = <File>[];
 
-    final imported = <AssetReference>[];
-    for (var index = 0; index < pickedFiles.length; index++) {
-      final picked = pickedFiles[index];
-      final sourcePath = picked.path;
-      if (sourcePath == null || sourcePath.isEmpty) {
-        throw FileSystemException(
-          'The selected media file has no readable local path.',
-          picked.name,
+    try {
+      await mediaDirectory.create(recursive: true);
+      final imported = <AssetReference>[];
+
+      for (var index = 0; index < pickedFiles.length; index++) {
+        final picked = pickedFiles[index];
+        final sourcePath = picked.path;
+        if (sourcePath == null || sourcePath.isEmpty) {
+          throw FileSystemException(
+            'The selected media file has no readable local path.',
+            picked.name,
+          );
+        }
+
+        final extension = _safeExtension(picked.extension);
+        final idBase =
+            'asset_' + DateTime.now().microsecondsSinceEpoch.toString() +
+            '_' + index.toString();
+        var assetId = idBase;
+        var collision = 0;
+        while (await File(
+          mediaDirectory.path + '/' + assetId + '.' + extension,
+        ).exists()) {
+          collision++;
+          assetId = idBase + '_' + collision.toString();
+        }
+
+        final destination = File(
+          mediaDirectory.path + '/' + assetId + '.' + extension,
+        );
+        // Register the target before copying so a partial copy is also removed
+        // if the underlying filesystem reports an error.
+        createdFiles.add(destination);
+        await File(sourcePath).copy(destination.path);
+        final fileSizeBytes = await destination.length();
+
+        Metadata? metadata;
+        try {
+          metadata = await _metadataReader(
+            destination.path,
+            createThumbnail: kind == TrackKind.video,
+          );
+        } catch (_) {
+          // Unsupported codecs/formats must not block importing the source.
+          // Keep the original and fall back to its name and file size.
+        }
+
+        final duration = metadata?.duration;
+        final durationFrames = duration == null
+            ? null
+            : _durationToFrames(
+                duration,
+                frameRateNumerator,
+                frameRateDenominator,
+              );
+        final imageMetadata = metadata?.imageMetadata;
+        final thumbnailData = imageMetadata?.data;
+        String? thumbnailUri;
+
+        if (kind == TrackKind.image) {
+          // The metadata plugin exposes a standalone image's own bytes.
+          // Reuse the imported image instead of writing a duplicate copy.
+          thumbnailUri = destination.path;
+        } else if (thumbnailData != null && thumbnailData.isNotEmpty) {
+          final thumbnailExtension = _safeExtension(imageMetadata?.type);
+          final thumbnail = File(
+            mediaDirectory.path + '/' + assetId + '_thumb.' +
+                thumbnailExtension,
+          );
+          createdFiles.add(thumbnail);
+          await thumbnail.writeAsBytes(thumbnailData, flush: true);
+          thumbnailUri = thumbnail.path;
+        }
+
+        final width = kind == TrackKind.image
+            ? imageMetadata?.width
+            : metadata?.videoWidth;
+        final height = kind == TrackKind.image
+            ? imageMetadata?.height
+            : metadata?.videoHeight;
+
+        imported.add(
+          AssetReference(
+            id: assetId,
+            uri: destination.path,
+            kind: kind,
+            displayName: picked.name,
+            durationFrames: durationFrames,
+            durationMilliseconds: duration?.inMilliseconds,
+            width: width,
+            height: height,
+            fileSizeBytes: fileSizeBytes,
+            mimeType: _mimeType(extension),
+            thumbnailUri: thumbnailUri,
+            frameRate: metadata?.frameRate,
+            sampleRate: metadata?.sampleRate,
+            audioChannels: metadata?.audioChannels,
+            codec: kind == TrackKind.video
+                ? metadata?.videoCodec
+                : metadata?.audioCodec,
+          ),
         );
       }
-      final extension = _safeExtension(picked.extension);
-      final assetId =
-          'asset_${DateTime.now().microsecondsSinceEpoch}_$index';
-      final destination = File(
-        '${mediaDirectory.path}/$assetId.$extension',
-      );
-      await File(sourcePath).copy(destination.path);
-      final fileSizeBytes = await destination.length();
 
-      Metadata? metadata;
-      try {
-        metadata = await MediaMetadata.read(
-          destination.path,
-          createThumbnail: kind == TrackKind.video,
-        );
-      } catch (_) {
-        // Some uncommon codecs or image formats may not expose metadata.
-        // Keep the imported file and fall back to basic name/size information.
+      return imported;
+    } catch (_) {
+      // Treat one picker session as a single import batch. Never leave copied
+      // files behind without project asset references if a later item fails.
+      for (final file in createdFiles.reversed) {
+        try {
+          if (await file.exists()) await file.delete();
+        } catch (_) {
+          // Preserve the original import error; cleanup is best-effort.
+        }
       }
-
-      final duration = metadata?.duration;
-      final durationFrames = duration == null
-          ? null
-          : _durationToFrames(
-              duration,
-              frameRateNumerator,
-              frameRateDenominator,
-            );
-      final imageMetadata = metadata?.imageMetadata;
-      String? thumbnailUri;
-      final thumbnailData = imageMetadata?.data;
-      if (thumbnailData != null && thumbnailData.isNotEmpty) {
-        final thumbnailExtension = _safeExtension(imageMetadata?.type);
-        final thumbnail = File(
-          '${mediaDirectory.path}/${assetId}_thumb.$thumbnailExtension',
-        );
-        await thumbnail.writeAsBytes(thumbnailData, flush: true);
-        thumbnailUri = thumbnail.path;
-      } else if (kind == TrackKind.image) {
-        thumbnailUri = destination.path;
+      if (!directoryExisted) {
+        try {
+          if (await mediaDirectory.exists() &&
+              await mediaDirectory.list().isEmpty) {
+            await mediaDirectory.delete();
+          }
+        } catch (_) {
+          // Parent storage folders may remain; they are safe to reuse.
+        }
       }
-
-      final width = kind == TrackKind.image
-          ? imageMetadata?.width
-          : metadata?.videoWidth;
-      final height = kind == TrackKind.image
-          ? imageMetadata?.height
-          : metadata?.videoHeight;
-
-      imported.add(
-        AssetReference(
-          id: assetId,
-          uri: destination.path,
-          kind: kind,
-          displayName: picked.name,
-          durationFrames: durationFrames,
-          durationMilliseconds: duration?.inMilliseconds,
-          width: width,
-          height: height,
-          fileSizeBytes: fileSizeBytes,
-          mimeType: _mimeType(extension, kind),
-          thumbnailUri: thumbnailUri,
-          frameRate: metadata?.frameRate,
-          sampleRate: metadata?.sampleRate,
-          audioChannels: metadata?.audioChannels,
-          codec: kind == TrackKind.video
-              ? metadata?.videoCodec
-              : metadata?.audioCodec,
-        ),
-      );
+      rethrow;
     }
-    return imported;
   }
 
   int _durationToFrames(Duration duration, int numerator, int denominator) {
@@ -147,7 +228,7 @@ class FileSystemMediaImportService implements MediaImportService {
     return RegExp(r'^[a-z0-9]{1,8}$').hasMatch(clean) ? clean : 'bin';
   }
 
-  String _mimeType(String extension, TrackKind kind) {
+  String _mimeType(String extension) {
     const common = {
       'mp4': 'video/mp4',
       'm4v': 'video/x-m4v',
@@ -169,11 +250,6 @@ class FileSystemMediaImportService implements MediaImportService {
       'ogg': 'audio/ogg',
       'opus': 'audio/opus',
     };
-    return common[extension] ?? switch (kind) {
-      TrackKind.video => 'video/$extension',
-      TrackKind.image => 'image/$extension',
-      TrackKind.audio => 'audio/$extension',
-      _ => 'application/octet-stream',
-    };
+    return common[extension] ?? 'application/octet-stream';
   }
 }
