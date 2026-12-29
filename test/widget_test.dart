@@ -262,7 +262,7 @@ void main() {
     } finally {
       await tempDirectory.delete(recursive: true);
     }
-  });
+  }, timeout: const Timeout(Duration(seconds: 45)));
 
   testWidgets('timeline supports pinch zoom in and out', (tester) async {
     final repository = _MemoryProjectStore();
