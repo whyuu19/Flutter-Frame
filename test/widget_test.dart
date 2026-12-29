@@ -199,6 +199,13 @@ void main() {
 
   testWidgets('media library imports and displays a selected asset',
       (tester) async {
+    // The media sheet's Video action sits below the default 600px test
+    // viewport. Give this interaction test enough vertical room to hit it.
+    tester.view.physicalSize = const Size(800, 1000);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
     final repository = _MemoryProjectStore();
     final importer = _FakeMediaImportService([
       AssetReference(
@@ -242,6 +249,13 @@ void main() {
 
   testWidgets('media library places an imported asset on the timeline',
       (tester) async {
+    // The media sheet's Video action sits below the default 600px test
+    // viewport. Give this interaction test enough vertical room to hit it.
+    tester.view.physicalSize = const Size(800, 1000);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
     final repository = _MemoryProjectStore();
     final importer = _FakeMediaImportService([
       AssetReference(
