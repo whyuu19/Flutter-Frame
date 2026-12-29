@@ -1639,6 +1639,9 @@ class _EditorScreenState extends State<EditorScreen> {
                                           'preview-selected-object',
                                         ),
                                         onScaleStart: (_) {
+                                          if (_activeTool != 'Transform') {
+                                            return;
+                                          }
                                           _beginObjectDrag();
                                           _objectGestureStartTransform =
                                               _findClip(
@@ -1646,10 +1649,17 @@ class _EditorScreenState extends State<EditorScreen> {
                                             _selectedClipId,
                                           )?.transform;
                                         },
-                                        onScaleUpdate: _applyObjectGesture,
+                                        onScaleUpdate: (details) {
+                                          if (_activeTool == 'Transform') {
+                                            _applyObjectGesture(details);
+                                          }
+                                        },
                                         onScaleEnd: (_) {
-                                          _objectGestureStartTransform = null;
-                                          _finishObjectDrag();
+                                          if (_objectGestureStartTransform !=
+                                              null) {
+                                            _objectGestureStartTransform = null;
+                                            _finishObjectDrag();
+                                          }
                                         },
                                         child: Container(
                                           constraints: const BoxConstraints(
