@@ -173,9 +173,14 @@ void main() {
       (tester) async {
     final repository = _MemoryProjectStore();
     await tester.pumpWidget(
-      MaterialApp(home: EditorScreen(repository: repository)),
+      MaterialApp(
+        home: EditorScreen(
+          repository: repository,
+          autoSaveNewProject: true,
+        ),
+      ),
     );
-    await tester.pump();
+    await tester.pumpAndSettle();
 
     final screenWidth = tester.view.physicalSize.width /
         tester.view.devicePixelRatio;
