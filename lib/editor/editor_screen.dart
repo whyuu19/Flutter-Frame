@@ -82,8 +82,11 @@ class _EditorScreenState extends State<EditorScreen> {
       _playheadFrame.clamp(0, _durationFrames).toInt();
   double get _timelineScaleWidth =>
       math.max(1.0, _timelineLaneWidth * _timelineZoom).toDouble();
+  static const double _timelineGutterWidth = 64;
+
   double get _timelineCenterOffset =>
-      math.max(0.0, (_timelineLaneWidth - 76) / 2).toDouble();
+      math.max(0.0, (_timelineLaneWidth - _timelineGutterWidth) / 2)
+          .toDouble();
   double get _timelineContentWidth =>
       _timelineLaneWidth + _timelineScaleWidth;
 
@@ -666,6 +669,21 @@ class _EditorScreenState extends State<EditorScreen> {
     );
   }
 
+  void _rotateSelectedObject(double deltaDx) {
+    final clip = _findClip(_selectedTrackId, _selectedClipId);
+    if (clip == null) return;
+    final transform = clip.transform;
+    _updateSelectedTransform(
+      TransformData(
+        x: transform.x,
+        y: transform.y,
+        scaleX: transform.scaleX,
+        scaleY: transform.scaleY,
+        rotationDegrees: transform.rotationDegrees + deltaDx * 0.8,
+        opacity: transform.opacity,
+      ),
+    );
+  }
   void _finishObjectDrag() {
     final before = _objectDragBefore;
     _objectDragBefore = null;
@@ -1636,6 +1654,36 @@ class _EditorScreenState extends State<EditorScreen> {
                                       ),
                                       Positioned(
                                         right: -9,
+                                        top: -9,
+                                        child: GestureDetector(
+                                          key: const ValueKey(
+                                            'preview-object-rotation-handle',
+                                          ),
+                                          onPanStart: (_) => _beginObjectDrag(),
+                                          onPanUpdate: (details) =>
+                                              _rotateSelectedObject(details.delta.dx),
+                                          onPanEnd: (_) => _finishObjectDrag(),
+                                          child: Container(
+                                            width: 18,
+                                            height: 18,
+                                            decoration: BoxDecoration(
+                                              color: const Color(0xFF64C7B8),
+                                              border: Border.all(
+                                                color: Colors.white,
+                                                width: 1.2,
+                                              ),
+                                              shape: BoxShape.circle,
+                                            ),
+                                            child: const Icon(
+                                              Icons.rotate_right_rounded,
+                                              size: 12,
+                                              color: Colors.black87,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                      Positioned(
+                                        right: -9,
                                         bottom: -9,
                                         child: GestureDetector(
                                           key: const ValueKey(
@@ -1723,7 +1771,7 @@ class _EditorScreenState extends State<EditorScreen> {
     final selected = _findTrack(_selectedTrackId);
     return LayoutBuilder(
       builder: (context, constraints) {
-        const gutterWidth = 76.0;
+        const gutterWidth = _timelineGutterWidth;
         _timelineLaneWidth =
             math.max(90.0, constraints.maxWidth - 16 - gutterWidth)
                 .toDouble();
@@ -2265,12 +2313,17 @@ class _EditorScreenState extends State<EditorScreen> {
 
   Widget _toolBar() {
     final selectedTrack = _findTrack(_selectedTrackId);
+    final selectedClip = _findClip(_selectedTrackId, _selectedClipId);
     final isText = selectedTrack?.kind == TrackKind.text;
+    final isAudio = selectedTrack?.kind == TrackKind.audio;
     final tools = <(String, IconData)>[
       ('Transform', Icons.open_with_rounded),
-      ('Trim', Icons.tune_rounded),
+      if (selectedClip != null) ('Trim', Icons.tune_rounded),
       (isText ? 'Edit text' : 'Text', Icons.title_rounded),
-      ('Effects', Icons.auto_awesome_rounded),
+      if (isAudio)
+        ('Audio', Icons.graphic_eq_rounded)
+      else
+        ('Effects', Icons.auto_awesome_rounded),
       ('Layers', Icons.layers_outlined),
     ];
     return Container(
@@ -2286,7 +2339,7 @@ class _EditorScreenState extends State<EditorScreen> {
           return InkWell(
             key: tool.$1 == 'Edit text' || tool.$1 == 'Text'
                 ? const ValueKey('editor-text-action')
-                : null,
+                : ValueKey('editor-tool-' + tool.$1.toLowerCase()),
             onTap: () {
               setState(() => _activeTool = tool.$1);
               switch (tool.$1) {
@@ -2297,6 +2350,11 @@ class _EditorScreenState extends State<EditorScreen> {
                 case 'Edit text':
                 case 'Text':
                   _editSelectedText();
+                  break;
+                case 'Audio':
+                  _showMessage(
+                    'Audio controls and waveform editing are planned for Phase 7.',
+                  );
                   break;
                 case 'Effects':
                   _showMessage(
@@ -2338,7 +2396,6 @@ class _EditorScreenState extends State<EditorScreen> {
       ),
     );
   }
-
   Color _trackColor(TrackKind kind) {
     return switch (kind) {
       TrackKind.text => const Color(0xFF8B7CFF),

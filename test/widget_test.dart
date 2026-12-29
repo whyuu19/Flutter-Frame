@@ -169,6 +169,54 @@ void main() {
     final saved = await repository.load(projects.single);
     expect(saved!.tracks.first.clips, hasLength(1));
   });
+  testWidgets('preview workspace is edge-to-edge and exposes object rotation',
+      (tester) async {
+    final repository = _MemoryProjectStore();
+    await tester.pumpWidget(
+      MaterialApp(home: EditorScreen(repository: repository)),
+    );
+    await tester.pump();
+
+    final screenWidth = tester.view.physicalSize.width /
+        tester.view.devicePixelRatio;
+    expect(
+      tester.getRect(find.byKey(const ValueKey('preview-workspace'))).width,
+      closeTo(screenWidth, 0.1),
+    );
+    expect(
+      tester.getRect(find.byKey(const ValueKey('timeline-gesture-surface'))).width,
+      closeTo(screenWidth, 0.1),
+    );
+
+    final rotationHandle =
+        find.byKey(const ValueKey('preview-object-rotation-handle'));
+    expect(rotationHandle, findsOneWidget);
+    await tester.drag(rotationHandle, const Offset(35, 0));
+    await tester.pump(const Duration(milliseconds: 800));
+    final ids = await repository.listProjectIds();
+    expect(ids, hasLength(1));
+    final saved = await repository.load(ids.single);
+    expect(saved, isNotNull);
+    expect(saved!.tracks.first.clips.first.transform.rotationDegrees,
+        isNot(0));
+  });
+
+  testWidgets('bottom toolbar adapts to the selected track type',
+      (tester) async {
+    final repository = _MemoryProjectStore();
+    await tester.pumpWidget(
+      MaterialApp(home: EditorScreen(repository: repository)),
+    );
+    await tester.pump();
+    expect(find.text('Edit text'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Add track'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Add audio track'));
+    await tester.pumpAndSettle();
+    expect(find.text('Audio'), findsOneWidget);
+    expect(find.byKey(const ValueKey('editor-tool-audio')), findsOneWidget);
+  });
   testWidgets('track rows reorder after a long press on the row',
       (tester) async {
     final repository = _MemoryProjectStore();
