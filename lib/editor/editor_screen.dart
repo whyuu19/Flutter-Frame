@@ -4121,6 +4121,8 @@ class _EditorScreenState extends State<EditorScreen>
       );
       return;
     }
+    final transitionFrom = from;
+    final transitionTo = to;
 
     showModalBottomSheet<void>(
       context: context,
@@ -4158,7 +4160,7 @@ class _EditorScreenState extends State<EditorScreen>
                     Navigator.pop(sheetContext);
                     final duration = math.min(
                       15,
-                      math.min(from.durationFrames, to.durationFrames),
+                      math.min(transitionFrom.durationFrames, transitionTo.durationFrames),
                     );
                     final next = TimelineEditing.addTransition(
                       _project,
@@ -4166,8 +4168,8 @@ class _EditorScreenState extends State<EditorScreen>
                       transition: TimelineTransition(
                         id: 'transition_' +
                             DateTime.now().microsecondsSinceEpoch.toString(),
-                        fromClipId: from.id,
-                        toClipId: to.id,
+                        fromClipId: transitionFrom.id,
+                        toClipId: transitionTo.id,
                         durationFrames: math.max(1, duration),
                         preset: preset,
                       ),
