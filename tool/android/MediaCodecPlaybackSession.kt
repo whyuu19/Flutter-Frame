@@ -21,7 +21,8 @@ internal class MediaCodecPlaybackSession private constructor(
     val durationUs: Long,
     val sourceWidth: Int,
     val sourceHeight: Int,
-    val rotationDegrees: Int
+    val rotationDegrees: Int,
+    initialFrameFloorUs: Long
 ) : AutoCloseable {
     companion object {
         private const val MAX_FRAME_WAIT_MS = 1_500L
@@ -88,22 +89,24 @@ internal class MediaCodecPlaybackSession private constructor(
                     extractor.seekTo(targetTimeUs, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
                 }
 
-                codec = try {
+                val createdCodec = try {
                     MediaCodec.createDecoderByType(mime)
                 } catch (error: Exception) {
                     throw IllegalArgumentException("No Android decoder is available for $mime.", error)
                 }
-                codec.configure(videoFormat, null, null, 0)
-                codec.start()
+                codec = createdCodec
+                createdCodec.configure(videoFormat, null, null, 0)
+                createdCodec.start()
                 codecStarted = true
 
                 return MediaCodecPlaybackSession(
                     extractor = extractor,
-                    codec = codec,
+                    codec = createdCodec,
                     durationUs = durationUs,
                     sourceWidth = width,
                     sourceHeight = height,
-                    rotationDegrees = rotation
+                    rotationDegrees = rotation,
+                    initialFrameFloorUs = targetTimeUs
                 )
             } catch (error: Throwable) {
                 if (codec != null) {
@@ -129,6 +132,7 @@ internal class MediaCodecPlaybackSession private constructor(
     private var inputEosQueued = false
     private var extractorExhausted = false
     private var outputEos = false
+    private var firstFrameNotBeforeUs: Long? = initialFrameFloorUs
     private var closed = false
 
     /**
@@ -188,15 +192,19 @@ internal class MediaCodecPlaybackSession private constructor(
                     var encoded: Map<String, Any>? = null
                     try {
                         if (bufferInfo.size > 0 && bufferInfo.presentationTimeUs >= 0L) {
-                            encoded = MediaCodecFrameDecoder.encodeOutputFrame(
-                                codec = codec,
-                                outputIndex = outputIndex,
-                                presentationTimeUs = bufferInfo.presentationTimeUs,
-                                maxWidth = maxWidth,
-                                maxHeight = maxHeight,
-                                jpegQuality = jpegQuality,
-                                rotationDegrees = rotationDegrees
-                            )
+                            val frameFloor = firstFrameNotBeforeUs
+                            if (frameFloor == null || bufferInfo.presentationTimeUs >= frameFloor) {
+                                encoded = MediaCodecFrameDecoder.encodeOutputFrame(
+                                    codec = codec,
+                                    outputIndex = outputIndex,
+                                    presentationTimeUs = bufferInfo.presentationTimeUs,
+                                    maxWidth = maxWidth,
+                                    maxHeight = maxHeight,
+                                    jpegQuality = jpegQuality,
+                                    rotationDegrees = rotationDegrees
+                                )
+                                firstFrameNotBeforeUs = null
+                            }
                         }
                         if (bufferInfo.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) {
                             outputEos = true
@@ -237,6 +245,7 @@ internal class MediaCodecPlaybackSession private constructor(
         inputEosQueued = false
         extractorExhausted = false
         outputEos = false
+        firstFrameNotBeforeUs = targetTimeUs
     }
 
     override fun close() {
