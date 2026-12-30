@@ -867,7 +867,11 @@ void main() {
           find.byKey(const ValueKey('timeline-track-scroll-video-track'));
       final categoryTrackList = find.descendant(
         of: find.byKey(const ValueKey('timeline-category-track-list')),
-        matching: find.byType(Scrollable),
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is Scrollable &&
+              widget.axisDirection == AxisDirection.down,
+        ),
       ).first;
       await tester.scrollUntilVisible(
         mainVideoLane,
