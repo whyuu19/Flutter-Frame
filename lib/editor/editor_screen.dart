@@ -1723,7 +1723,7 @@ class _EditorScreenState extends State<EditorScreen> {
       final mediaPath = evaluated.track.kind == TrackKind.image
           ? asset.uri
           : asset.thumbnailUri;
-      if (mediaPath != null && File(mediaPath).existsSync()) {
+      if (mediaPath != null) {
         media = Image.file(
           File(mediaPath),
           fit: BoxFit.contain,
@@ -1978,7 +1978,10 @@ class _EditorScreenState extends State<EditorScreen> {
     final selectedClip = _findClip(_selectedTrackId, _selectedClipId);
     final transform = selectedClip?.transform ?? const TransformData();
     final evaluatedLayers = _project.evaluateAtFrame(_safePlayhead);
+    final selectedAsset = _findAsset(selectedClip?.assetId);
     final selectedMediaIsActive = selectedClip != null &&
+        selectedAsset != null &&
+        selectedAsset.kind == selectedTrack?.kind &&
         (selectedTrack?.kind == TrackKind.video ||
             selectedTrack?.kind == TrackKind.image) &&
         evaluatedLayers.any((entry) => entry.clip.id == selectedClip.id);
