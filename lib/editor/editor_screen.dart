@@ -4006,6 +4006,45 @@ class _EditorScreenState extends State<EditorScreen>
                           ),
                         );
                       }),
+                      ...track.transitions.map((transition) {
+                        final fromClip = track.clips
+                            .where((clip) => clip.id == transition.fromClipId)
+                            .firstOrNull;
+                        if (fromClip == null) {
+                          return const SizedBox.shrink();
+                        }
+                        final cutX = centerOffset +
+                            fromClip.endFrame /
+                                _durationFrames *
+                                scaleWidth;
+                        return Positioned(
+                          left: cutX - 11,
+                          top: rowHeight / 2 - 11,
+                          width: 22,
+                          height: 22,
+                          child: Tooltip(
+                            message: '${transition.preset} transition',
+                            child: Container(
+                              key: ValueKey(
+                                'timeline-transition-${transition.id}',
+                              ),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFE9E6FF),
+                                borderRadius: BorderRadius.circular(5),
+                                border: Border.all(
+                                  color: const Color(0xFF9B8BFF),
+                                  width: 1.2,
+                                ),
+                              ),
+                              child: const Icon(
+                                Icons.compare_arrows_rounded,
+                                color: Color(0xFF5B4BC2),
+                                size: 15,
+                              ),
+                            ),
+                          ),
+                        );
+                      }),
                       ],
                     ),
                   ),
@@ -4016,6 +4055,104 @@ class _EditorScreenState extends State<EditorScreen>
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  void _showTransitionPanel() {
+    final trackId = _primaryVideoTrackId;
+    final track = _findTrack(trackId);
+    if (track == null) {
+      _showMessage('Import a main video clip before adding transitions.');
+      return;
+    }
+    final clips = [...track.clips]
+      ..sort((a, b) => a.startFrame.compareTo(b.startFrame));
+    final selectedIndex =
+        clips.indexWhere((clip) => clip.id == _selectedClipId);
+    TimelineClip? from;
+    TimelineClip? to;
+    if (selectedIndex >= 0 && selectedIndex + 1 < clips.length) {
+      final current = clips[selectedIndex];
+      final next = clips[selectedIndex + 1];
+      if (current.endFrame == next.startFrame) {
+        from = current;
+        to = next;
+      }
+    }
+    if (from == null &&
+        selectedIndex > 0 &&
+        clips[selectedIndex - 1].endFrame == clips[selectedIndex].startFrame) {
+      from = clips[selectedIndex - 1];
+      to = clips[selectedIndex];
+    }
+    if (from == null || to == null) {
+      _showMessage(
+        'Place two main-video clips back-to-back, then select one to add a transition.',
+      );
+      return;
+    }
+
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: const Color(0xFF1D1C26),
+      builder: (sheetContext) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(18, 16, 18, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'VIDEO TRANSITIONS',
+                style: TextStyle(
+                  fontWeight: FontWeight.w900,
+                  letterSpacing: 1.2,
+                ),
+              ),
+              const SizedBox(height: 6),
+              const Text(
+                'Transitions are stored independently from clip animations.',
+                style: TextStyle(color: Colors.white54, fontSize: 11),
+              ),
+              const SizedBox(height: 12),
+              for (final preset in const [
+                'Dissolve',
+                'Fade through black',
+                'Wipe',
+              ])
+                ListTile(
+                  leading: const Icon(Icons.compare_arrows_rounded),
+                  title: Text(preset),
+                  subtitle: const Text('Between adjacent main-video clips'),
+                  onTap: () {
+                    Navigator.pop(sheetContext);
+                    final duration = math.min(
+                      15,
+                      math.min(from!.durationFrames, to!.durationFrames),
+                    );
+                    final next = TimelineEditing.addTransition(
+                      _project,
+                      trackId: track.id,
+                      transition: TimelineTransition(
+                        id: 'transition_' +
+                            DateTime.now().microsecondsSinceEpoch.toString(),
+                        fromClipId: from!.id,
+                        toClipId: to!.id,
+                        durationFrames: math.max(1, duration),
+                        preset: preset,
+                      ),
+                    );
+                    if (next.encode() == _project.encode()) {
+                      _showMessage('A transition already exists at this cut.');
+                    } else {
+                      _applyEdit(next);
+                    }
+                  },
+                ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -4262,6 +4399,7 @@ class _EditorScreenState extends State<EditorScreen>
     return switch (category) {
       'edit' => [
           ('Split', Icons.content_cut_rounded),
+          ('Transitions', Icons.compare_arrows_rounded),
           ('Volume', Icons.volume_up_rounded),
           ('Animations', Icons.animation_rounded),
           ('Effects', Icons.auto_awesome_rounded),
@@ -4387,6 +4525,9 @@ class _EditorScreenState extends State<EditorScreen>
         break;
       case 'Speed':
         _showSpeedPanel('Speed');
+        break;
+      case 'Transitions':
+        _showTransitionPanel();
         break;
       case 'Object':
         setState(() => _activeTool = 'Transform');
