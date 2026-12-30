@@ -211,19 +211,28 @@ void main() {
     expect(transformControl.width, closeTo(36, 0.1));
     expect(transformControl.right, greaterThan(selectedObject.right));
     expect(transformControl.bottom, greaterThan(selectedObject.bottom));
-    expect(transformControl.center.dx, closeTo(selectedObject.right, 0.1));
-    expect(transformControl.center.dy, closeTo(selectedObject.bottom, 0.1));
+    // Move the control 4px beyond the object's corner, but keep its full
+    // visible surface inside the 56px listener so every visible pixel is hit.
+    expect(
+      transformControl.center.dx,
+      closeTo(selectedObject.right + 4, 0.1),
+    );
+    expect(
+      transformControl.center.dy,
+      closeTo(selectedObject.bottom + 4, 0.1),
+    );
     final transformHandle =
         find.byKey(const ValueKey('preview-transform-handle-hitbox'));
     final transformHandleRect = tester.getRect(transformHandle);
-    expect(selectedObject.contains(transformHandleRect.center), isTrue);
+    expect(transformHandleRect.contains(transformControl.topLeft), isTrue);
+    expect(transformHandleRect.contains(transformControl.bottomRight), isTrue);
     expect(
-      selectedObject.right - transformHandleRect.center.dx,
-      closeTo(24, 0.1),
+      transformHandleRect.center.dx,
+      closeTo(transformControl.center.dx, 0.1),
     );
     expect(
-      selectedObject.bottom - transformHandleRect.center.dy,
-      closeTo(24, 0.1),
+      transformHandleRect.center.dy,
+      closeTo(transformControl.center.dy, 0.1),
     );
     await tester.tap(transformHandle);
     await tester.pump();
