@@ -80,7 +80,7 @@ The architecture is the foundation underneath the experience:
 - **Phase 7:** Build audio and export as controlled pipelines using the same project/effect definitions as preview.
 - **Phase 8:** Validate the complete architecture and CapCut-inspired workflow with device benchmarks, lifecycle tests, recovery tests, and usability checks.
 
-**Priority rule:** Phase 3 passed its earlier checkpoint and is now reopened for a targeted repair checkpoint: Preview selection/empty-state behavior, vertical track reordering alongside horizontal timeline scrolling, and track deletion. Preserve the accepted Phase 3 implementation; do not reset or rewrite the phase. Complete this repair checkpoint and its CI/device regression before resuming the persistent-decoder diagnostic harness in Phase 4.
+**Priority rule:** Phase 3 is reopened for targeted editor regressions, including Preview/track UX repairs and the latest Timeline correction: horizontal clip movement must be pointer-following without clip snapping, the fixed playhead snaps to clip starts/ends while scrubbing, and all category-lane clips must be draggable from anywhere inside the clip. Preserve accepted work; do not reset the phase. Complete CI and Xiaomi 12 regression before resuming the persistent-decoder diagnostic harness in Phase 4.
 
 ## Direction-change log
 
