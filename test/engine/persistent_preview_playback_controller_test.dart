@@ -135,6 +135,11 @@ void main() {
       expect(controller.snapshot.receivedFrames, greaterThanOrEqualTo(2));
       expect(positions, isNotEmpty);
 
+      await controller.seekToFrame(6);
+      expect(controller.isRunning, isTrue);
+      expect(source.calls.where((call) => call == 'open'), hasLength(1));
+      expect(source.calls, contains('seek'));
+
       await controller.stop();
       expect(source.closed, isTrue);
       expect(preview.isPersistentPlaybackClip('clip-a'), isFalse);
