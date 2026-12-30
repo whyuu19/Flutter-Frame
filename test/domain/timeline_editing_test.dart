@@ -218,6 +218,33 @@ void main() {
     expect(split, isNull);
   });
 
+  test('moves only one split clip into a new adjacent track', () {
+    final split = TimelineEditing.splitClip(
+      _project(),
+      trackId: 'track',
+      clipId: 'clip',
+      splitFrame: 90,
+      newClipId: 'clip-right',
+    )!;
+    final layered = TimelineEditing.moveClipToNewTrack(
+      split,
+      trackId: 'track',
+      clipId: 'clip-right',
+      newTrackId: 'track-layer',
+      newTrackName: 'Text • Layer 2',
+      insertAbove: true,
+    );
+
+    expect(layered.tracks, hasLength(2));
+    expect(layered.tracks.first.id, 'track-layer');
+    expect(layered.tracks.first.clips.single.id, 'clip-right');
+    expect(layered.tracks.last.id, 'track');
+    expect(layered.tracks.last.clips.single.id, 'clip');
+    expect(layered.tracks.last.clips.single.startFrame, 30);
+    expect(layered.assets.single.id, 'asset');
+    expect(layered.validate(), isEmpty);
+  });
+
   test('deletes a clip but preserves its track', () {
     final deleted = TimelineEditing.deleteClip(
       _project(),
