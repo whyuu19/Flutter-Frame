@@ -37,8 +37,7 @@ void main() {
       final firstTicket = provider.tickets.single;
 
       controller.synchronize(project: project, timelineFrame: 1);
-      final secondTicket = provider.tickets.last;
-      expect(provider.tickets, hasLength(2));
+      expect(provider.tickets, hasLength(1));
       expect(firstTicket.cancellation.isCancelled, isTrue);
 
       final staleFrame = _TestDecodedFrame();
@@ -46,6 +45,8 @@ void main() {
       await Future<void>.delayed(Duration.zero);
       expect(staleFrame.disposed, isTrue);
       expect(controller.frameForClip('clip-video'), isNull);
+      expect(provider.tickets, hasLength(2));
+      final secondTicket = provider.tickets.last;
 
       final currentFrame = _TestDecodedFrame();
       provider.complete(secondTicket, currentFrame);
