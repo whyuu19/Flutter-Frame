@@ -1005,7 +1005,11 @@ class _EditorScreenState extends State<EditorScreen>
     if (bestDistance > toleranceFrames) {
       return (proposedStartFrame, null);
     }
-    return (snappedStart.clamp(0, _durationFrames).toInt(), guideFrame);
+    final safeStart = snappedStart.clamp(0, _durationFrames).toInt();
+    return (
+      safeStart,
+      safeStart == snappedStart ? guideFrame : null,
+    );
   }
 
   void _moveClipDuringDrag(
