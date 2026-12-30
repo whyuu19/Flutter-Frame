@@ -745,10 +745,9 @@ void main() {
     await tester.pumpAndSettle();
 
     final handle = find.byWidgetPredicate(
-      (widget) => widget.key is ValueKey<String> &&
-          (widget.key! as ValueKey<String>).value.startsWith(
-            'track-reorder-handle-',
-          ),
+      (widget) =>
+          widget is ReorderableDelayedDragStartListener &&
+          widget.index == 0,
     );
     final gesture = await tester.startGesture(tester.getCenter(handle));
     await tester.pump(const Duration(milliseconds: 650));

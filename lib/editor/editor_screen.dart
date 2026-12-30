@@ -421,8 +421,12 @@ class _EditorScreenState extends State<EditorScreen>
         _findClip(_selectedTrackId, _selectedClipId) != null) {
       return;
     }
-    // A selected track with no selected clip is a valid track-only state.
-    _selectedClipId = null;
+    // Undo/redo can invalidate a previously selected split/deleted clip.
+    // Restore selection inside the same track; an intentional track-only
+    // state remains null until the user explicitly selects a clip.
+    _selectedClipId = selectedTrack.clips.isEmpty
+        ? null
+        : selectedTrack.clips.first.id;
   }
 
   void _scheduleAutosave() {
@@ -2158,8 +2162,9 @@ class _EditorScreenState extends State<EditorScreen>
     final selectedGeneratedVisualIsActive = selectedClip != null &&
         selectedTrackRendersGeneratedVisual &&
         evaluatedLayers.any((entry) => entry.clip.id == selectedClip.id);
-    final showSelectedPreviewObject = selectedClip != null &&
-        (selectedMediaIsActive || selectedGeneratedVisualIsActive);
+    // Media clips render their own selected surface in _previewMediaLayer;
+    // only generated text/shape objects use the fallback selected-object layer.
+    final showSelectedPreviewObject = selectedGeneratedVisualIsActive;
     final showEmptyPreviewPrompt = selectedTrack == null &&
         selectedClip == null &&
         !hasActiveVisualMedia;
