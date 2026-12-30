@@ -28,6 +28,7 @@ class _FakePlaybackSource implements PersistentPlaybackFrameSource {
   bool closed = false;
   int nextIndex = 0;
   int? blockAtIndex;
+  int? endAfterIndex;
   Completer<AndroidPlaybackFrameResult?>? blockedPull;
 
   @override
@@ -49,6 +50,9 @@ class _FakePlaybackSource implements PersistentPlaybackFrameSource {
     calls.add('next');
     if (cancellation.isCancelled) return null;
     final index = nextIndex++;
+    if (endAfterIndex == index) {
+      return const AndroidPlaybackFrameResult(isEndOfStream: true);
+    }
     if (blockAtIndex == index) {
       blockedPull = Completer<AndroidPlaybackFrameResult?>();
       return blockedPull!.future;
@@ -174,6 +178,34 @@ void main() {
       preview.dispose();
     });
 
+    test('stops the scheduler cleanly when the persistent decoder reaches EOS', () async {
+      final source = _FakePlaybackSource()..endAfterIndex = 0;
+      final preview = PreviewFrameController(frameProvider: _NoopFrameProvider());
+      final controller = PersistentPreviewPlaybackController(
+        source: source,
+        preview: preview,
+        onPosition: (_) {},
+      );
+
+      await controller.start(
+        clipId: 'clip-eos',
+        assetId: 'asset-eos',
+        clipEndFrame: 20,
+        initialTimelineFrame: 0,
+        sourceFrameAtStart: 0,
+        frameRateNumerator: 30,
+        frameRateDenominator: 1,
+        projectDurationFrames: 60,
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(controller.snapshot.isAtEndOfStream, isTrue);
+      expect(controller.isRunning, isFalse);
+
+      await controller.stop();
+      expect(source.closed, isTrue);
+      controller.dispose();
+      preview.dispose();
+    });
     test('stop cancels the in-flight pull and releases the session', () async {
       final source = _FakePlaybackSource()..blockAtIndex = 0;
       final preview = PreviewFrameController(frameProvider: _NoopFrameProvider());
