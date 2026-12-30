@@ -274,7 +274,8 @@ class PreviewFrameController extends ChangeNotifier {
       if (evicted == null) break;
       final releasedBytes = evicted.frame.estimatedBytes;
       evicted.dispose();
-      residentBytes = (residentBytes - releasedBytes).clamp(0, residentBytes);
+      residentBytes -= releasedBytes;
+      if (residentBytes < 0) residentBytes = 0;
       _metrics.recordEvicted();
     }
     _metrics.setResidentFrameBytes(residentBytes);
