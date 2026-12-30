@@ -517,24 +517,27 @@ Phase 8 Stabilization
 - [ ] Selecting the primary video clip keeps the full composition overview visible and shows video-clip-specific tools.
 - [ ] Selecting an overlay/audio/text/effect/caption/filter clip focuses only the primary video row plus that category's complete track collection and shows the matching clip tools.
 - [ ] The left track-gutter icons are category navigation controls, not duplicate drag grips.
-- [ ] Clip dragging remains horizontal within its own lane; vertical clip drag must not create a track or move a clip into another category.
+- [ ] Long-press horizontal movement changes clip time; long-press vertical movement moves a clip only to a compatible lane of the same category. It must never transfer a clip across categories.
 - [ ] Empty categories display a clear empty state while preserving the primary video row and the category subtoolbar.
 - [ ] Verify category navigation, track grouping, clip selection, Split/Delete/Undo/Redo, horizontal clip movement and trimming on Xiaomi 12 before accepting Phase 3.
 
 
-## Phase 3 — Main-video-first Timeline with compact category lanes (2026-12-31)
+## Phase 3 — Main-video-first Timeline, compact lanes and magnetic alignment (2026-12-31)
 
-- [ ] Timeline overview places the dedicated Main Video row at the **top**.
-- [ ] Focused category views place Main Video at the **top**, followed by only the selected category's lanes.
+- [ ] Timeline overview places the dedicated Main Video row at the **top**; focused category views keep it at the top for timing context.
 - [ ] A visible divider separates the Main Video row from all category lanes.
-- [ ] Category lane height is 33px (half the former 66px); the Main Video row stays 78px.
-- [ ] Vertical clip-to-lane drag uses the compact 33px lane extent and continues to target only another lane in the same category.
+- [ ] Main Video row height is **47px**, a 40% reduction from 78px; category lane height remains 33px.
+- [ ] Every category lane supports horizontal long-press clip movement and vertical long-press movement to a compatible lane in the same category; mixed media kinds in Overlay must not block compatible lane targets.
+- [ ] Same-lane clips never overlap after horizontal movement, start/end trimming, insertion, or lane reparenting. Adjacent edges may touch exactly.
+- [ ] Timeline magnetic snapping aligns clip starts/ends with other clip edges, the playhead, and minor ruler divisions within a 10px visual tolerance; show a hairline guide at the active snap point.
+- [ ] Ruler baseline and tick marks are pure white and 0.5px hairlines; major/minor tick positions and frame/time calculations remain unchanged.
+- [ ] Preview object translation magnetically snaps its horizontal/vertical centre to the canvas centre within a 10px screen-space tolerance; show matching centre guides and a CENTER marker only when both axes align.
 - [ ] Preview composition remains separate from Timeline row order: paint Main Video first, then overlay media, adjustments, effects/shapes and text, so Main Video remains the bottom/background visual layer.
 - [ ] Adding Text, Captions, Effects, Filters, Audio, Overlay or media reuses the first lane with a free time interval; only clips that overlap require another lane.
 - [ ] Reparenting between lines preserves clip transform and source/time metadata. Main Video remains on its dedicated, non-reparentable row.
 - [ ] Still-image clips can extend beyond nominal asset duration; source-timed video/audio remain constrained by their source duration.
 - [ ] Main-video transitions are separate persisted objects between adjacent main-video clips, displayed as tokens and distinguished from clip animations.
 - [ ] Preserve keyframe placement and ruler major/minor tick calculations; reduce lane height without changing either.
-- [ ] Verify row order, divider, compact lane geometry, overlapping/non-overlapping clips, lane movement, no Preview transform jumps, image stretching, transitions, undo/redo and Xiaomi 12 layout before Phase 3 acceptance.
+- [ ] Verify row order, 47px/33px heights, divider, all-lane drag, overlap prevention, Timeline snapping, Preview centre snapping, image stretching, transitions, undo/redo and Xiaomi 12 layout before Phase 3 acceptance.
 
-- **2026-12-31 — User correction:** Main Video is topmost in the Timeline but remains the bottom layer in Preview. Category lanes are reduced from 66px to 33px, Main Video remains 78px, a divider separates the two regions, and vertical drag calculations are updated to match the new category-lane height. This supersedes earlier wording that placed Main Video at the bottom of the Timeline.
+- **2026-12-31 — User correction:** Main Video is topmost in the Timeline but remains the bottom layer in Preview. Category lanes are 33px; Main Video was initially 78px and is now reduced by 40% to 47px, with a divider separating the two regions. Same-lane move/trim/add are overlap-safe; Timeline snapping and Preview centre snapping/indicator are included. This supersedes earlier wording that placed Main Video at the bottom of the Timeline.
