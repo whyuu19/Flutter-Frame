@@ -264,22 +264,22 @@ void main() {
     );
     await tester.pump();
 
-    expect(find.text('Text • Title'), findsOneWidget);
+    expect(find.text('Your title'), findsOneWidget);
     await tester.tap(find.byTooltip('Split clip'));
     await tester.pump();
-    expect(find.text('Text • Title'), findsNWidgets(2));
+    expect(find.text('Your title'), findsNWidgets(2));
 
     await tester.tap(find.byTooltip('Undo'));
     await tester.pump();
-    expect(find.text('Text • Title'), findsOneWidget);
+    expect(find.text('Your title'), findsOneWidget);
 
     await tester.tap(find.byTooltip('Redo'));
     await tester.pump();
-    expect(find.text('Text • Title'), findsNWidgets(2));
+    expect(find.text('Your title'), findsNWidgets(2));
 
     await tester.tap(find.byTooltip('Delete clip'));
     await tester.pump();
-    expect(find.text('Text • Title'), findsOneWidget);
+    expect(find.text('Your title'), findsOneWidget);
 
     await tester.pump(const Duration(milliseconds: 700));
     await tester.pump();
@@ -730,11 +730,16 @@ void main() {
       findsOneWidget,
     );
   });
-  testWidgets('track rows reorder from the handle after horizontal timeline movement',
+  testWidgets('track rows reorder from the timeline lane after horizontal movement',
       (tester) async {
     final repository = _MemoryProjectStore();
     await tester.pumpWidget(
-      MaterialApp(home: EditorScreen(repository: repository)),
+      MaterialApp(
+        home: EditorScreen(
+          repository: repository,
+          autoSaveNewProject: true,
+        ),
+      ),
     );
     await tester.pump();
 
@@ -746,17 +751,13 @@ void main() {
 
     final handle = find.byWidgetPredicate(
       (widget) =>
-          widget is ReorderableDelayedDragStartListener &&
-          widget.index == 0 &&
+          widget is GestureDetector &&
           widget.key is ValueKey<String> &&
           (widget.key! as ValueKey<String>).value
-              .startsWith('timeline-track-reorder-lane-handle-'),
+              .startsWith('timeline-track-reorder-lane-handle-') &&
+          (widget.key! as ValueKey<String>).value.endsWith('_track_text'),
     );
-    final gesture = await tester.startGesture(tester.getCenter(handle));
-    await tester.pump(const Duration(milliseconds: 650));
-    await gesture.moveBy(const Offset(0, 110));
-    await tester.pump(const Duration(milliseconds: 100));
-    await gesture.up();
+    await tester.drag(handle, const Offset(0, 110));
     await tester.pumpAndSettle();
 
     // Reordering may scroll the list to keep the moved row visible; verify
@@ -1244,7 +1245,7 @@ void main() {
       final lane = tester.getRect(
         find.byKey(const ValueKey('timeline-track-scroll-caption-track')),
       );
-      await tester.tapAt(Offset(lane.left + 8, lane.center.dy));
+      await tester.tapAt(Offset(lane.left + 40, lane.center.dy));
       await tester.pumpAndSettle();
 
       // Selection outlines and handles disappear, but evaluated visual layers

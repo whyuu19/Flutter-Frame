@@ -95,6 +95,10 @@ class _EditorScreenState extends State<EditorScreen>
   EditorProject? _dragBefore;
   bool _dragChanged = false;
   double _dragFrameRemainder = 0;
+  String? _timelineReorderTrackId;
+  EditorProject? _timelineReorderBefore;
+  int _timelineReorderIndex = -1;
+  double _timelineReorderDistance = 0;
   double _clipLongPressLastDx = 0;
   final Map<int, Offset> _timelinePointers = {};
   double _pinchStartDistance = 0;
@@ -611,6 +615,66 @@ class _EditorScreenState extends State<EditorScreen>
     } else if (_timelinePointers.length < 2) {
       _pinchStartDistance = 0;
     }
+  }
+
+  void _beginTimelineTrackReorder(String trackId) {
+    if (_project.tracks.length < 2) return;
+    final index = _project.tracks.indexWhere((track) => track.id == trackId);
+    if (index < 0) return;
+    _timelineReorderTrackId = trackId;
+    _timelineReorderBefore = _project;
+    _timelineReorderIndex = index;
+    _timelineReorderDistance = 0;
+    HapticFeedback.selectionClick();
+  }
+
+  void _updateTimelineTrackReorder(String trackId, double deltaY) {
+    if (_timelineReorderTrackId != trackId ||
+        _timelineReorderBefore == null ||
+        deltaY == 0) {
+      return;
+    }
+
+    _timelineReorderDistance += deltaY;
+    const rowHeight = 54.0;
+    var nextIndex = _timelineReorderIndex;
+    while (_timelineReorderDistance >= rowHeight &&
+        nextIndex < _project.tracks.length - 1) {
+      nextIndex++;
+      _timelineReorderDistance -= rowHeight;
+    }
+    while (_timelineReorderDistance <= -rowHeight && nextIndex > 0) {
+      nextIndex--;
+      _timelineReorderDistance += rowHeight;
+    }
+
+    if (nextIndex == _timelineReorderIndex) return;
+    final next = TimelineEditing.reorderTrack(
+      _project,
+      trackId: trackId,
+      newIndex: nextIndex,
+    );
+    if (next.encode() == _project.encode()) return;
+    setState(() {
+      _project = next;
+      _timelineReorderIndex = nextIndex;
+    });
+    HapticFeedback.selectionClick();
+  }
+
+  void _finishTimelineTrackReorder() {
+    final before = _timelineReorderBefore;
+    final changed = before != null && before.encode() != _project.encode();
+    _timelineReorderTrackId = null;
+    _timelineReorderBefore = null;
+    _timelineReorderIndex = -1;
+    _timelineReorderDistance = 0;
+    if (!changed || before == null) return;
+
+    _undoStack.add(before);
+    if (_undoStack.length > 100) _undoStack.removeAt(0);
+    _redoStack.clear();
+    _scheduleAutosave();
   }
 
   void _beginClipDrag() {
@@ -3370,11 +3434,17 @@ class _EditorScreenState extends State<EditorScreen>
                   left: 2,
                   top: 0,
                   bottom: 0,
-                  child: ReorderableDelayedDragStartListener(
+                  child: GestureDetector(
                     key: ValueKey('timeline-track-reorder-lane-handle-${track.id}'),
-                    index: index,
+                    behavior: HitTestBehavior.opaque,
+                    onVerticalDragStart: (_) =>
+                        _beginTimelineTrackReorder(track.id),
+                    onVerticalDragUpdate: (details) =>
+                        _updateTimelineTrackReorder(track.id, details.delta.dy),
+                    onVerticalDragEnd: (_) => _finishTimelineTrackReorder(),
+                    onVerticalDragCancel: _finishTimelineTrackReorder,
                     child: Tooltip(
-                      message: 'Long-press and drag to reorder track',
+                      message: 'Drag up or down to reorder track',
                       child: SizedBox(
                         width: 22,
                         child: Center(
