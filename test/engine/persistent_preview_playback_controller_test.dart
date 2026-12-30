@@ -88,8 +88,6 @@ class _FakePlaybackSource implements PersistentPlaybackFrameSource {
   }
 }
 
-void _flush() {}
-
 void main() {
   group('PersistentPreviewPlaybackController', () {
     test('connects decoder, scheduler and Preview with bounded frame ownership', () async {
