@@ -11,6 +11,8 @@ import '../data/media_import_service.dart';
 import '../data/project_repository.dart';
 import '../domain/project_model.dart';
 import '../domain/timeline_editing.dart';
+import '../engine/android_frame_provider.dart';
+import '../engine/preview_frame_controller.dart';
 import '../widgets/project_name_dialog.dart';
 
 class EditorScreen extends StatefulWidget {
@@ -73,6 +75,9 @@ class _EditorScreenState extends State<EditorScreen> {
   bool _previewGridVisible = false;
   bool _previewCenterGuidesVisible = false;
   bool _previewSafeAreaVisible = false;
+  final Map<String, AndroidFrameSource> _previewFrameSources = {};
+  late final PreviewFrameController _previewFrameController;
+  bool _previewSyncScheduled = false;
   final List<EditorProject> _undoStack = [];
   final List<EditorProject> _redoStack = [];
   EditorProject? _dragBefore;
@@ -209,6 +214,12 @@ class _EditorScreenState extends State<EditorScreen> {
           id: 'project_' + DateTime.now().microsecondsSinceEpoch.toString(),
           name: widget.initialProjectName ?? 'Untitled composition',
         );
+    _previewFrameController = PreviewFrameController(
+      frameProvider: AndroidFrameProvider(
+        sourceResolver: MapAndroidFrameSourceResolver(_previewFrameSources),
+      ),
+    );
+    _previewFrameController.addListener(_onPreviewFramesChanged);
     _selectFirstClip();
     _initializeStorage();
   }
@@ -1591,8 +1602,215 @@ class _EditorScreenState extends State<EditorScreen> {
     );
   }
 
+  void _onPreviewFramesChanged() {
+    if (mounted) setState(() {});
+  }
+
+  void _schedulePreviewFrameSync() {
+    if (_previewSyncScheduled) return;
+    _previewSyncScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _previewSyncScheduled = false;
+      if (!mounted) return;
+      _previewFrameSources
+        ..clear()
+        ..addEntries(
+          _project.assets
+              .where((asset) => asset.kind == TrackKind.video)
+              .map((asset) => MapEntry(
+                    asset.id,
+                    AndroidFrameSource(path: asset.uri),
+                  )),
+        );
+      _previewFrameController.synchronize(
+        project: _project,
+        timelineFrame: _safePlayhead,
+      );
+    });
+  }
+
+  AssetReference? _findAsset(String? assetId) {
+    if (assetId == null) return null;
+    for (final asset in _project.assets) {
+      if (asset.id == assetId) return asset;
+    }
+    return null;
+  }
+
+  Widget _previewTransformHandleControl() {
+    return Tooltip(
+      message:
+          'Drag outward or inward to resize • Move around the center to rotate',
+      child: Listener(
+        key: const ValueKey('preview-transform-handle-hitbox'),
+        behavior: HitTestBehavior.opaque,
+        onPointerDown: _startTransformHandleDrag,
+        onPointerMove: _updateTransformHandleDrag,
+        onPointerUp: _finishTransformHandleDrag,
+        onPointerCancel: _cancelTransformHandleDrag,
+        child: SizedBox(
+          width: 56,
+          height: 56,
+          child: Center(
+            child: Container(
+              key: const ValueKey('preview-unified-transform-control'),
+              width: 36,
+              height: 36,
+              decoration: BoxDecoration(
+                color: Colors.black.withValues(alpha: 0.62),
+                border: Border.all(color: Colors.white, width: 1.2),
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(
+                Icons.open_in_full_rounded,
+                size: 22,
+                color: Colors.white,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _previewMediaFallback(AssetReference asset) {
+    return ColoredBox(
+      color: const Color(0xFF15161B),
+      child: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.movie_outlined, color: Colors.white38, size: 30),
+            const SizedBox(height: 7),
+            Text(
+              asset.displayName ?? 'Preparing preview',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(color: Colors.white54, fontSize: 10),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _previewMediaLayer(EvaluatedClip evaluated) {
+    final asset = _findAsset(evaluated.clip.assetId);
+    if (asset == null) return const SizedBox.shrink();
+    final isSelected = evaluated.track.id == _selectedTrackId &&
+        evaluated.clip.id == _selectedClipId;
+    final transform = evaluated.clip.transform;
+    final decoded =
+        _previewFrameController.frameForClip(evaluated.clip.id)?.frame;
+    var rotationDegrees = 0;
+    var mediaWidth = asset.width ?? _project.width;
+    var mediaHeight = asset.height ?? _project.height;
+    late final Widget media;
+
+    if (evaluated.track.kind == TrackKind.video &&
+        decoded is AndroidEncodedVideoFrame) {
+      rotationDegrees = decoded.rotationDegrees;
+      mediaWidth = decoded.width;
+      mediaHeight = decoded.height;
+      media = Image.memory(
+        decoded.encodedBytes,
+        fit: BoxFit.contain,
+        gaplessPlayback: true,
+        filterQuality: FilterQuality.medium,
+        errorBuilder: (_, __, ___) => _previewMediaFallback(asset),
+      );
+    } else {
+      final mediaPath = evaluated.track.kind == TrackKind.image
+          ? asset.uri
+          : asset.thumbnailUri;
+      if (mediaPath != null && File(mediaPath).existsSync()) {
+        media = Image.file(
+          File(mediaPath),
+          fit: BoxFit.contain,
+          gaplessPlayback: true,
+          filterQuality: FilterQuality.medium,
+          errorBuilder: (_, __, ___) => _previewMediaFallback(asset),
+        );
+      } else {
+        media = _previewMediaFallback(asset);
+      }
+    }
+
+    final quarterTurns = (rotationDegrees ~/ 90) % 4;
+    final displayAspectRatio =
+        quarterTurns.isOdd && mediaHeight > 0 && mediaWidth > 0
+            ? mediaHeight / mediaWidth
+            : mediaWidth > 0 && mediaHeight > 0
+                ? mediaWidth / mediaHeight
+                : _project.width / _project.height;
+    final orientedMedia = quarterTurns == 0
+        ? media
+        : RotatedBox(quarterTurns: quarterTurns, child: media);
+
+    return Positioned.fill(
+      child: Center(
+        child: Transform.translate(
+          offset: Offset(transform.x, transform.y),
+          child: Transform.rotate(
+            angle: transform.rotationDegrees * math.pi / 180,
+            child: Transform.scale(
+              scaleX: transform.scaleX,
+              scaleY: transform.scaleY,
+              child: Opacity(
+                opacity: transform.opacity.clamp(0.0, 1.0).toDouble(),
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    IgnorePointer(
+                      ignoring: !isSelected,
+                      child: Listener(
+                        key: isSelected
+                            ? const ValueKey('preview-selected-object')
+                            : ValueKey('preview-media-' + evaluated.clip.id),
+                        behavior: HitTestBehavior.opaque,
+                        onPointerDown: _handleObjectPointerDown,
+                        onPointerMove: _handleObjectPointerMove,
+                        onPointerUp: _handleObjectPointerEnd,
+                        onPointerCancel: _handleObjectPointerEnd,
+                        child: Container(
+                          key: isSelected ? _previewSelectedObjectKey : null,
+                          decoration: isSelected
+                              ? BoxDecoration(
+                                  border: Border.all(
+                                    color: Colors.white,
+                                    width: 1.2,
+                                  ),
+                                )
+                              : null,
+                          child: AspectRatio(
+                            aspectRatio: displayAspectRatio.isFinite &&
+                                    displayAspectRatio > 0
+                                ? displayAspectRatio
+                                : 1,
+                            child: orientedMedia,
+                          ),
+                        ),
+                      ),
+                    ),
+                    if (isSelected)
+                      Positioned(
+                        right: -28,
+                        bottom: -28,
+                        child: _previewTransformHandleControl(),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
   @override
   void dispose() {
+    _previewFrameController.removeListener(_onPreviewFramesChanged);
+    _previewFrameController.dispose();
     _autosaveTimer?.cancel();
     _rulerScrollController.dispose();
     for (final controller in _trackScrollControllers.values) {
@@ -1604,6 +1822,7 @@ class _EditorScreenState extends State<EditorScreen> {
 
   @override
   Widget build(BuildContext context) {
+    _schedulePreviewFrameSync();
     return Scaffold(
       backgroundColor: const Color(0xFF101116),
       appBar: AppBar(
@@ -1758,6 +1977,11 @@ class _EditorScreenState extends State<EditorScreen> {
     final selectedTrack = _findTrack(_selectedTrackId);
     final selectedClip = _findClip(_selectedTrackId, _selectedClipId);
     final transform = selectedClip?.transform ?? const TransformData();
+    final evaluatedLayers = _project.evaluateAtFrame(_safePlayhead);
+    final selectedMediaIsActive = selectedClip != null &&
+        (selectedTrack?.kind == TrackKind.video ||
+            selectedTrack?.kind == TrackKind.image) &&
+        evaluatedLayers.any((entry) => entry.clip.id == selectedClip.id);
     final previewText = selectedClip == null
         ? 'YOUR NEXT FRAME STARTS HERE'
         : selectedTrack?.kind == TrackKind.text
@@ -1812,6 +2036,10 @@ class _EditorScreenState extends State<EditorScreen> {
                         ),
                         child: Stack(
                           children: [
+                            for (final evaluated in evaluatedLayers)
+                              if (evaluated.track.kind == TrackKind.video ||
+                                  evaluated.track.kind == TrackKind.image)
+                                _previewMediaLayer(evaluated),
                             if (_previewGridVisible ||
                                 _previewCenterGuidesVisible ||
                                 _previewSafeAreaVisible)
@@ -1832,7 +2060,9 @@ class _EditorScreenState extends State<EditorScreen> {
                                 ),
                               ),
                             Center(
-                              child: Transform.translate(
+                              child: selectedMediaIsActive
+                                  ? const SizedBox.shrink()
+                                  : Transform.translate(
                                 offset: Offset(transform.x, transform.y),
                                 child: Transform.rotate(
                                   angle: transform.rotationDegrees *
