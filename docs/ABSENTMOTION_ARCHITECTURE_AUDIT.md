@@ -1,7 +1,8 @@
 # AbsentMotion v6.1.0 — Architecture Study Notes
 
-> Status: recovered notes from the earlier source audit. This is an architectural reference for Flutter-Frame, not a claim that every detail has been independently re-verified against a fresh checkout or runtime build.
-> Last updated: 2026-12-29
+> Status: refreshed after a read-only source-level Android/native pass on 2026-12-31. Confirmed findings below are tied to the inspected AbsentMotion main snapshot; this is not a runtime/device stability certification.
+> Inspected AbsentMotion main snapshot: `fc2979a24146d6b07f7b7c732e9f03b813ad5c77` (2026-12-29T15:23:47Z).
+> Last updated: 2026-12-31
 
 ## 1. Purpose and scope
 
@@ -215,3 +216,37 @@ The UX reference does not prescribe the rendering implementation. The engine sho
 - Expensive rendering must not block the editor's interaction thread.
 
 This decision is also recorded in the repository README. Future meaningful direction changes must be logged in README.md, with corresponding technical documents updated when the change affects architecture.
+
+
+## 13. Fresh source verification — 2026-12-31
+
+This second pass inspected the actual Android and native implementation at AbsentMotion main snapshot `fc2979a24146d6b07f7b7c732e9f03b813ad5c77`. It confirms selected architectural patterns; it does not claim a full audit of every module or a real-device performance certification.
+
+### Android control and lifecycle path
+
+- `android/src/main/kotlin/app/absentmotion/engine/EngineThread.kt` creates a dedicated `HandlerThread("am-engine")` and a coroutine dispatcher bound to it. Scene/view state is applied on this lane. Render requests are coalesced using an atomic posted flag.
+- Surface owners are tracked; attach/detach and target replacement are routed through the engine lane. Detach waits for the ordered release operation before switching back to an earlier surface.
+- Engine recreation responds to a failed native engine or simulated GPU loss, increments a generation, reattaches the top surface, and refreshes media. Retry delay doubles up to a defined bound.
+- `NativeEngine.kt` exposes an opaque handle wrapper with explicit `attach`, `detach`, render, `releaseBuffers`, `trim`, and `close` operations.
+
+### Native GPU and resource path
+
+- `shared/cpp/engine.cpp` contains a C++ engine implementation with separate Graphite/Vulkan and Ganesh/OpenGL initialization and render paths.
+- The engine owns `ANativeWindow` references, output targets, Vulkan surfaces/swapchains or EGL surfaces, Skia surfaces, imported textures, image caches, and synchronization objects.
+- The teardown path finishes outstanding copy work, detaches targets, releases held images/imports, synchronizes GPU work, then destroys backend/device objects in order.
+- Imported `AHardwareBuffer` objects are explicitly acquired and released. Graphite imported textures can be retained by media key, retired into a deferred-destruction list, and released after related copy work completes.
+- GPU failures mark the engine failed. The owning Kotlin layer is responsible for recreation rather than continuing to submit to the failed context.
+
+### Backend selection, verification, and memory
+
+- `GpuCheck.kt` persists backend health keyed by device fingerprint and application version, runs a known-picture output check, and uses prior crash/ANR information to influence later backend order. This is more than checking whether context creation returned successfully.
+- `engine.cpp` checks memory state, updates backend cache budgets, can reduce intermediate work when memory is crowded, and has explicit `trim` and buffer-release paths.
+- `PreviewCache.kt` uses bounded frame storage and explicit close/delete behavior. Its numeric budgets are implementation-specific and are not copied into Flutter-Frame.
+- Tests include backend-order/recovery cases, native engine retry policy, pipeline-cache invalidation, and bounded preview-cache behavior.
+
+### Verification limits
+
+- The source review did not build AbsentMotion, run its test suite, or exercise it on Xiaomi 12.
+- The old source inventory counts, dependency versions, SDK/NDK versions, and cache figures elsewhere in this file remain historical snapshot notes unless separately rechecked.
+- Some rendering implementation and GPU synchronization details depend on the checked Skia/backend revision. Do not infer that every Vulkan/OpenGL driver behaves identically.
+- Flutter-Frame must independently implement and test these concepts. Do not copy proprietary code, binary artifacts, assets, or branding.

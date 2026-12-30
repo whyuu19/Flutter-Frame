@@ -1,6 +1,6 @@
 # Phase 5 — Animation and Effect Graph
 
-> Status: ACTIVE — first typed domain foundation committed in one changeset on 2026-12-31. Automated tests were added but intentionally not run in this commit to conserve usage; CI was skipped by commit message.
+> Status: ACTIVE — first typed domain foundation committed in one changeset on 2026-12-31. Automated tests were added but intentionally not run in that commit; the user has now explicitly deferred manual APK/device testing and authorized Phase 6 planning. Phase 5 remains unaccepted and incomplete.
 
 ## 1. Goal
 
@@ -56,5 +56,8 @@ Phase 5 owns keyframe data, interpolation, effect dependency graphs, property bi
 No keyframe UI, custom Bezier handles, vector/color keyframes, transitions, audio automation, runtime blur/color execution, Preview compositing changes, GPU/native code, renderer resources, export, or Editor Play control changes are included. Phase 6 retains the native renderer/GPU scope; Phase 7 retains audio and export.
 
 ## 6. Validation status
+
+Manual Phase 5 APK testing was explicitly deferred by the user on 2026-12-31 so work can move to Phase 6. This is a deferral, not a PASS result and not a Phase 5 completion claim.
+
 
 Domain tests were added for interpolation, easing, endpoint behavior, disabled/empty tracks, validation, JSON round-trip, graph ordering, missing inputs, cycles, clip integration, and schema-v3 migration. They were not run in this changeset because the user requested conserving usage. Do not claim a passing CI/device result until the tests are run.

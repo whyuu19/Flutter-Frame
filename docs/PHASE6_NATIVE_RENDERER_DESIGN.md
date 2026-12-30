@@ -1,0 +1,328 @@
+# Phase 6 — Native Renderer and GPU Resource Management
+
+> **Status: DESIGN READY — architecture and implementation gates only.** This document is the Phase 6 design commit. Native C++ code, JNI integration, GPU backend dependencies, production Preview switching, and device acceptance have **not** been implemented or claimed.
+> **Authorized sequencing exception (2026-12-31):** the user explicitly deferred Phase 5 manual device testing and authorized Phase 6 work to proceed. Phase 5 remains ACTIVE and unaccepted; this is not a claim that Phase 5 is complete.
+> **Reference snapshot:** `Comett1225/AbsentMotion` main at `fc2979a24146d6b07f7b7c732e9f03b813ad5c77`, inspected read-only on 2026-12-31.
+
+## 1. Goal
+
+Introduce an independently implemented Android native rendering subsystem behind a stable Flutter-facing contract. The subsystem must render the canonical project state to a Preview output, own its GPU context and resources, and recover safely from surface, memory, and backend failures.
+
+The first priority is **correct ownership and lifecycle**, not a large effect catalog or a headline FPS target. The renderer must coexist with the accepted Phase 4 scheduling and MediaCodec pipeline, then replace expensive frame-copy paths only after the accelerated transport is proven.
+
+## 2. Scope and boundaries
+
+### Phase 6 owns
+
+- Dart-to-Android-native control and data contracts.
+- Native library/build integration using the NDK and CMake.
+- Renderer lifecycle, output surfaces, and render-thread ownership.
+- Backend abstraction and runtime capability/self-check.
+- Native frame/scene submission and composition.
+- GPU texture, buffer, surface, fence, and context ownership.
+- Bounded GPU caches, eviction, memory-pressure response, and context-loss recovery.
+- A deterministic CPU reference path for correctness tests.
+- Diagnostics and target-device rendering benchmarks.
+
+### Phase 6 does not own
+
+- Timeline/editor UX repairs; Phase 3 remains OPEN.
+- Completion of keyframe UI, cubic curves, typed vector/color properties, or the Phase 5 evaluator; Phase 5 remains ACTIVE.
+- Audio mixing, audio synchronization, encoder/export workflow, or final export profiles; these remain Phase 7.
+- Final product-wide performance certification; that remains Phase 8.
+- A promise to copy AbsentMotion's source layout, Skia version, backend selection, memory numbers, or internal APIs.
+
+## 3. Current Flutter-Frame baseline (verified in this repository)
+
+The design is based on the current code, not on an assumed native renderer:
+
+| Area | Current implementation | Phase 6 implication |
+|---|---|---|
+| Android host | `tool/bootstrap_android.sh` generates the Android host and copies tracked Kotlin templates from `tool/android/`; generated `android/` files are not the source of truth | Keep native/Kotlin templates tracked under `tool/android/` and make bootstrap + CI reproduce the host |
+| Platform bridge | `tool/android/MainActivity.kt` registers `AndroidFrameBridge` using a MethodChannel | Extend the control plane without putting pixel payloads on MethodChannel |
+| Video decode | `MediaCodecPlaybackSession` configures a decoder without a render Surface and encodes each output to JPEG | Preserve this path as compatibility fallback while adding an accelerated frame transport |
+| Dart frame ownership | `AndroidEncodedVideoFrame` owns JPEG bytes after the platform-channel response and exposes explicit disposal | Define a separate native/GPU resource handle contract; do not pretend JPEG bytes are GPU textures |
+| Decode scheduling | Android bridge uses one worker, a bounded queue, and bounded playback sessions; the persistent playback controller keeps one pull in flight and at most one pending frame | Keep decode scheduling bounded and independent of the render queue |
+| Stale work protection | Frame requests carry project/session generation and sequence identity with cooperative cancellation | Carry generation/revision identity across the native boundary too |
+| Project model | Integer frame positions and rational frame-rate numerator/denominator are canonical; clips already carry transform, animation tracks, and a declarative effect graph | Native rendering consumes evaluated snapshots; it must not become a second project database |
+| Native renderer | No C++ renderer, JNI renderer binding, GPU resource manager, or Flutter external-texture output currently exists | Phase 6 begins with contracts and a separately testable native bring-up |
+
+The current persistent MediaCodec session is deliberately a pull API and its output remains JPEG. It is not zero-copy and it does not establish GPU rendering throughput. See `tool/android/MediaCodecPlaybackSession.kt`, `tool/android/AndroidFrameBridge.kt`, `lib/engine/android_frame_provider.dart`, and `lib/engine/persistent_preview_playback_controller.dart`.
+
+## 4. Reference study: patterns to adapt from AbsentMotion
+
+The source-level pass followed the Android/native path in the reference snapshot above:
+
+- `android/src/main/kotlin/app/absentmotion/engine/EngineThread.kt`: a dedicated `HandlerThread` serializes engine operations; pending view/scene changes and render requests are coalesced; surface attach/detach is ordered; failed engines can be rebuilt; and retry delay is bounded.
+- `android/src/main/kotlin/app/absentmotion/engine/NativeEngine.kt`: Kotlin wraps an opaque native engine handle and exposes explicit attach, detach, render, buffer release, trim, and close operations.
+- `shared/cpp/engine.cpp`: native code owns render targets, native windows, backend contexts, imported textures, swapchains, synchronization, and deferred cleanup. The observed backend paths are Skia Graphite/Vulkan and Ganesh/OpenGL.
+- `android/src/main/kotlin/app/absentmotion/engine/GpuCheck.kt`: backend selection considers recorded device/build state and performs an actual known-picture rendering check; failure/crash history informs subsequent fallback choice.
+- `shared/kotlin/app/absentmotion/editor/PreviewCache.kt` and its tests: preview cache storage is bounded, frame identity is tracked, and cached data has explicit cleanup.
+- Native tests cover engine recovery decisions, bounded retry delay, backend selection, and pipeline-cache invalidation.
+
+The transferable lessons are ownership, serialization, coalescing, self-check, bounded resource use, deferred destruction, and measured fallback. The reference's constants are **not** Flutter-Frame defaults. A source review does not prove that AbsentMotion is crash-free or stable on every device; it is an engineering reference, not a certification.
+
+See [the refreshed source audit](ABSENTMOTION_ARCHITECTURE_AUDIT.md) for the checked paths and limitations.
+
+## 5. Proposed architecture
+
+```text
+Flutter Editor / Preview widget
+        |
+        | displays texture; sends user intent only
+        v
+Dart RendererFacade + ScenePacketBuilder
+        |
+        | versioned scene snapshot, frame request, generation
+        v
+Android NativeRendererHost (Kotlin)
+        |
+        | low-rate lifecycle/control API
+        v
+JNI boundary + opaque NativeRenderer handle
+        |
+        v
+Native Render Owner (single serialized render thread)
+        |
+        +---- Scene/Frame evaluator adapter
+        |
+        +---- GPU ResourceManager
+        |       |-- textures / imported frames
+        |       |-- buffers / surfaces
+        |       |-- fences / deferred releases
+        |       |-- bounded caches / eviction
+        |
+        +---- RenderBackend interface
+                |-- first correctness backend
+                |-- optional accelerated backends after capability checks
+                |-- deterministic CPU reference backend for tests
+        |
+        v
+Flutter-owned Preview output surface / external texture
+```
+
+**Control plane and frame plane stay separate.** MethodChannel (or a typed generated channel if it materially improves contract safety) is for lifecycle, configuration, diagnostics, and low-frequency commands. It must not carry per-frame JPEG/bitmap payloads once the accelerated path is enabled. Frame data should travel through native buffer/surface ownership with explicit synchronization.
+
+The Flutter output should be exposed as an external texture backed by a Flutter-managed Android output surface. The exact adapter (`SurfaceProducer` or a compatible texture-entry API) must be selected against the Flutter SDK generated by the repository's bootstrap script; do not hard-code an API without checking the pinned SDK.
+
+## 6. Core contracts
+
+### 6.1 Dart-facing renderer facade
+
+Widgets do not call JNI or own GPU state. A single service boundary should expose operations equivalent to:
+
+- `initialize(config)` — create the host/native engine and report capabilities.
+- `attachPreviewOutput(output)` / `resizePreviewOutput(size)` — bind or resize the Preview target.
+- `submitScene(snapshot)` — submit a versioned, immutable scene snapshot when project content changes.
+- `requestFrame(frameRequest)` — request rendering of the canonical timeline frame.
+- `releaseMediaResource(resourceId)` — release an imported media resource when no longer referenced.
+- `onMemoryPressure(level)` — ask the renderer to trim eligible resources.
+- `diagnostics()` — expose backend, generation, frame result, resource counts, and recent failures.
+- `dispose()` — stop accepting work, drain or cancel bounded work, detach surfaces, release resources, then destroy the native engine.
+
+The exact Dart types and names are implementation details; the ownership and behavior are the contract.
+
+### 6.2 Scene and frame packets
+
+A versioned immutable scene packet should contain only evaluated render data:
+
+- project/session identity, scene revision, and renderer generation;
+- canvas size, pixel format/color-space intent, and rational project frame rate;
+- stable clip/layer IDs, layer kind/order, transforms, visibility, opacity, and resource IDs;
+- evaluated animation property values at the requested integer frame;
+- declarative effect-graph data or a validated compiled graph representation;
+- explicit source crop/rotation and media color metadata where applicable.
+
+Do not serialize and resend the entire project for every frame. Submit a new scene snapshot only when its revision changes; send a separate frame request for each render time. The canonical project model remains in Dart/domain code. The native engine receives a render snapshot and must not mutate project persistence or timeline state.
+
+Frames remain identified by integer timeline frame plus the existing rational FPS. Any microsecond/PTS conversion happens at the media boundary, not by repeatedly accumulating rounded frame durations inside the renderer.
+
+### 6.3 Native handles and results
+
+Native objects are opaque handles, not raw pointers exposed to Dart. Handles must carry or resolve to a generation so a stale handle from a destroyed engine/context cannot accidentally address a newly allocated resource.
+
+Use typed result categories such as:
+
+- success / unchanged frame;
+- cancelled / stale generation;
+- invalid scene or unsupported node;
+- invalid/detached output surface;
+- backend unavailable / self-check failed;
+- resource budget exhausted;
+- context lost / device lost;
+- native shutdown in progress.
+
+Failures must be observable in diagnostics. A rejected or stale frame must never be presented as the latest frame.
+
+## 7. Threading, scheduling, and back-pressure
+
+1. The UI isolate only builds intent and displays the Flutter texture. No GPU call, decoder wait, JNI render, or resource destruction runs on the UI thread.
+2. Kotlin owns a serialized native-render command lane. The native backend/context is created, used, and destroyed on its owning render thread.
+3. The render lane is latest-wins and bounded: at most one render operation executes and at most one newest pending frame is retained. Superseded requests are discarded before expensive work where possible.
+4. Decode and render remain separate bounded pipelines. A slow GPU must not cause an unbounded decode queue; a slow decoder must not block surface lifecycle commands.
+5. Carry project ID, session generation, scene revision, and frame sequence across the boundary. Check them before render, after asynchronous acquisition, and before publication.
+6. Never hold the Dart project/model lock while waiting for GPU work. Native render snapshots are immutable for the duration of a frame.
+7. Surface attach, resize, detach, and engine destruction must be serialized with rendering. Detach invalidates pending work targeting the old surface before releasing it.
+
+The initial policy should favor the current playhead frame. Directional prefetch is not a Phase 6 prerequisite and must not compete with an interactive seek for the render lane.
+
+## 8. Decoded-frame transport and zero-copy strategy
+
+### Current compatibility route
+
+Keep the accepted MediaCodec/JPEG route operational while the native renderer is developed behind a feature gate. It remains the correctness/compatibility fallback until native input, output, and lifecycle behavior are validated. Do not remove JPEG because a native class merely compiles.
+
+### Target accelerated route
+
+Evaluate an Android image/buffer handoff based on `ImageReader`/decoder output and `HardwareBuffer` (or an equivalent supported native surface path):
+
+1. MediaCodec produces a decoded frame into a native-shareable buffer.
+2. The Android host acquires the image/buffer and passes an opaque resource registration to native code.
+3. The native backend imports or copies the buffer according to actual extension/format support.
+4. The renderer records the frame's PTS, dimensions, crop, rotation, and color metadata.
+5. The input image/buffer remains alive until GPU work that references it has completed.
+6. A fence or backend synchronization event signals when the buffer can be released or returned to the decoder pool.
+7. The Flutter Preview output is published only for the current generation/frame request.
+
+**Zero-copy is a goal to measure, not a promise.** Vulkan import, EGLImage/OpenGL import, external textures, and CPU-copy fallback have different format and synchronization requirements. Probe capabilities per device and format. If import is unsupported, use a bounded copy path rather than retaining an unsafe or unbounded buffer.
+
+No code in this design assumes that a Java `HardwareBuffer` wrapper automatically keeps the native producer buffer valid for the full GPU lifetime. The implementation must acquire/release the native reference explicitly and prove fence ordering.
+
+## 9. Backend strategy
+
+Create a backend-neutral interface before selecting a production GPU API. The first native slice should establish deterministic output and lifecycle with the least risky supported path; an OpenGL ES 3 baseline is a reasonable initial candidate, but the final choice must follow a small build/device spike.
+
+Vulkan is an optional accelerated backend, not an unconditional default. It may be enabled only after:
+
+- extension, queue, surface, format, and import capability checks;
+- a deterministic known-picture self-check;
+- verified synchronization and resource destruction;
+- tested context/device-loss behavior;
+- measured gains on target devices relative to the simpler backend.
+
+Skia may be evaluated as a rendering abstraction if its dependency, build size, native integration, license, and backend support fit this project. Do not vendor an AbsentMotion binary or copy its implementation. Do not add Skia, Vulkan, or another third-party renderer dependency in the design-only commit.
+
+A CPU reference renderer should be deterministic and useful for unit/golden tests. It is not advertised as a realtime production fallback for complex projects.
+
+## 10. GPU resource ownership and memory policy
+
+### Resource identity and lifetime
+
+Each native resource should have:
+
+- opaque ID + context generation;
+- resource kind (decoded frame, texture, intermediate surface, render target, buffer, pipeline);
+- dimensions, format, color space, and estimated byte cost;
+- ownership/reference state and last-use submission/fence;
+- cache key/revision when reusable;
+- lifecycle state (registered, ready, pinned/in-flight, eviction-pending, released, invalid).
+
+Rules:
+
+1. The resource manager is the only component allowed to create, retain, cache, evict, or destroy GPU resources.
+2. Rendering pins all resources it references until its completion fence resolves.
+3. Eviction selects only resources that are not pinned or in-flight.
+4. Destruction is deferred onto the render owner and only occurs after required GPU synchronization.
+5. Engine/context generation changes invalidate all GPU handles from the old generation.
+6. CPU source assets and project references outlive a GPU context; resources can be recreated from valid sources after recovery.
+7. Every image/buffer path must have one documented owner and one release path, including error, cancellation, and app-shutdown paths.
+
+### Budgets and eviction
+
+- Derive budgets from device memory class, low-RAM status, available graphics capability, current render dimensions, observed usage, and memory-pressure signals.
+- Track CPU resident bytes, GPU allocated/estimated bytes, pinned bytes, pending upload bytes, cache hits/misses, evictions, and failed allocations separately.
+- Use bounded LRU or dependency-aware eviction for reusable resources. The current playhead and active scene take priority over background/prefetch work.
+- Handle Android memory callbacks by trimming discardable caches first, then nonessential intermediate resources. Never evict a resource that is still in flight.
+- Do not copy the reference's recorded RAM, disk, texture, or pipeline-cache limits. Establish Flutter-Frame baselines from measurements on Xiaomi 12 and at least one lower-memory Android device before choosing fixed ceilings.
+
+A cache key must include every property that affects pixels: source/PTS identity, dimensions, color metadata, crop/rotation, scene/effect revision, and relevant render-quality settings. Incomplete keys cause incorrect reuse.
+
+## 11. Surface, context, and device-loss recovery
+
+Treat these as distinct events:
+
+- **Output surface replaced/resized:** invalidate target-specific work, detach old target, create/resize target on render thread, attach new target, request the newest frame. Keep the engine if its context remains valid.
+- **Activity background/foreground:** pause unnecessary rendering; preserve logical scene state; release transient output resources only when lifecycle requires it; reattach and render a fresh frame on resume.
+- **Memory pressure:** trim unpinned caches and transient intermediates, then reduce optional preview resolution/quality through an explicit Preview policy. Never change canonical project data.
+- **Context/device loss:** stop submitting to the failed backend, invalidate its GPU handles by advancing generation, clean up what is safe, recreate the context/backend, re-upload from CPU/source resources, rerun the self-check, then publish only a fresh frame.
+- **Backend self-check failure:** mark that backend unhealthy for the current device/build fingerprint and try the next supported backend. If none pass, show an actionable renderer-unavailable state and keep the compatibility JPEG Preview path available.
+
+Retries must be bounded with backoff and visible diagnostics. Do not spin indefinitely on an unsupported driver. Do not blame a GPU backend for unrelated process death or ordinary memory-pressure termination.
+
+## 12. Preview output and Phase 7 boundary
+
+The renderer owns the native output surface and publishes it through a Flutter external texture. The Flutter widget displays that texture; it does not copy every frame into a Dart `Image` or transfer raw pixel arrays for normal playback.
+
+Preview and export share scene definitions and effect semantics but use separate render targets and resource/quality policies. Phase 6 may define an offscreen target contract, but the production encoder/export pipeline, audio mix, timestamps-to-encoder policy, progress, and final output validation remain Phase 7.
+
+## 13. Diagnostics and observability
+
+Expose a lightweight renderer diagnostics snapshot:
+
+- backend and device/API identity;
+- renderer/context generation and surface generation;
+- output size, pixel format, and active target state;
+- last requested/presented frame identity;
+- render duration and surface/present status;
+- queue depth, coalesced/stale/cancelled frame counts;
+- live/pinned/evictable resource counts and byte estimates;
+- cache hit/miss/eviction/allocation-failure counts;
+- backend self-check, recovery attempts, fallback reason, and last native error.
+
+Use structured logs with session/generation/frame IDs. Do not log imported file paths, media contents, personal data, or raw project documents.
+
+## 14. Implementation sequence
+
+| Slice | Deliverable | Exit condition |
+|---|---|---|
+| P6.0 — design (this commit) | Contracts, ownership rules, transport plan, backend gates, failure model, acceptance plan | README/roadmap synced; no native implementation claim |
+| P6.1 — native host | Tracked CMake/NDK template, JNI lifecycle wrapper, opaque handle registry, CPU reference renderer, feature-gated diagnostics | Android Debug/Profile builds; lifecycle/handle tests; current JPEG Preview unchanged |
+| P6.2 — first GPU backend | Backend interface + first selected backend; Flutter output texture; resize/attach/detach and deterministic scene render | Golden scene matches CPU reference within declared tolerance; stale-frame and surface lifecycle tests pass |
+| P6.3 — decoded-buffer import | HardwareBuffer/ImageReader or equivalent import, PTS/color/crop propagation, fences and explicit producer/consumer ownership | Repeated import/release under playback; no use-after-release; bounded in-flight buffers |
+| P6.4 — resource manager | Runtime budgets, pinned-resource tracking, cache/eviction, memory-pressure trim | Budget/eviction tests; memory callbacks never evict in-flight resources |
+| P6.5 — recovery/fallback | Device self-check, backend health record, bounded retry, context/surface recreation, JPEG compatibility route | Simulated and physical failures recover or report unsupported state without crash loops |
+| P6.6 — device acceptance | Xiaomi 12 plus lower-memory device benchmarks and lifecycle stress | Repeated visual, playback, memory, surface, and recovery checks; limitations recorded |
+
+Each slice should be vertically testable, but user-requested commit consolidation takes priority where it does not compromise reviewability or correctness.
+
+## 15. Validation and acceptance plan
+
+### Automated
+
+- Pure tests for packet validation, revision/generation rejection, queue coalescing, handle state transitions, resource pin/unpin, budget math, eviction ordering, and backend-selection policy.
+- Native tests for CPU-reference rendering and deterministic scene output.
+- Android instrumentation or integration tests for JNI handle lifecycle, surface attach/detach/resize, buffer import/release, and memory-pressure dispatch.
+- CI must build the NDK library for supported ABIs and package Debug/Profile APKs. Keep native build and generated-host bootstrap reproducible.
+
+### Physical-device
+
+- Cold start and first Preview output.
+- Repeated project open/close and repeated surface attach/detach.
+- Screen resize/rotation and activity background/foreground.
+- Long sequential video Preview with accurate increasing PTS and no stale-frame publication.
+- GPU memory pressure, cache trim, decoder stop, and renderer disposal.
+- Context/device-loss simulation and real backend fallback where supported.
+- Visual comparison for transform, alpha, crop, rotation, color, and layer ordering.
+- Observe CPU, GPU, RAM, peak resident buffers, dropped/late frames, and thermal behavior.
+
+Do not invent a minimum FPS, latency, memory ceiling, or temperature threshold before measuring the current baseline. Record p50/p95 and sustained behavior, then agree on acceptance thresholds using actual device capabilities.
+
+## 16. Risks and decisions that remain open
+
+- Exact Flutter external-texture API depends on the SDK generated by `flutter create`; verify its lifecycle and surface callbacks before implementing the adapter.
+- Skia versus direct GLES/Vulkan remains a measured engineering choice; the contract must not expose a backend-specific API.
+- HardwareBuffer import support varies by Android version, format, color metadata, and GPU driver; keep a bounded copy/compatibility path.
+- NDK/CMake versions and ABI set must be pinned in the bootstrap and CI only after the first reproducible native build.
+- Phase 5 typed effect graph is currently declarative data. Phase 6 must not treat it as an executable GPU graph until node schemas, property bindings, and evaluator contracts are finalized.
+- Full export rendering is intentionally deferred to Phase 7.
+
+## 17. Reference links
+
+- [AbsentMotion EngineThread.kt](https://github.com/Comett1225/AbsentMotion/blob/main/android/src/main/kotlin/app/absentmotion/engine/EngineThread.kt)
+- [AbsentMotion NativeEngine.kt](https://github.com/Comett1225/AbsentMotion/blob/main/android/src/main/kotlin/app/absentmotion/engine/NativeEngine.kt)
+- [AbsentMotion engine.cpp](https://github.com/Comett1225/AbsentMotion/blob/main/shared/cpp/engine.cpp)
+- [AbsentMotion GpuCheck.kt](https://github.com/Comett1225/AbsentMotion/blob/main/android/src/main/kotlin/app/absentmotion/engine/GpuCheck.kt)
+- [AbsentMotion PreviewCache.kt](https://github.com/Comett1225/AbsentMotion/blob/main/shared/kotlin/app/absentmotion/editor/PreviewCache.kt)
+- [Flutter-Frame Android bootstrap](../tool/bootstrap_android.sh)
+- [Flutter-Frame Android bridge](../tool/android/AndroidFrameBridge.kt)
+- [Flutter-Frame persistent playback controller](../lib/engine/persistent_preview_playback_controller.dart)
