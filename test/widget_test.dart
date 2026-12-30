@@ -264,22 +264,25 @@ void main() {
     );
     await tester.pump();
 
-    expect(find.text('Your title'), findsOneWidget);
+    // The same title is intentionally visible in both the Preview canvas
+    // and the timeline clip label. Count both surfaces while verifying that
+    // split/undo/redo/delete only changes the number of timeline clip labels.
+    expect(find.text('Your title'), findsNWidgets(2));
     await tester.tap(find.byTooltip('Split clip'));
     await tester.pump();
-    expect(find.text('Your title'), findsNWidgets(2));
+    expect(find.text('Your title'), findsNWidgets(3));
 
     await tester.tap(find.byTooltip('Undo'));
     await tester.pump();
-    expect(find.text('Your title'), findsOneWidget);
+    expect(find.text('Your title'), findsNWidgets(2));
 
     await tester.tap(find.byTooltip('Redo'));
     await tester.pump();
-    expect(find.text('Your title'), findsNWidgets(2));
+    expect(find.text('Your title'), findsNWidgets(3));
 
     await tester.tap(find.byTooltip('Delete clip'));
     await tester.pump();
-    expect(find.text('Your title'), findsOneWidget);
+    expect(find.text('Your title'), findsNWidgets(2));
 
     await tester.pump(const Duration(milliseconds: 700));
     await tester.pump();
