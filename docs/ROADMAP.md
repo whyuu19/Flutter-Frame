@@ -197,7 +197,7 @@ This is the consolidated scope from the latest user device review. Preserve work
 30. Place the Keyframe entry at the far right of the transport row; keep Go to Start, Play, and Go to End in a balanced, horizontally centered cluster. Keyframe evaluation/interpolation remains Phase 5.
 31. Prefer contextual/collapsible controls over permanently visible panels; every control must justify its workspace cost.
 32. Group Preview pan/lock and zoom controls in a collapsible smart tools panel anchored at the lower-right of the Preview workspace.
-33. Keep the selected-object transform affordance inside the Preview canvas but outside the selected object's bounds; never move it outside Preview.
+33. Attach the selected-object transform affordance just outside the selected object's top edge while keeping it inside the Preview canvas; never move it outside Preview.
 34. Offer optional 3×3 composition grid, center guides, and safe-area overlay in the smart panel. Guide overlays must not intercept object gestures.
 35. Keep the smart panel collapsed by default; expand it only when requested so the canvas remains clear.
 
@@ -252,7 +252,7 @@ Phase 7 Audio + export
 Phase 8 Stabilization
 ```
 
-- **2026-12-30:** Corrected the Preview layout after user clarification: the transform affordance belongs inside the Preview canvas, outside the selected object's bounds. Pan/lock and zoom now belong in a collapsible smart panel at Preview's lower-right, with optional 3×3 grid, center guides, safe-area overlay, and reset view. The panel is collapsed by default; guide overlays ignore pointer input. Added geometry, toggle, and gesture regression assertions. CI/device verification pending.
+- **2026-12-30:** Corrected the Preview layout after user clarification: the transform affordance follows the selected object and sits just outside its top edge, while remaining within the Preview canvas. Pan/lock and zoom now belong in a collapsible smart panel at Preview's lower-right, with optional 3×3 grid, center guides, safe-area overlay, and reset view. The panel is collapsed by default; guide overlays ignore pointer input. Added geometry, toggle, and gesture regression assertions. CI/device verification pending.
 - **2026-12-30:** CI run #132 passed formatting and analysis but failed one Preview widget test because the new Pan row was still queried using its former toolbar tooltip. Added tooltips to smart-panel action rows and changed the test to use the stable Pan action key; CI run #134 will validate the correction.
 - **2026-12-30:** CI run #133 passed formatting and analysis but the grid overlay widget assertion failed because the test attempted to interact with a scrollable panel row outside its visible viewport. Prioritized composition guides at the top of the panel, exposed a keyed scroll surface, and changed tests to ensure each action is visible before tapping. CI run #135 validates this follow-up.
 ## Decision log

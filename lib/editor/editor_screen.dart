@@ -1711,9 +1711,13 @@ class _EditorScreenState extends State<EditorScreen> {
                                       opacity: transform.opacity
                                           .clamp(0.0, 1.0)
                                           .toDouble(),
-                                      child: Listener(
-                                        key: const ValueKey(
-                                          'preview-selected-object',
+                                      child: Stack(
+                                        clipBehavior: Clip.none,
+                                        children: [
+                                          Listener(
+                                            key: const ValueKey(
+                                              'preview-selected-object',
+                                            ),
                                         ),
                                         behavior: HitTestBehavior.opaque,
                                         onPointerDown:
@@ -1757,44 +1761,44 @@ class _EditorScreenState extends State<EditorScreen> {
                                               color: Colors.white,
                                             ),
                                           ),
-                                        ),
+                                          if (selectedClip != null)
+                                            Positioned(
+                                              top: -24,
+                                              right: 0,
+                                              child: Tooltip(
+                                                message:
+                                                    'Transform selected object in Preview',
+                                                child: Container(
+                                                  key: const ValueKey(
+                                                    'preview-unified-transform-control',
+                                                  ),
+                                                  width: 22,
+                                                  height: 22,
+                                                  decoration: BoxDecoration(
+                                                    color: Colors.black
+                                                        .withValues(alpha: 0.38),
+                                                    border: Border.all(
+                                                      color: Colors.white54,
+                                                      width: 0.9,
+                                                    ),
+                                                    borderRadius:
+                                                        BorderRadius.circular(6),
+                                                  ),
+                                                  child: const Icon(
+                                                    Icons.open_with_rounded,
+                                                    size: 13,
+                                                    color: Colors.white,
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                        ],
                                       ),
                                     ),
                                   ),
                                 ),
                               ),
                             ),
-                            if (selectedClip != null)
-                              Positioned(
-                                top: 8,
-                                right: 8,
-                                child: Tooltip(
-                                  message:
-                                      'Transform selected object in Preview',
-                                  child: Container(
-                                    key: const ValueKey(
-                                      'preview-unified-transform-control',
-                                    ),
-                                    width: 22,
-                                    height: 22,
-                                    decoration: BoxDecoration(
-                                      color: Colors.black.withValues(
-                                        alpha: 0.38,
-                                      ),
-                                      border: Border.all(
-                                        color: Colors.white54,
-                                        width: 0.9,
-                                      ),
-                                      borderRadius: BorderRadius.circular(6),
-                                    ),
-                                    child: const Icon(
-                                      Icons.open_with_rounded,
-                                      size: 13,
-                                      color: Colors.white,
-                                    ),
-                                  ),
-                                ),
-                              ),
                           ],
                         ),
                       ),

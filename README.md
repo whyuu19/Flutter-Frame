@@ -155,7 +155,7 @@ The following consolidated backlog records the user's latest on-device feedback.
 30. Place the keyframe entry/control at the right end of the transport row; keep Go to Start, Play, and Go to End in a balanced, horizontally centered cluster. The keyframe engine/interpolation remains Phase 5.
 31. Keep all controls discoverable without permanently consuming workspace; use contextual or collapsible presentation where appropriate.
 32. Group Preview pan/lock and zoom in a collapsible smart tools panel anchored at the lower-right of the Preview workspace.
-33. Keep the selected-object transform affordance inside the Preview canvas but outside the selected object's bounds; it must never be moved outside the Preview workspace.
+33. Keep the selected-object transform affordance attached just outside the selected object's top edge, while remaining inside the Preview canvas; it must never be moved outside the Preview workspace.
 34. Add optional 3×3 composition grid, center guides, and safe-area overlay to the smart panel. Guides render over the canvas without intercepting object gestures.
 35. Keep the panel collapsed by default so the canvas remains clean; expose tools only when requested.
 
