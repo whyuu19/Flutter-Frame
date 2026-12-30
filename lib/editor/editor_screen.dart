@@ -3467,6 +3467,7 @@ class _EditorScreenState extends State<EditorScreen>
                         ],
                       ),
                     ),
+                  ),
                 : const SizedBox.shrink(),
           ),
           Expanded(
