@@ -3365,6 +3365,7 @@ class _EditorScreenState extends State<EditorScreen>
                     ),
                   ),
                 ),
+                ),
                 Positioned(
                   left: 2,
                   top: 0,
