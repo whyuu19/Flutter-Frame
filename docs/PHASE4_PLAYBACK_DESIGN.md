@@ -1,6 +1,6 @@
 # Phase 4 — Playback and Frame Scheduling Design
 
-> **Status:** Phase 4.1–4.5 baseline gates are accepted (23/23 scheduler; 19/20 PTS-aware decoder with optional VFR pending; 25/25 seek/scrub; 29/29 bounded queue/cache; 33/33 baseline Xiaomi 12 regression). Phase 4.6 persistent-session diagnostic was user-reported 22/22 for the listed A–D checks. Phase 4.7 now has an integrated persistent MediaCodec → rational scheduler → Preview test path; CI and Xiaomi 12 sustained-presentation acceptance are pending. No real-device integrated FPS/cadence result is claimed. Editor Play remains disabled.
+> **Status:** Phase 4.1–4.5 baseline gates are accepted (23/23 scheduler; 19/20 PTS-aware decoder with optional VFR pending; 25/25 seek/scrub; 29/29 bounded queue/cache; 33/33 baseline Xiaomi 12 regression). Phase 4.6 persistent-session diagnostic passed 22/22. Phase 4.7 integrated persistent MediaCodec → rational scheduler → Preview path passed the user-reported **41/41 Xiaomi 12 device checklist, 0 failed, 0 skipped**, for the tested single-active-video scenario. Phase 4 remains active for remaining CI/engineering closeout and broader playback scope; this gate alone does not close Phase 4.
 > **Phase 3:** The user installed the latest APK and reports current tests safe, but explicitly instructed that Phase 3 must remain open for future editor work. Do not close Phase 3. Phase 4 execution continues in parallel.
 > **Reference:** [Comett1225/AbsentMotion](https://github.com/Comett1225/AbsentMotion), studied for architecture and engineering patterns only. Flutter-Frame remains an independent implementation.
 
@@ -258,7 +258,7 @@ Only after this gate and sustained presentation integration pass should the norm
 - [ ] Record CPU, memory, device temperature and visible stutter on Xiaomi 12. Do not invent numeric acceptance thresholds before collecting the baseline.
 - [ ] Keep normal Editor Play disabled until this separate integrated device gate passes.
 
-**Current state:** integration code and automated tests have been added; CI and target-device acceptance are pending. This does not close Phase 4.7 and does not start Phase 5.
+**Current state:** integration code and automated tests are present; the user-reported Xiaomi 12 integrated playback gate is accepted at **41/41, 0 failed, 0 skipped** for the tested single-active-video scenario. This does not close all of Phase 4 and does not start Phase 5.
 ## 6. Core invariants and test matrix
 
 - [ ] Every playback position is derived from a monotonic anchor and rational frame rate; no accumulated per-frame rounding drift.
@@ -301,3 +301,17 @@ The user reports **22/22 listed checks passed, 0 failed, 0 untested** for the pe
 
 **Not yet accepted:** sustained production Preview presentation, displayed-frame FPS, frame-drop/lateness metrics, and normal Editor Play. Arrival FPS must not be presented as screen FPS. Keep Editor Play disabled pending integration and a separate sustained-presentation acceptance gate.
 
+
+
+### Xiaomi 12 integrated playback acceptance — 2026-12-31
+
+**User-reported result: 41/41 passed, 0 failed, 0 skipped.**
+
+- **A. Preview integration (7/7):** panel open, single active clip, playback start, first/subsequent frames, scheduler playhead progression and continuous visible motion.
+- **B. Frame/time synchronization (6/6):** monotonic PTS, correct PTS delta, no out-of-order Preview frames, late-frame detection/handling and bounded frame accumulation.
+- **C. Seek and controls (7/7):** +1s same-session seek, playback resume, Stop, restart, Stop during seek and clip-end playhead boundary.
+- **D. Sustained performance (8/8):** pull FPS, Preview publish FPS, pull latency, average/maximum presentation lateness, frame-drop count, PTS-gap count, no disruptive stutter and no abnormal sustained degradation.
+- **E. Lifecycle/stability (7/7):** EOS, safe decoder-error handling, active-pull cancellation, session release on panel close, background/foreground, repeated start/stop and native-resource release on editor disposal.
+- **F. Xiaomi 12 observations (6/6):** CPU, RAM and temperature observed; memory did not continuously increase; no freeze/crash; visible motion stable.
+
+**Acceptance boundary:** this accepts the integrated single-active-video persistent playback path tested on Xiaomi 12. The user supplied pass/fail results but no numeric measurements, so do not invent FPS, latency, CPU, RAM or temperature figures. Preview publish FPS remains a Flutter post-frame publication metric, not physical display scanout FPS. Keep Phase 4 active for remaining engineering/CI closeout and broader playback scenarios; Phase 3 remains open and Phase 5 has not started.
