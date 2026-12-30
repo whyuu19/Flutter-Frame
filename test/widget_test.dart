@@ -62,7 +62,7 @@ void main() {
     expect(find.byKey(const ValueKey('timeline-center-playhead')), findsOneWidget);
     expect(find.byTooltip('Split clip'), findsOneWidget);
     expect(find.byTooltip('Delete clip'), findsOneWidget);
-    expect(find.byTooltip('Clip inspector'), findsOneWidget);
+    expect(find.byTooltip('Clip inspector'), findsNothing);
   });
 
   testWidgets('new, save, and open project flows use the project store',
@@ -288,6 +288,7 @@ void main() {
     expect(toolbar, findsOneWidget);
     final toolbarAfter = tester.getRect(toolbar);
     expect(toolbarAfter.top, closeTo(toolbarBefore.top, 0.1));
+    expect(toolbarAfter.bottom, closeTo(toolbarBefore.bottom, 0.1));
     expect(toolbarAfter.left, closeTo(toolbarBefore.left, 0.1));
   });
 

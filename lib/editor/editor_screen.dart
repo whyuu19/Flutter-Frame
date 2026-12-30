@@ -1596,11 +1596,14 @@ class _EditorScreenState extends State<EditorScreen> {
                   ),
                 ),
                 SizedBox(height: timelineHeight, child: _timeline()),
-                _toolBar(),
               ],
             );
           },
         ),
+      ),
+      bottomNavigationBar: SafeArea(
+        top: false,
+        child: _toolBar(),
       ),
     );
   }
@@ -1957,13 +1960,6 @@ class _EditorScreenState extends State<EditorScreen> {
                         size: 17,
                       ),
                     ),
-                    if (selected != null)
-                      IconButton(
-                        tooltip: 'Clip inspector',
-                        visualDensity: VisualDensity.compact,
-                        onPressed: _showInspector,
-                        icon: const Icon(Icons.tune_rounded, size: 17),
-                      ),
                     PopupMenuButton<TrackKind>(
                       tooltip: 'Add track',
                       icon: const Icon(Icons.add_rounded, size: 19),
@@ -2643,9 +2639,9 @@ class _EditorScreenState extends State<EditorScreen> {
                   final selected = _activeTool == tool.$1;
                   return Tooltip(
                     message: tool.$1 == 'Split'
-                        ? 'Split clip at playhead'
+                        ? 'Split clip'
                         : tool.$1 == 'Delete'
-                            ? 'Delete selected clip'
+                            ? 'Delete clip'
                             : tool.$1,
                     child: InkWell(
                       key: tool.$1 == 'Edit text' || tool.$1 == 'Text'
