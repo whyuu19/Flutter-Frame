@@ -3887,9 +3887,9 @@ class _EditorScreenState extends State<EditorScreen>
                   final selected = _activeTool == tool.$1;
                   return Tooltip(
                     message: tool.$1 == 'Split'
-                        ? 'Split clip at the playhead'
+                        ? 'Split clip'
                         : tool.$1 == 'Delete'
-                            ? 'Delete selected clip'
+                            ? 'Delete clip'
                             : tool.$1 == 'Delete Track'
                                 ? 'Delete selected track and its clips'
                                 : tool.$1,
