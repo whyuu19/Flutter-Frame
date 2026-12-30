@@ -84,6 +84,9 @@ The architecture is the foundation underneath the experience:
 
 ## Direction-change log
 
+- **2026-12-30 — Independent timeline clip layers:** moving one split clip vertically now creates an adjacent lane for only that clip; its sibling stays on the source track. The contextual toolbar also exposes New layer for the selected visual clip. The clip gesture keeps its identity while being reparented so the active long-press can complete and remain undoable. Remove the duplicate track-name drag grip; retain one lane reorder handle. CI and Xiaomi 12 device acceptance are still required.
+
+
 - **2026-12-30 — Direct Preview manipulation:** all active media/text/shape clips in the Preview can be hit-tested even when they are not selected in the timeline. Touch selects the exact object and routes one-finger movement and two-finger scale/rotation to that clip. The visible transform marker is smaller while preserving its larger touch target. This remains under Phase 3 device acceptance until tested on Xiaomi 12.
 
 
