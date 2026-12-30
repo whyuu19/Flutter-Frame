@@ -453,8 +453,13 @@ class TimelineEditing {
         .where((track) => track.kind == TrackKind.video && track.isPrimaryVideo)
         .firstOrNull;
     final legacyPrimary = project.tracks
-        .where((track) => track.kind == TrackKind.video)
-        .firstOrNull;
+            .where((track) =>
+                track.kind == TrackKind.video &&
+                track.clips.any((clip) => clip.assetId != null))
+            .firstOrNull ??
+        project.tracks
+            .where((track) => track.kind == TrackKind.video)
+            .firstOrNull;
     final isPrimaryVideo = explicitPrimary != null
         ? explicitPrimary.id == source.id
         : legacyPrimary?.id == source.id;
@@ -538,8 +543,13 @@ class TimelineEditing {
         .where((item) => item.kind == TrackKind.video && item.isPrimaryVideo)
         .firstOrNull;
     final legacyPrimary = project.tracks
-        .where((item) => item.kind == TrackKind.video)
-        .firstOrNull;
+            .where((item) =>
+                item.kind == TrackKind.video &&
+                item.clips.any((clip) => clip.assetId != null))
+            .firstOrNull ??
+        project.tracks
+            .where((item) => item.kind == TrackKind.video)
+            .firstOrNull;
     final isPrimary = explicitPrimary != null
         ? explicitPrimary.id == track.id
         : legacyPrimary?.id == track.id;

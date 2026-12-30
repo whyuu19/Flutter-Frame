@@ -3199,8 +3199,14 @@ class _EditorScreenState extends State<EditorScreen>
         return track.id;
       }
     }
-    // Backward-compatible fallback: the first video track is the main-video
-    // base even when it is an empty placeholder in an older project.
+    // Legacy imports created a new footage track while leaving the starter
+    // placeholder empty. Prefer the first populated video track in that case.
+    for (final track in _project.tracks) {
+      if (track.kind == TrackKind.video &&
+          track.clips.any((clip) => clip.assetId != null)) {
+        return track.id;
+      }
+    }
     for (final track in _project.tracks) {
       if (track.kind == TrackKind.video) return track.id;
     }
