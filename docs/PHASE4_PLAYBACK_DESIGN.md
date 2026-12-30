@@ -181,10 +181,15 @@ Next engineering gate:
 - Only after sustained decode/presentation is demonstrated should a Debug-only device playback experiment be exposed. Then complete target-device playback acceptance before unlocking normal Play/Pause.
 
 ### 4.4 — Prefetch, memory, and observability
-- Add a small bounded directional prefetch policy only after measured decode latency is known.
-- Bound decoder count, pending requests, decoded frames, and byte budget; evict/release explicitly.
-- Record decode latency, presentation lateness, dropped/stale/cancelled frames, queue depth, and estimated resident bytes.
-- Consider pre-render/cache handoff only if target-device measurements justify the complexity.
+
+**First bounded handoff/cache slice implemented; not yet a completed playback pipeline.**
+- `FrameDecodeQueue` is the Dart-side admission boundary for platform decoding. It allows one active decode and two pending requests, coalesces cancelled/superseded requests by clip stream, cancels work dropped by capacity pressure, and prioritizes visible-frame requests ahead of any future directional-prefetch request.
+- `PreviewFrameController` now routes random-access seek/scrub work through the queue. Its retained-frame map is LRU ordered and bounded by a configurable estimated-byte budget (32 MiB by default, based on the current provider's maximum 1280×1280 output estimate). Evicted frames are disposed immediately.
+- Diagnostics include queue active/pending/peak depth, started/completed/replaced/capacity-dropped/cancelled-before-start counts, bounded decode-latency samples, current/peak resident-frame estimates, and eviction counts.
+- Automated tests exercise serialized execution, prioritization under bounded capacity, cancellation/coalescing, disposal, stale result disposal, retained-frame lifetime, and memory-budget eviction.
+- **Not yet implemented:** the queue currently receives visible Preview requests only; directional prefetch remains gated on real device latency measurements. Android still performs a fresh random-access MediaCodec operation per request, not a persistent decoder session. Queueing alone therefore does not establish a sustained frame cadence. Presentation-lateness/continuous-drop metrics must be added with the actual playback stream, not inferred from seek/scrub samples.
+
+### 4.5 — Android acceptance
 
 ### 4.5 — Android acceptance
 - Test imported video playback, pause/resume, exact seek, continuous and rapid scrub, end/loop behavior, multiple video layers, missing/corrupt media, project switch, app background/foreground, repeated editor open/close, and cleanup.
@@ -219,3 +224,7 @@ Next engineering gate:
 - **2026-12-30:** Phase 3 accepted for the current checkpoint, not final/permanently closed. Phase 4 kickoff authorized.
 - **2026-12-30:** Completed a source-level architecture study of AbsentMotion's playback loop, per-layer VideoLibrary sessions, PTS-aware VideoDecoder, ImageReader/HardwareBuffer handoff, dedicated EngineThread, JNI/C++/Skia composition, GPU recovery/resource management, and bounded PreviewCache/LiveHandoff. Adapt the separation, latest-wins requests, generation checks, explicit ownership, and measurement-first optimization; do not copy its implementation or performance constants.
 - **2026-12-30:** Flutter-Frame audit confirmed the canonical frame/project/media foundations already exist. Implemented Phase 4.1 scheduler/contracts, then closed its Android acceptance gate after the user reported 23/23 checks passed; CI/build runs #155 and #156 completed all steps successfully. Began Phase 4.2a with a native `MediaMetadataRetriever` baseline; CI #161 passed and the first device report was 19/21. Later replaced the approximate extraction path with PTS-aware MediaExtractor/MediaCodec decoding in Phase 4.2b; the user reported 19/20 device checks passed with no bug notes and confirmed CI #165 green. Began Phase 4.3 by connecting the decoder to Preview for random-access timeline seek/scrub. Continuous playback remains deferred.
+
+
+- **2026-12-30 — Phase 4.4 device regression:** user-reported 22/22 checks passed for editor startup/integration, Timeline/Preview, editor interactions, lifecycle, and locked Play-state regression. This does not validate continuous playback.
+- **2026-12-30 — Bounded decode pipeline first slice:** added a serial Dart admission queue (one active + two pending), per-clip cancellation/coalescing, visible-frame priority, bounded LRU frame retention (32 MiB default), and queue/memory diagnostics with automated tests. Persistent native decode sessions, measured directional prefetch, sustained Preview presentation, and device playback acceptance remain blocked.
