@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:collection';
 
 import 'package:flutter/foundation.dart';
 
 import '../domain/project_model.dart';
+import 'frame_decode_queue.dart';
 import 'frame_pipeline.dart';
 
 /// Coordinates random-access video frames displayed by the editor Preview.
@@ -10,13 +12,22 @@ import 'frame_pipeline.dart';
 /// The canonical project frame determines which clips are active and which
 /// source frame each clip needs. Obsolete results are never published.
 class PreviewFrameController extends ChangeNotifier {
-  PreviewFrameController({required FrameProvider frameProvider})
-    : _frameProvider = frameProvider;
+  PreviewFrameController({
+    required FrameProvider frameProvider,
+    this.maxRetainedFrameBytes = 32 * 1024 * 1024,
+  }) : _frameProvider = frameProvider {
+    if (maxRetainedFrameBytes <= 0) {
+      throw ArgumentError.value(maxRetainedFrameBytes, 'maxRetainedFrameBytes');
+    }
+  }
 
   final FrameProvider _frameProvider;
+  final int maxRetainedFrameBytes;
   final FrameRequestGate _requestGate = FrameRequestGate();
+  final FrameDecodeQueue _decodeQueue = FrameDecodeQueue(maxPendingRequests: 2);
   final PlaybackMetrics _metrics = PlaybackMetrics();
-  final Map<String, FrameResult> _frames = <String, FrameResult>{};
+  final LinkedHashMap<String, FrameResult> _frames =
+      LinkedHashMap<String, FrameResult>();
   final Map<String, Object> _errors = <String, Object>{};
 
   Map<String, _PreviewFrameTarget> _targets =
@@ -24,9 +35,15 @@ class PreviewFrameController extends ChangeNotifier {
   String? _projectId;
   bool _disposed = false;
 
-  FrameResult? frameForClip(String clipId) => _frames[clipId];
+  FrameResult? frameForClip(String clipId) {
+    final frame = _frames.remove(clipId);
+    if (frame != null) _frames[clipId] = frame;
+    return frame;
+  }
+
   Object? errorForClip(String clipId) => _errors[clipId];
   PlaybackMetricsSnapshot get metrics => _metrics.snapshot;
+  FrameDecodeQueueSnapshot get decodeQueueMetrics => _decodeQueue.snapshot;
 
   /// Resolves current video layers and requests their nearest source frames.
   ///
@@ -103,6 +120,7 @@ class PreviewFrameController extends ChangeNotifier {
       _frames.remove(clipId)?.dispose();
       _errors.remove(clipId);
     }
+    _refreshResidentFrameMetrics();
 
     for (final entry in desired.entries) {
       final clipId = entry.key;
@@ -124,7 +142,15 @@ class PreviewFrameController extends ChangeNotifier {
         sourceTimeMicroseconds: target.sourceTimeMicroseconds,
       );
       _metrics.recordRequest();
-      unawaited(_decode(ticket));
+      _decodeQueue.enqueue(
+        ticket: ticket,
+        priority: FrameDecodePriority.visibleFrame,
+        decode: () => _decode(ticket),
+        onDiscarded: () {
+          _requestGate.cancel(ticket);
+          _metrics.recordCancelled();
+        },
+      );
     }
 
     notifyListeners();
@@ -146,6 +172,7 @@ class PreviewFrameController extends ChangeNotifier {
         );
         notifyListeners();
       } else {
+        _metrics.recordStale();
         debugPrint(
           '[FlutterFramePreview] controller_error_stale '
           'clip=$clipId sequence=${ticket.request.sequence} error=$error',
@@ -155,8 +182,8 @@ class PreviewFrameController extends ChangeNotifier {
     }
 
     if (result == null) {
+      _metrics.recordCancelled();
       if (_requestGate.finish(ticket)) {
-        _metrics.recordCancelled();
         debugPrint(
           '[FlutterFramePreview] controller_cancelled '
           'clip=$clipId timeline_frame=${ticket.request.timelineFrame} '
@@ -190,12 +217,13 @@ class PreviewFrameController extends ChangeNotifier {
       return;
     }
 
-    final previous = _frames[clipId];
+    final previous = _frames.remove(clipId);
     _frames[clipId] = result;
     _errors.remove(clipId);
     previous?.dispose();
     _metrics.recordDecodeLatency(result.decodeLatency);
     _metrics.recordPresented();
+    _evictFramesToBudget(protectedClipId: clipId);
     debugPrint(
       '[FlutterFramePreview] frame_accepted '
       'clip=$clipId timeline_frame=${ticket.request.timelineFrame} '
@@ -224,11 +252,40 @@ class PreviewFrameController extends ChangeNotifier {
     return frame * Duration.microsecondsPerSecond * denominator ~/ numerator;
   }
 
+  void _refreshResidentFrameMetrics() {
+    final bytes = _frames.values.fold<int>(
+      0,
+      (total, result) => total + result.frame.estimatedBytes,
+    );
+    _metrics.setResidentFrameBytes(bytes);
+  }
+
+  void _evictFramesToBudget({required String protectedClipId}) {
+    var residentBytes = _frames.values.fold<int>(
+      0,
+      (total, result) => total + result.frame.estimatedBytes,
+    );
+    while (residentBytes > maxRetainedFrameBytes && _frames.isNotEmpty) {
+      final candidateId = _frames.keys.firstWhere(
+        (clipId) => clipId != protectedClipId,
+        orElse: () => protectedClipId,
+      );
+      final evicted = _frames.remove(candidateId);
+      if (evicted == null) break;
+      final releasedBytes = evicted.frame.estimatedBytes;
+      evicted.dispose();
+      residentBytes = (residentBytes - releasedBytes).clamp(0, residentBytes);
+      _metrics.recordEvicted();
+    }
+    _metrics.setResidentFrameBytes(residentBytes);
+  }
+
   void _releaseAllFrames() {
     for (final frame in _frames.values) {
       frame.dispose();
     }
     _frames.clear();
+    _metrics.setResidentFrameBytes(0);
   }
 
   @override
@@ -238,7 +295,12 @@ class PreviewFrameController extends ChangeNotifier {
     _requestGate.dispose();
     _releaseAllFrames();
     _errors.clear();
-    unawaited(_frameProvider.dispose().catchError((Object _) {}));
+    unawaited(
+      _decodeQueue
+          .dispose()
+          .then((_) => _frameProvider.dispose())
+          .catchError((Object _) {}),
+    );
     super.dispose();
   }
 }
