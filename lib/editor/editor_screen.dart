@@ -875,7 +875,9 @@ class _EditorScreenState extends State<EditorScreen>
         _clipDragStartLaneIndex < 0) {
       return;
     }
-    const laneExtent = 66.0;
+    // Category lanes are now 33px tall; keep vertical lane drag aligned with
+    // the compact row geometry instead of the former 66px spacing.
+    const laneExtent = 33.0;
     final laneDelta = (offsetY / laneExtent).round();
     if (laneDelta == 0) return;
     final targetIndex = (_clipDragStartLaneIndex + laneDelta)
@@ -3263,14 +3265,17 @@ class _EditorScreenState extends State<EditorScreen>
   }
 
   List<TimelineTrack> get _orderedTimelineTracks {
+    // Timeline order is intentionally different from Preview compositing:
+    // the primary video is the first row here, but remains the lowest layer
+    // in Preview because it is painted before all overlays.
     const order = <String>[
+      'edit',
       'overlay',
       'audio',
       'text',
       'effects',
       'captions',
       'filter',
-      'edit',
     ];
     final hasPopulatedVideo = _project.tracks.any(
       (track) =>
@@ -3309,7 +3314,8 @@ class _EditorScreenState extends State<EditorScreen>
         .where((track) => _timelineCategoryForTrack(track) == 'edit')
         .take(1);
     final result = <TimelineTrack>[];
-    for (final track in [...focused, ...primary]) {
+    // Keep the main-video timing reference at the top of focused timelines.
+    for (final track in [...primary, ...focused]) {
       if (!result.any((item) => item.id == track.id)) result.add(track);
     }
     return result;
@@ -3368,7 +3374,7 @@ class _EditorScreenState extends State<EditorScreen>
       final label = _timelineCategoryLabel(focus!);
       return SizedBox(
         key: ValueKey('timeline-empty-category-$focus'),
-        height: 66,
+        height: 33,
         child: Align(
           alignment: Alignment.centerLeft,
           child: Padding(
@@ -3387,14 +3393,30 @@ class _EditorScreenState extends State<EditorScreen>
       );
     }
 
-    final primaryIndex = tracks.indexWhere(_isPrimaryVideoTrack);
+    final hasCategoryLanes =
+        tracks.any((track) => !_isPrimaryVideoTrack(track));
     final rows = <Widget>[];
+
+    Widget primaryVideoSeparator() {
+      return SizedBox(
+        key: const ValueKey('timeline-primary-video-separator'),
+        height: 14,
+        child: Row(
+          children: [
+            SizedBox(width: _timelineGutter),
+            Expanded(
+              child: Container(
+                height: 1,
+                margin: const EdgeInsets.only(right: 8),
+                color: Colors.white24,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
     for (var index = 0; index < tracks.length; index++) {
-      // Empty-category prompt belongs above the main-video base lane. The
-      // main video remains the final row in every focused category timeline.
-      if (emptyCategory && index == primaryIndex) {
-        rows.add(emptyCategoryRow());
-      }
       final track = tracks[index];
       rows.add(
         KeyedSubtree(
@@ -3408,10 +3430,16 @@ class _EditorScreenState extends State<EditorScreen>
           ),
         ),
       );
+      // The separator sits after Main Video and before every category lane.
+      if (_isPrimaryVideoTrack(track) &&
+          focus != 'edit' &&
+          (hasCategoryLanes || emptyCategory)) {
+        rows.add(primaryVideoSeparator());
+      }
     }
-    if (emptyCategory && primaryIndex < 0) {
-      rows.add(emptyCategoryRow());
-    }
+    // Empty category content belongs below the separator and the Main Video
+    // reference row, never above it.
+    if (emptyCategory) rows.add(emptyCategoryRow());
 
     return SingleChildScrollView(
       key: const ValueKey('timeline-category-track-list'),
@@ -3777,7 +3805,8 @@ class _EditorScreenState extends State<EditorScreen>
   ) {
     final category = _timelineCategoryForTrack(track);
     final isPrimaryVideo = _isPrimaryVideoTrack(track);
-    final rowHeight = isPrimaryVideo ? 78.0 : 66.0;
+    final rowHeight = isPrimaryVideo ? 78.0 : 33.0;
+    final clipVerticalInset = isPrimaryVideo ? 7.0 : 3.0;
     final trackSelected = track.id == _selectedTrackId;
     final controller = _trackScrollController(track.id);
     return SizedBox(
@@ -3809,10 +3838,10 @@ class _EditorScreenState extends State<EditorScreen>
                         children: [
                           Icon(
                             _timelineCategoryIcon(category),
-                            size: 15,
+                            size: isPrimaryVideo ? 15 : 12,
                             color: trackSelected ? _accent : Colors.white54,
                           ),
-                          const SizedBox(height: 2),
+                          SizedBox(height: isPrimaryVideo ? 2 : 1),
                           Text(
                             (isPrimaryVideo ? 'MAIN VIDEO' : track.name).toUpperCase(),
                             maxLines: 1,
@@ -3875,8 +3904,8 @@ class _EditorScreenState extends State<EditorScreen>
                         ).toDouble();
                         return Positioned(
                           left: left,
-                          top: 7,
-                          bottom: 7,
+                          top: clipVerticalInset,
+                          bottom: clipVerticalInset,
                           width: clipWidth,
                           child: Stack(
                             clipBehavior: Clip.none,
