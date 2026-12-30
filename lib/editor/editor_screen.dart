@@ -1300,7 +1300,11 @@ class _EditorScreenState extends State<EditorScreen>
     });
   }
 
-  void _addTrack(TrackKind kind) {
+  void _addTrack(
+    TrackKind kind, {
+    String? nameOverride,
+    String? initialText,
+  }) {
     final id = 'track_' + DateTime.now().microsecondsSinceEpoch.toString();
     final clipId = id + '_clip';
     final start = _safePlayhead.clamp(0, _durationFrames - 1).toInt();
@@ -1317,12 +1321,13 @@ class _EditorScreenState extends State<EditorScreen>
     final next = TimelineEditing.addTrack(
       _project,
       trackId: id,
-      name: label + ' ' + (existing + 1).toString(),
+      name: nameOverride ?? label + ' ' + (existing + 1).toString(),
       kind: kind,
       initialClip: TimelineClip(
         id: clipId,
         startFrame: start,
         durationFrames: math.max(1, duration).toInt(),
+        text: initialText,
       ),
     );
     _applyEdit(next);
@@ -3787,71 +3792,66 @@ class _EditorScreenState extends State<EditorScreen>
   Widget _toolBar() {
     final selectedTrack = _findTrack(_selectedTrackId);
     final selectedClip = _findClip(_selectedTrackId, _selectedClipId);
-    final tools = <(String, IconData)>[];
+    final category = selectedClip != null && selectedTrack != null
+        ? _timelineCategoryForTrack(selectedTrack)
+        : _focusedTimelineCategory;
 
-    if (selectedTrack == null) {
-      // The fixed toolbar remains visible after selection is cleared.
-    } else if (selectedClip == null) {
+    if (category == null) {
+      const categories = <(String, String, IconData)>[
+        ('edit', 'Edit', Icons.content_cut_rounded),
+        ('audio', 'Audio', Icons.music_note_rounded),
+        ('text', 'Text', Icons.title_rounded),
+        ('effects', 'Effects', Icons.auto_awesome_rounded),
+        ('overlay', 'Overlay', Icons.layers_outlined),
+        ('captions', 'Captions', Icons.subtitles_rounded),
+        ('filter', 'Filter', Icons.tune_rounded),
+      ];
+      return Container(
+        key: const ValueKey('contextual-toolbar'),
+        height: 64,
+        decoration: const BoxDecoration(
+          color: _panel,
+          border: Border(top: BorderSide(color: Colors.white10)),
+        ),
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: categories.map((item) {
+              return InkWell(
+                key: ValueKey('editor-category-${item.$1}'),
+                onTap: () => _focusTimelineCategory(item.$1),
+                child: SizedBox(
+                  width: 76,
+                  height: 64,
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(item.$3, size: 21, color: Colors.white70),
+                      const SizedBox(height: 4),
+                      Text(
+                        item.$2,
+                        style: const TextStyle(
+                          fontSize: 9,
+                          color: Colors.white70,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            }).toList(),
+          ),
+        ),
+      );
+    }
+
+    final tools = selectedClip == null
+        ? _categoryEntryTools(category)
+        : _categoryClipTools(category);
+    if (selectedClip == null && selectedTrack != null) {
       tools.addAll([
         ('Rename track', Icons.edit_outlined),
         ('Delete Track', Icons.delete_outline_rounded),
-      ]);
-    } else if (selectedTrack.kind == TrackKind.video) {
-      tools.addAll([
-        ('Split', Icons.content_cut_rounded),
-        ('Delete', Icons.delete_outline_rounded),
-        ('Trim', Icons.tune_rounded),
-        ('Transform', Icons.open_in_full_rounded),
-        ('Speed', Icons.speed_rounded),
-        ('Slow Motion', Icons.slow_motion_video_rounded),
-        ('Speed Curve', Icons.show_chart_rounded),
-        ('Text', Icons.title_rounded),
-        ('Effects', Icons.auto_awesome_rounded),
-        ('New layer', Icons.layers_outlined),
-      ]);
-    } else if (selectedTrack.kind == TrackKind.image) {
-      tools.addAll([
-        ('Split', Icons.content_cut_rounded),
-        ('Delete', Icons.delete_outline_rounded),
-        ('Trim', Icons.tune_rounded),
-        ('Transform', Icons.open_in_full_rounded),
-        ('Text', Icons.title_rounded),
-        ('Effects', Icons.auto_awesome_rounded),
-        ('New layer', Icons.layers_outlined),
-      ]);
-    } else if (selectedTrack.kind == TrackKind.audio) {
-      tools.addAll([
-        ('Split', Icons.content_cut_rounded),
-        ('Delete', Icons.delete_outline_rounded),
-        ('Trim', Icons.tune_rounded),
-        ('Audio', Icons.graphic_eq_rounded),
-        ('Effects', Icons.auto_awesome_rounded),
-      ]);
-    } else if (selectedTrack.kind == TrackKind.text) {
-      tools.addAll([
-        ('Edit text', Icons.edit_outlined),
-        ('Split', Icons.content_cut_rounded),
-        ('Delete', Icons.delete_outline_rounded),
-        ('Trim', Icons.tune_rounded),
-        ('Transform', Icons.open_in_full_rounded),
-        ('New layer', Icons.layers_outlined),
-      ]);
-    } else if (selectedTrack.kind == TrackKind.shape) {
-      tools.addAll([
-        ('Split', Icons.content_cut_rounded),
-        ('Delete', Icons.delete_outline_rounded),
-        ('Trim', Icons.tune_rounded),
-        ('Transform', Icons.open_in_full_rounded),
-        ('Effects', Icons.auto_awesome_rounded),
-        ('New layer', Icons.layers_outlined),
-      ]);
-    } else {
-      tools.addAll([
-        ('Split', Icons.content_cut_rounded),
-        ('Delete', Icons.delete_outline_rounded),
-        ('Trim', Icons.tune_rounded),
-        ('Effects', Icons.auto_awesome_rounded),
-        ('Layers', Icons.layers_outlined),
       ]);
     }
 
@@ -3862,88 +3862,39 @@ class _EditorScreenState extends State<EditorScreen>
         color: _panel,
         border: Border(top: BorderSide(color: Colors.white10)),
       ),
-      child: tools.isEmpty
-          ? Center(
-              child: Text(
-                selectedTrack == null
-                    ? 'SELECT A TRACK OR CLIP'
-                    : 'TRACK SELECTED • RENAME OR DELETE',
-                style: const TextStyle(
-                  color: Colors.white38,
-                  fontSize: 9,
-                  letterSpacing: 1.1,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            )
-          : SingleChildScrollView(
+      child: Row(
+        children: [
+          SizedBox(
+            width: 56,
+            height: 64,
+            child: IconButton(
+              key: const ValueKey('contextual-toolbar-back'),
+              tooltip: 'Back to all timeline categories',
+              onPressed: _showAllTimelineTracks,
+              icon: const Icon(Icons.keyboard_double_arrow_left_rounded),
+            ),
+          ),
+          Expanded(
+            child: SingleChildScrollView(
               scrollDirection: Axis.horizontal,
               child: Row(
                 children: tools.map((tool) {
                   final selected = _activeTool == tool.$1;
                   return Tooltip(
                     message: tool.$1 == 'Split'
-                        ? 'Split clip'
+                        ? 'Split clip at the playhead'
                         : tool.$1 == 'Delete'
-                            ? 'Delete clip'
+                            ? 'Delete selected clip'
                             : tool.$1 == 'Delete Track'
                                 ? 'Delete selected track and its clips'
                                 : tool.$1,
                     child: InkWell(
-                      key: tool.$1 == 'Edit text' || tool.$1 == 'Text'
-                          ? const ValueKey('editor-text-action')
-                          : ValueKey(
-                              'editor-tool-' + tool.$1.toLowerCase(),
-                            ),
-                      onTap: () {
-                        setState(() => _activeTool = tool.$1);
-                        switch (tool.$1) {
-                          case 'Split':
-                            _splitSelectedClip();
-                            break;
-                          case 'Delete':
-                            _deleteSelectedClip();
-                            break;
-                          case 'Delete Track':
-                            _deleteSelectedTrack();
-                            break;
-                          case 'Trim':
-                            _showInspector();
-                            break;
-                          case 'Transform':
-                            break;
-                          case 'Speed':
-                          case 'Slow Motion':
-                          case 'Speed Curve':
-                            _showSpeedPanel(tool.$1);
-                            break;
-                          case 'Edit text':
-                          case 'Text':
-                            _editSelectedText();
-                            break;
-                          case 'Audio':
-                            _showMessage(
-                              'Audio controls and waveform editing are planned for Phase 7.',
-                            );
-                            break;
-                          case 'Effects':
-                            _showMessage(
-                              'Effect graph and effect controls are planned for Phase 5.',
-                            );
-                            break;
-                          case 'New layer':
-                            _createSelectedClipLayer();
-                            break;
-                          case 'Layers':
-                          case 'Rename track':
-                            if (_selectedTrackId != null) {
-                              _renameSelectedTrack(_selectedTrackId!);
-                            }
-                            break;
-                        }
-                      },
+                      key: ValueKey(
+                        'editor-tool-' + tool.$1.toLowerCase(),
+                      ),
+                      onTap: () => _runCategoryTool(tool.$1, category),
                       child: SizedBox(
-                        width: 64,
+                        width: 72,
                         height: 64,
                         child: Column(
                           mainAxisAlignment: MainAxisAlignment.center,
@@ -3956,11 +3907,11 @@ class _EditorScreenState extends State<EditorScreen>
                             const SizedBox(height: 4),
                             Text(
                               tool.$1,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                               style: TextStyle(
                                 fontSize: 9,
-                                color: selected
-                                    ? Colors.white
-                                    : Colors.white54,
+                                color: selected ? Colors.white : Colors.white54,
                               ),
                             ),
                           ],
@@ -3971,7 +3922,192 @@ class _EditorScreenState extends State<EditorScreen>
                 }).toList(),
               ),
             ),
+          ),
+        ],
+      ),
     );
+  }
+
+  List<(String, IconData)> _categoryEntryTools(String category) {
+    return switch (category) {
+      'edit' => [
+          ('Import video', Icons.video_library_outlined),
+          ('Add video track', Icons.add_box_outlined),
+        ],
+      'overlay' => [
+          ('Add overlay', Icons.add_photo_alternate_outlined),
+        ],
+      'audio' => [
+          ('Add audio', Icons.audio_file_outlined),
+          ('Voiceover', Icons.mic_none_rounded),
+        ],
+      'text' => [
+          ('Add text', Icons.add_rounded),
+        ],
+      'effects' => [
+          ('Add effect', Icons.auto_awesome_rounded),
+        ],
+      'captions' => [
+          ('Add caption', Icons.subtitles_rounded),
+        ],
+      'filter' => [
+          ('Add filter', Icons.tune_rounded),
+        ],
+      _ => [],
+    };
+  }
+
+  List<(String, IconData)> _categoryClipTools(String category) {
+    return switch (category) {
+      'edit' => [
+          ('Split', Icons.content_cut_rounded),
+          ('Volume', Icons.volume_up_rounded),
+          ('Animations', Icons.animation_rounded),
+          ('Effects', Icons.auto_awesome_rounded),
+          ('Delete', Icons.delete_outline_rounded),
+          ('Speed', Icons.speed_rounded),
+        ],
+      'overlay' => [
+          ('Add overlay', Icons.add_photo_alternate_outlined),
+          ('Split', Icons.content_cut_rounded),
+          ('Splice', Icons.call_merge_rounded),
+          ('Animations', Icons.animation_rounded),
+          ('Delete', Icons.delete_outline_rounded),
+        ],
+      'audio' => [
+          ('Split', Icons.content_cut_rounded),
+          ('Fade', Icons.gradient_rounded),
+          ('Volume', Icons.volume_up_rounded),
+          ('Audio effects', Icons.graphic_eq_rounded),
+          ('Delete', Icons.delete_outline_rounded),
+          ('Audio translation', Icons.translate_rounded),
+        ],
+      'text' => [
+          ('Add text', Icons.add_rounded),
+          ('Split', Icons.content_cut_rounded),
+          ('Style', Icons.text_fields_rounded),
+          ('Animations', Icons.animation_rounded),
+          ('Delete', Icons.delete_outline_rounded),
+          ('Duplicate', Icons.content_copy_rounded),
+        ],
+      'effects' => [
+          ('Adjust', Icons.tune_rounded),
+          ('Replace', Icons.auto_fix_high_rounded),
+          ('Duplicate', Icons.content_copy_rounded),
+          ('Object', Icons.category_outlined),
+          ('Delete', Icons.delete_outline_rounded),
+          ('Layer', Icons.layers_outlined),
+        ],
+      'captions' => [
+          ('Add caption', Icons.subtitles_rounded),
+          ('Split', Icons.content_cut_rounded),
+          ('Style', Icons.text_fields_rounded),
+          ('Animations', Icons.animation_rounded),
+          ('Delete', Icons.delete_outline_rounded),
+          ('Duplicate', Icons.content_copy_rounded),
+        ],
+      'filter' => [
+          ('Adjust', Icons.tune_rounded),
+          ('Duplicate', Icons.content_copy_rounded),
+          ('Split', Icons.content_cut_rounded),
+          ('Layer', Icons.layers_outlined),
+          ('Delete', Icons.delete_outline_rounded),
+        ],
+      _ => [],
+    };
+  }
+
+  void _runCategoryTool(String tool, String category) {
+    setState(() => _activeTool = tool);
+    switch (tool) {
+      case 'Import video':
+      case 'Add overlay':
+      case 'Add audio':
+      case 'Replace':
+        _showMediaLibrary();
+        break;
+      case 'Add video track':
+        _addTrack(TrackKind.video, nameOverride: 'Video track');
+        break;
+      case 'Add text':
+        _addTrack(
+          TrackKind.text,
+          nameOverride:
+              'Text ${_project.tracks.where((t) => t.kind == TrackKind.text).length + 1}',
+          initialText: 'New text',
+        );
+        _editSelectedText();
+        break;
+      case 'Add caption':
+        _addTrack(
+          TrackKind.text,
+          nameOverride:
+              'Caption ${_project.tracks.where((t) => t.kind == TrackKind.text).length + 1}',
+          initialText: 'New caption',
+        );
+        _editSelectedText();
+        break;
+      case 'Add effect':
+        _addTrack(
+          TrackKind.shape,
+          nameOverride:
+              'Effect ${_project.tracks.where((t) => t.kind == TrackKind.shape).length + 1}',
+        );
+        break;
+      case 'Add filter':
+        _addTrack(
+          TrackKind.adjustment,
+          nameOverride:
+              'Filter ${_project.tracks.where((t) => t.kind == TrackKind.adjustment).length + 1}',
+        );
+        break;
+      case 'Split':
+        if (_selectedClipId != null) _splitSelectedClip();
+        break;
+      case 'Delete':
+        if (_selectedClipId != null) _deleteSelectedClip();
+        break;
+      case 'Delete Track':
+        if (_selectedTrackId != null) _deleteSelectedTrack();
+        break;
+      case 'Rename track':
+        if (_selectedTrackId != null) _renameSelectedTrack(_selectedTrackId!);
+        break;
+      case 'Volume':
+      case 'Fade':
+      case 'Adjust':
+      case 'Style':
+        if (_selectedClipId != null) {
+          _showInspector();
+        } else {
+          _showMessage('$tool controls appear when a clip is selected.');
+        }
+        break;
+      case 'Speed':
+        _showSpeedPanel('Speed');
+        break;
+      case 'Object':
+        setState(() => _activeTool = 'Transform');
+        break;
+      case 'Voiceover':
+        _showMessage(
+          'Voiceover recording will be added with the audio capture workflow.',
+        );
+        break;
+      case 'Animations':
+      case 'Effects':
+      case 'Audio effects':
+      case 'Audio translation':
+      case 'Splice':
+      case 'Duplicate':
+      case 'Layer':
+        _showMessage(
+          '$tool is part of the ${_timelineCategoryLabel(category)} toolset; its editing engine is scheduled for a later phase.',
+        );
+        break;
+      default:
+        _showMessage('$tool is not available yet.');
+    }
   }
 
   Color _trackColor(TrackKind kind) {
