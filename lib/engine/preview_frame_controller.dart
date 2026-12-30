@@ -1,0 +1,235 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+
+import '../domain/project_model.dart';
+import 'frame_pipeline.dart';
+
+/// Coordinates random-access video frames displayed by the editor Preview.
+///
+/// The canonical project frame determines which clips are active and which
+/// source frame each clip needs. Obsolete results are never published.
+class PreviewFrameController extends ChangeNotifier {
+  PreviewFrameController({required FrameProvider frameProvider})
+    : _frameProvider = frameProvider;
+
+  final FrameProvider _frameProvider;
+  final FrameRequestGate _requestGate = FrameRequestGate();
+  final PlaybackMetrics _metrics = PlaybackMetrics();
+  final Map<String, FrameResult> _frames = <String, FrameResult>{};
+  final Map<String, Object> _errors = <String, Object>{};
+
+  Map<String, _PreviewFrameTarget> _targets =
+      <String, _PreviewFrameTarget>{};
+  String? _projectId;
+  bool _disposed = false;
+
+  FrameResult? frameForClip(String clipId) => _frames[clipId];
+  Object? errorForClip(String clipId) => _errors[clipId];
+  PlaybackMetricsSnapshot get metrics => _metrics.snapshot;
+
+  /// Resolves current video layers and requests their nearest source frames.
+  ///
+  /// Frame-to-time conversion happens only at the decoder boundary and uses
+  /// the project's rational FPS. The Android decoder returns the actual output
+  /// PTS selected nearest to that source time.
+  void synchronize({
+    required EditorProject project,
+    required int timelineFrame,
+  }) {
+    if (_disposed) return;
+    if (timelineFrame < 0) {
+      throw ArgumentError.value(timelineFrame, 'timelineFrame');
+    }
+
+    final sessionChanged = _projectId != project.id;
+    if (sessionChanged) {
+      _requestGate.beginSession(project.id);
+      _projectId = project.id;
+      _releaseAllFrames();
+      _targets = <String, _PreviewFrameTarget>{};
+      _errors.clear();
+    }
+
+    final assetsById = <String, AssetReference>{
+      for (final asset in project.assets) asset.id: asset,
+    };
+    final desired = <String, _PreviewFrameTarget>{};
+    if (timelineFrame < project.durationFrames) {
+      for (final evaluated in project.evaluateAtFrame(timelineFrame)) {
+        if (evaluated.track.kind != TrackKind.video) continue;
+        final assetId = evaluated.clip.assetId;
+        if (assetId == null) continue;
+        final asset = assetsById[assetId];
+        if (asset == null ||
+            asset.kind != TrackKind.video ||
+            asset.uri.trim().isEmpty) {
+          continue;
+        }
+        desired[evaluated.clip.id] = _PreviewFrameTarget(
+          assetId: asset.id,
+          sourcePath: asset.uri,
+          sourceFrame: evaluated.sourceFrame,
+          sourceTimeMicroseconds: _sourceFrameToMicroseconds(
+            evaluated.sourceFrame,
+            project.frameRateNumerator,
+            project.frameRateDenominator,
+          ),
+        );
+      }
+    }
+
+    if (_sameTargets(_targets, desired)) return;
+
+    if (!sessionChanged) {
+      // A scrub/seek invalidates older requests across the current composition.
+      // Completed frames remain visible until their replacements are ready.
+      _requestGate.invalidate();
+    }
+    _targets = desired;
+
+    final inactiveClipIds = _frames.keys
+        .where((clipId) => !desired.containsKey(clipId))
+        .toList(growable: false);
+    for (final clipId in inactiveClipIds) {
+      _frames.remove(clipId)?.dispose();
+      _errors.remove(clipId);
+    }
+
+    for (final entry in desired.entries) {
+      final clipId = entry.key;
+      final target = entry.value;
+      final existing = _frames[clipId];
+      if (existing != null &&
+          existing.ticket.request.assetId == target.assetId &&
+          existing.ticket.request.sourceFrame == target.sourceFrame &&
+          existing.ticket.request.sourceTimeMicroseconds ==
+              target.sourceTimeMicroseconds) {
+        continue;
+      }
+
+      final ticket = _requestGate.issue(
+        clipId: clipId,
+        assetId: target.assetId,
+        timelineFrame: timelineFrame,
+        sourceFrame: target.sourceFrame,
+        sourceTimeMicroseconds: target.sourceTimeMicroseconds,
+      );
+      _metrics.recordRequest();
+      unawaited(_decode(ticket));
+    }
+
+    notifyListeners();
+  }
+
+  Future<void> _decode(FrameTicket ticket) async {
+    final clipId = ticket.request.clipId;
+    FrameResult? result;
+    try {
+      result = await _frameProvider.decode(ticket);
+    } catch (error) {
+      if (_requestGate.finish(ticket)) {
+        _errors[clipId] = error;
+        _metrics.recordDropped();
+        notifyListeners();
+      }
+      return;
+    }
+
+    if (result == null) {
+      if (_requestGate.finish(ticket)) {
+        _metrics.recordCancelled();
+        notifyListeners();
+      }
+      return;
+    }
+
+    if (!identical(result.ticket, ticket)) {
+      result.dispose();
+      if (_requestGate.finish(ticket)) {
+        _errors[clipId] = StateError(
+          'Frame provider returned a result for a different request.',
+        );
+        _metrics.recordDropped();
+        notifyListeners();
+      }
+      return;
+    }
+
+    if (!_requestGate.finish(ticket)) {
+      result.dispose();
+      _metrics.recordStale();
+      return;
+    }
+
+    final previous = _frames[clipId];
+    _frames[clipId] = result;
+    _errors.remove(clipId);
+    previous?.dispose();
+    _metrics.recordDecodeLatency(result.decodeLatency);
+    _metrics.recordPresented();
+    notifyListeners();
+  }
+
+  bool _sameTargets(
+    Map<String, _PreviewFrameTarget> left,
+    Map<String, _PreviewFrameTarget> right,
+  ) {
+    if (left.length != right.length) return false;
+    for (final entry in right.entries) {
+      if (left[entry.key] != entry.value) return false;
+    }
+    return true;
+  }
+
+  int _sourceFrameToMicroseconds(int frame, int numerator, int denominator) {
+    if (frame < 0 || numerator <= 0 || denominator <= 0) {
+      throw ArgumentError('Invalid source frame or project frame rate.');
+    }
+    return frame * Duration.microsecondsPerSecond * denominator ~/ numerator;
+  }
+
+  void _releaseAllFrames() {
+    for (final frame in _frames.values) {
+      frame.dispose();
+    }
+    _frames.clear();
+  }
+
+  @override
+  void dispose() {
+    if (_disposed) return;
+    _disposed = true;
+    _requestGate.dispose();
+    _releaseAllFrames();
+    _errors.clear();
+    unawaited(_frameProvider.dispose().catchError((Object _) {}));
+    super.dispose();
+  }
+}
+
+class _PreviewFrameTarget {
+  const _PreviewFrameTarget({
+    required this.assetId,
+    required this.sourcePath,
+    required this.sourceFrame,
+    required this.sourceTimeMicroseconds,
+  });
+
+  final String assetId;
+  final String sourcePath;
+  final int sourceFrame;
+  final int sourceTimeMicroseconds;
+
+  @override
+  bool operator ==(Object other) =>
+      other is _PreviewFrameTarget &&
+      assetId == other.assetId &&
+      sourcePath == other.sourcePath &&
+      sourceFrame == other.sourceFrame &&
+      sourceTimeMicroseconds == other.sourceTimeMicroseconds;
+
+  @override
+  int get hashCode =>
+      Object.hash(assetId, sourcePath, sourceFrame, sourceTimeMicroseconds);
+}
