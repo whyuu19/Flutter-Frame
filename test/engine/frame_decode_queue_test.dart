@@ -6,7 +6,9 @@ import 'package:flutter_frame/engine/frame_pipeline.dart';
 
 void main() {
   group('FrameDecodeQueue', () {
-    test('serializes work and prioritizes visible frames over prefetch', () async {
+    test(
+      'serializes work and prioritizes visible frames over prefetch',
+      () async {
       final gate = FrameRequestGate()..beginSession('project-queue');
       final queue = FrameDecodeQueue(maxPendingRequests: 2);
       final activeStarted = Completer<void>();
