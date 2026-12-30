@@ -770,7 +770,7 @@ class _EditorScreenState extends State<EditorScreen> {
       final objectCenter = objectRenderObject.localToGlobal(
         objectRenderObject.size.center(Offset.zero),
       );
-      final measuredVector = details.globalPosition - objectCenter;
+      final measuredVector = details.position - objectCenter;
       if (measuredVector.distance >= 12) {
         radialVector = measuredVector;
       }
