@@ -1,4 +1,4 @@
-> Status: Phase 1 restart acceptance and Phase 2's user-reported 7/7 device checklist are confirmed passed. Phase 3 passed its current checkpoint and remains reopenable. Phase 4.1 passed CI/build and device acceptance 23/23. Phase 4.2a remains documented as the earlier baseline with two untested/deferred checks. Phase 4.2b is accepted: user-reported Android validation 19/20 with no bug notes and CI #165 green; optional VFR coverage remains pending, not failed. Phase 4.3 seek/scrub Preview integration is active; continuous playback and Editor Play remain disabled.
+> Status: Phase 1 restart acceptance and Phase 2's user-reported 7/7 device checklist are confirmed passed. Phase 3 passed its current checkpoint and remains reopenable. Phase 4.1 passed CI/build and device acceptance 23/23. Phase 4.2a remains documented as the earlier baseline with two untested/deferred checks. Phase 4.2b is accepted: user-reported Android validation 19/20 with no bug notes and CI #165 green; optional VFR coverage remains pending, not failed. Phase 4.3 seek/scrub Preview integration is active but device-blocked: CI #180 APK installed; 21/25 passed, 2 failed on mid/end seek Preview refresh, and 2 remain untested.
 > Last updated: 2026-12-30
 
 ## Overall phase tracker
@@ -11,13 +11,13 @@ There are **9 phases in total: Phase 0–Phase 8**. Completion is based on demon
 | 1 | Project model and timebase | **Implementation and target-device restart acceptance passed** |
 | 2 | Media library and import | **User-reported device checklist 7/7 passed; CI closeout separate** |
 | 3 | Editing workspace | **Current checkpoint passed; not final, may reopen** |
-| 4 | Playback and frame scheduling | **Active — 4.1–4.2b accepted; 4.3 seek/scrub Preview integration in progress** |
+| 4 | Playback and frame scheduling | **Active — 4.1–4.2b accepted; 4.3 seek/scrub blocked by 2 device failures** |
 | 5 | Animation and effect graph | **Not started** |
 | 6 | Native renderer and GPU resource management | **Not started** |
 | 7 | Audio and export pipeline | **Not started** |
 | 8 | Stabilization and performance | **Not started** |
 
-Execution order: Phase 1 and Phase 2 acceptance are confirmed. Phase 3 passed its current checkpoint after CI #154 and remains reopenable for evidence-backed regressions. Phase 4.1 is accepted after CI/build runs #155 and #156 and the user's 23/23 Android checklist. Phase 4.2a remains recorded as an earlier baseline with a partial 19/21 report. Phase 4.2b is accepted after the user's 19/20 device report, no bug notes, and user-confirmed green CI; VFR coverage remains optional/pending. Phase 4.3 now connects the provider to Preview for timeline seek/scrub; continuous playback is still not enabled.
+Execution order: Phase 1 and Phase 2 acceptance are confirmed. Phase 3 passed its current checkpoint after CI #154 and remains reopenable for evidence-backed regressions. Phase 4.1 is accepted after CI/build runs #155 and #156 and the user's 23/23 Android checklist. Phase 4.2a remains recorded as an earlier baseline with a partial 19/21 report. Phase 4.2b is accepted after the user's 19/20 device report, no bug notes, and user-confirmed green CI; VFR coverage remains optional/pending. Phase 4.3 connects the provider to Preview for timeline seek/scrub, but the CI #180 device report is 21/25: Preview did not refresh on mid-clip and end-of-clip seeks; repeated scrub and rapid-scrub stale-frame checks remain untested. Continuous playback is still not enabled.
 
 ## Product north star
 - **Workspace/UX:** CapCut-inspired mobile editing workflow.
@@ -286,7 +286,7 @@ Implemented:
 **Validation evidence:** the user confirmed CI #165 was green and reported **19/20 Android device checks passed**, with no bug notes. The only unchecked item was optional VFR coverage when a suitable sample is available; record it as pending, not failed. The 4.2b decoder is accepted as a random-access frame-extraction provider, not as a realtime playback loop.
 
 ### 4.3 — playback and Preview integration
-**Active — first seek/scrub Preview slice implemented; CI and device acceptance pending.**
+**Active — CI #180 APK installed; device acceptance blocked (21/25 passed, 2 failed, 2 untested).**
 
 Implemented:
 - `PreviewFrameController` evaluates active video clips with `EditorProject.evaluateAtFrame` at the canonical integer playhead frame.
@@ -294,6 +294,8 @@ Implemented:
 - Per-clip latest-wins tickets, generation invalidation, cooperative cancellation, stale-result disposal, previous-frame retention during decode, and source-aware frame cleanup protect timeline scrubs and project/source changes.
 - Editor Preview displays decoded JPEG video frames, imported still-image layers, source rotation metadata, and the stored video thumbnail while a new frame is decoding.
 - Timeline scrub/playhead changes drive this random-access Preview. Continuous playback and Editor Play remain disabled.
+
+- **2026-12-30 — Phase 4.3 Android report (CI #180):** the user installed the CI #180 APK and reported **21/25 passed, 2 failed, 2 not tested**. The failures are Preview not refreshing when seeking to the middle and end of a video clip. Repeated forward/back scrubbing and rapid-scrub stale-frame rejection remain untested. No additional notes were supplied. This is a blocking acceptance finding, not a Phase 4.3 pass. The center playhead is intentionally fixed; the intended scrub gesture is to swipe the ruler/track content horizontally beneath it. Source review found that the existing widget coverage proves timeline scrolling but does not yet assert that a changed scroll position produces a new canonical playhead frame, source timestamp request, and presented Preview frame. The native decoder also JPEG-encodes each pre-target output while searching for the nearest PTS; this is an avoidable-work risk to measure, not a confirmed root cause. Keep Editor Play disabled; next isolate the full timeline-scroll → playhead → frame-request → decoded-frame presentation path before changing playback scope.
 
 Remaining 4.3 scope:
 - Complete mixed-layer composition for text, shapes, and adjustment tracks, including ordering and transform behavior.
