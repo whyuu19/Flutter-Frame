@@ -956,7 +956,7 @@ class _EditorScreenState extends State<EditorScreen>
     HapticFeedback.selectionClick();
   }
 
-  (int startFrame, int? guideFrame) _snapTimelineClipStart({
+  ({int startFrame, int? guideFrame}) _snapTimelineClipStart({
     required int proposedStartFrame,
     required TimelineClip clip,
     required String trackId,
@@ -1003,12 +1003,12 @@ class _EditorScreenState extends State<EditorScreen>
       }
     }
     if (bestDistance > toleranceFrames) {
-      return (proposedStartFrame, null);
+      return (startFrame: proposedStartFrame, guideFrame: null);
     }
     final safeStart = snappedStart.clamp(0, _durationFrames).toInt();
     return (
-      safeStart,
-      safeStart == snappedStart ? guideFrame : null,
+      startFrame: safeStart,
+      guideFrame: safeStart == snappedStart ? guideFrame : null,
     );
   }
 
