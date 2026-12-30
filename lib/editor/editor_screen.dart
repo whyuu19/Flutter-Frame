@@ -61,7 +61,7 @@ class _EditorScreenState extends State<EditorScreen>
   bool _syncingTimelineScroll = false;
   bool _timelineInitialPositionScheduled = false;
   double _timelineLaneWidth = 320;
-  double _timelineHeight = 260;
+  double _timelineHeight = 300;
   final TransformationController _previewTransformationController =
       TransformationController();
   EditorProject? _objectDragBefore;
@@ -4129,7 +4129,7 @@ class _EditorScreenState extends State<EditorScreen>
                     Navigator.pop(sheetContext);
                     final duration = math.min(
                       15,
-                      math.min(from!.durationFrames, to!.durationFrames),
+                      math.min(from.durationFrames, to.durationFrames),
                     );
                     final next = TimelineEditing.addTransition(
                       _project,
@@ -4137,8 +4137,8 @@ class _EditorScreenState extends State<EditorScreen>
                       transition: TimelineTransition(
                         id: 'transition_' +
                             DateTime.now().microsecondsSinceEpoch.toString(),
-                        fromClipId: from!.id,
-                        toClipId: to!.id,
+                        fromClipId: from.id,
+                        toClipId: to.id,
                         durationFrames: math.max(1, duration),
                         preset: preset,
                       ),
