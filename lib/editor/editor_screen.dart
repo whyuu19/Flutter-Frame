@@ -818,10 +818,6 @@ class _EditorScreenState extends State<EditorScreen>
       final origin = _timelinePointerOrigins[event.pointer];
       if (origin != null) {
         final offset = event.localPosition - origin;
-        debugPrint(
-          '[TimelineDrag] pointer=$event offset=$offset axis=$_clipDragAxis '
-          'track=$_clipDragTrackId clip=$_clipDragClipId',
-        );
         if (_clipDragAxis == null && offset.distance >= 12) {
           _clipDragAxis =
               offset.dy.abs() > offset.dx.abs() ? 'vertical' : 'horizontal';
@@ -898,11 +894,6 @@ class _EditorScreenState extends State<EditorScreen>
     _clipDragCategory = category;
     _clipDragStartLaneIds = lanes.map((item) => item.id).toList();
     _clipDragStartLaneIndex = _clipDragStartLaneIds.indexOf(trackId);
-    debugPrint(
-      '[TimelineDrag] begin track=$trackId clip=$clipId '
-      'category=$category lanes=$_clipDragStartLaneIds '
-      'index=$_clipDragStartLaneIndex',
-    );
   }
 
   String _laneNameForCategory(String category, TrackKind kind, int index) {
@@ -930,10 +921,6 @@ class _EditorScreenState extends State<EditorScreen>
     }
     const laneExtent = 33.0;
     final laneDelta = (offsetY / laneExtent).round();
-    debugPrint(
-      '[TimelineDrag] lane offset=$offsetY delta=$laneDelta '
-      'index=$_clipDragStartLaneIndex lanes=$_clipDragStartLaneIds',
-    );
     if (laneDelta == 0) return;
 
     final source = _findTrack(sourceTrackId);
@@ -993,17 +980,9 @@ class _EditorScreenState extends State<EditorScreen>
           : null,
     );
     if (next.encode() == _project.encode()) {
-      debugPrint(
-        '[TimelineDrag] rejected move from=$sourceTrackId '
-        'to=$targetTrackId kind=$source targetIndex=$targetIndex',
-      );
       return;
     }
 
-    debugPrint(
-      '[TimelineDrag] moved clip=$clipId from=$sourceTrackId '
-      'to=$targetTrackId targetIndex=$targetIndex',
-    );
     _clipDragLastTargetIndex = targetIndex;
     setState(() {
       _project = next;
