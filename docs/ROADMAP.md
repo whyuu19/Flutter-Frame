@@ -432,6 +432,16 @@ Phase 8 Stabilization
 - **2026-12-30:** CI #144 showed the corner handle's `onPan` recognizer did not reliably receive the scale drag in the nested Preview/InteractiveViewer gesture arena. Changed the handle's manipulation path to raw pointer tracking with a tap recognizer retained for activation; this mirrors the existing working direct-object pointer path and preserves one-pointer gesture-mode locking. Rerun widget tests and APK build.
 - **2026-12-30:** Simplified the Preview corner handle to a single raw `Listener` instead of nesting a `GestureDetector` pan recognizer around it. Pointer movement beyond tap slop performs the locked Scale/Rotate gesture; a short pointer down/up activates Transform mode. This avoids gesture-arena competition with the Preview viewport and makes the handle's interaction path deterministic.
 - **2026-12-30:** CI #147 static analysis caught a PointerDownEvent API mismatch in the raw-pointer handle path (`position`, not `globalPosition`). Corrected the start-point read; format had passed, tests/build were blocked until analyze passes.
+## Phase 3 follow-up — center playhead and Preview magnet refinement (2026-12-31)
+
+This is a targeted usability follow-up to the reopened Phase 3 workspace, not a change to the product direction or a Phase 4 playback task.
+
+- The fixed vertical playhead remains centered in the Timeline viewport and aligned with the dedicated Keyframe control. Its visual stroke is now white and 0.5 logical pixels wide.
+- Existing Major/Minor ruler ticks are intentionally unchanged.
+- Clip-edge snapping gives the fixed center playhead priority when the leading or trailing edge approaches it, so clips can align from either horizontal drag direction. The parent Timeline pointer listener continues receiving drag movement outside the original clip hitbox; the domain model still prevents same-lane overlaps and keeps clips within valid project duration.
+- Preview center snapping now uses a 5 logical-pixel per-axis radius instead of 10 logical pixels, reducing unwanted magnetic pull while preserving precise center alignment.
+- Widget regressions cover the hairline style, reverse scrubbing, and clip alignment from both sides of the center playhead. CI and physical Xiaomi 12 verification remain pending; this note does not claim either has passed.
+
 ## Decision log
 - **2026-12-30:** Preview/transport layout revision: moved Preview pan and zoom controls into a dedicated strip above/outside the project canvas; moved and reduced the selected-object transform affordance so it no longer sits over the object; centered the Go to Start/Play/Go to End cluster and moved Keyframe to the right end. Added widget geometry assertions for these placement rules. CI and device verification are pending.
 - **2026-12-30:** CI investigation: run `52679213867` passed format and static analysis but failed 3/43 widget tests. Failures came from a stale Clip inspector assertion, legacy Split/Delete tooltip expectations, and toolbar placement inside the resizable body Column. Fixes: remove duplicate Clip inspector entry (Trim opens the inspector), restore Split/Delete tooltip labels, anchor toolbar via Scaffold `bottomNavigationBar`, and update regression tests. Corrective CI validation and device acceptance are pending.
