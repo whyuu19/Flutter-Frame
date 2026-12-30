@@ -285,23 +285,23 @@ Flutter-Frame has **9 phases total (Phase 0 through Phase 8)**:
 | 0 | Repository and build baseline | Complete |
 | 1 | Project model and timebase | Implementation and target-device restart acceptance passed |
 | 2 | Media library and import | Device checklist 7/7 passed, including confirmed force-stop/relaunch persistence |
-| 3 | CapCut-inspired editing workspace | Reopened — free horizontal clip dragging across category lanes, playhead-only clip-edge magnet, and category-lane drag regression; CI/device checks pending |
+| 3 | CapCut-inspired editing workspace | Reopened — free clip dragging and free Timeline scrubbing across category lanes; all Timeline magnets removed; CI/device checks pending |
 | 4 | Playback and frame scheduling | Active — 4.1–4.2b accepted; 4.3 blocked by 2 device failures; diagnostics/CI #185 pending |
 | 5 | Animation and effect graph | Not started |
 | 6 | Native renderer and GPU resource management | Not started |
 | 7 | Audio and export pipeline | Not started |
 | 8 | Stabilization and performance | Not started |
 
-**Current execution order:** Phase 3 is reopened for the corrected Timeline layout: Main Video is the top row at 47px, category lanes follow beneath a dedicated divider at 33px, and Timeline row order remains separate from Preview compositing (Main Video is still painted first as the bottom/background layer). The active refinement preserves same-lane overlap safety, removes snapping from horizontal clip movement so clips track the pointer without sticking to ruler ticks, other clips, or the playhead, and makes the fixed playhead magnetically align to clip starts/ends only while scrubbing the Timeline. Pointer tracking uses global coordinates across lane rebuilds/reparenting, and the horizontal drag axis locks after a 2px slop instead of the previous 12px dead zone. Preview center-magnet radius remains 5 logical pixels. Phase 4 remains gated behind Phase 3 timeline and Preview acceptance. Phase 4.1–4.2b are accepted at their recorded gates; 4.2b passed 19/20 user-reported Android checks with no bug notes. VFR remains optional pending coverage. Phase 4.3 presents decoded video and imported images during seek/scrub, but CI #180 device acceptance reported two Preview refresh failures. CI #184 passed the timestamp-handoff integration test; native/Dart diagnostic logging is committed and CI #185 is pending. Editor Play remains disabled until the seek path and later continuous playback are verified. See [the full roadmap](docs/ROADMAP.md) and [Phase 4 playback design](docs/PHASE4_PLAYBACK_DESIGN.md).
+**Current execution order:** Phase 3 is reopened for the corrected Timeline layout: Main Video is the top row at 47px, category lanes follow beneath a dedicated divider at 33px, and Timeline row order remains separate from Preview compositing (Main Video is still painted first as the bottom/background layer). The active Timeline behavior is fully non-magnetic: clips follow the pointer, and the fixed playhead follows the scroll position without snapping to clip edges, ruler ticks, or neighbouring clips. Same-lane overlap safety and project-duration boundaries remain enforced. Pointer tracking uses global coordinates across lane rebuilds/reparenting, and the horizontal drag axis locks after a 2px slop instead of the previous 12px dead zone. Preview center alignment remains a separate 5 logical-pixel behavior. Phase 4 remains gated behind Phase 3 Timeline and Preview acceptance. Phase 4.1–4.2b are accepted at their recorded gates; 4.2b passed 19/20 user-reported Android checks with no bug notes. VFR remains optional pending coverage. Phase 4.3 presents decoded video and imported images during seek/scrub, and Phase 4.4 adds bounded queue/cache work; persistent-session diagnostics and continuous playback remain open. Editor Play remains disabled until continuous playback is verified. See [the full roadmap](docs/ROADMAP.md) and [Phase 4 playback design](docs/PHASE4_PLAYBACK_DESIGN.md).
 
-### Timeline drag and playhead magnet refinement — 2026-12-31
+### Non-magnetic Timeline interaction — 2026-12-31
 
 - Keep the fixed center playhead directly beneath the Keyframe control and preserve existing ruler tick geometry.
-- Horizontal clip drag is free of alignment magnets: do not pull clips toward the playhead, ruler ticks, or neighbouring clip edges. Keep project-duration and same-lane overlap validation.
-- The magnet applies to the playhead while scrubbing: align the fixed playhead to a clip's start/end within a 6px screen-space radius.
-- Do not show transient white alignment guides during ordinary clip movement.
+- Timeline clips follow the pointer and Timeline scrubbing follows the scroll position; neither uses magnetic snapping to clip edges, ruler ticks, the playhead, or neighbouring clips.
+- Keep project-duration and same-lane overlap validation as domain constraints, not visual magnets.
+- Do not show transient white alignment guides during Timeline clip movement.
 - Track clip pointer movement in global coordinates and reduce axis-lock slop to 2px so category-lane clips respond without the previous dead zone.
-- Preview center snapping remains 5px per axis. Automated CI and Xiaomi 12 verification are pending.
+- Preview center alignment remains a separate 5px-per-axis behavior. Automated CI and Xiaomi 12 verification are pending.
 
 ### Current keyboard responsiveness investigation
 
