@@ -1805,7 +1805,9 @@ class _EditorScreenState extends State<EditorScreen> {
               Positioned(
                 right: 10,
                 bottom: 10,
-                child: _previewSmartPanel(),
+                child: _previewSmartPanel(
+                  maxPanelHeight: math.max(56.0, constraints.maxHeight - 64),
+                ),
               ),
             ],
           );
@@ -1814,7 +1816,7 @@ class _EditorScreenState extends State<EditorScreen> {
     );
   }
 
-  Widget _previewSmartPanel() {
+  Widget _previewSmartPanel({required double maxPanelHeight}) {
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.end,
@@ -1836,7 +1838,7 @@ class _EditorScreenState extends State<EditorScreen> {
               ],
             ),
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxHeight: 228),
+              constraints: BoxConstraints(maxHeight: math.min(228.0, maxPanelHeight)),
               child: SingleChildScrollView(
                 padding: const EdgeInsets.all(9),
                 child: Column(

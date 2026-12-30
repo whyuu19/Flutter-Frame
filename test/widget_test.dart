@@ -218,6 +218,10 @@ void main() {
         tester.getRect(find.byKey(const ValueKey('preview-smart-panel')));
     expect(smartPanel.right, lessThanOrEqualTo(previewWorkspace.right));
     expect(smartPanel.bottom, lessThan(previewWorkspace.bottom));
+    expect(smartPanel.top, greaterThanOrEqualTo(previewWorkspace.top));
+    final smartToggle =
+        tester.getRect(find.byKey(const ValueKey('preview-tools-toggle')));
+    expect(previewWorkspace.contains(smartToggle.center), isTrue);
     expect(find.byTooltip('Pan preview canvas'), findsOneWidget);
     await tester.tap(find.byTooltip('Pan preview canvas'));
     await tester.pump();
