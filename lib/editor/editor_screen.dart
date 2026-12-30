@@ -807,7 +807,9 @@ class _EditorScreenState extends State<EditorScreen> {
       final radialAlignment = (totalDelta.dx * radialUnit.dx +
               totalDelta.dy * radialUnit.dy)
           .abs() / movementLength;
-      _transformHandleIsRotation =
+      final clearlyHorizontal = totalDelta.dx.abs() >= 6 &&
+          totalDelta.dy.abs() <= math.max(4.0, totalDelta.dx.abs() * 0.12);
+      _transformHandleIsRotation = clearlyHorizontal ||
           horizontalAlignment > radialAlignment + 0.05;
     }
     final isRotation = _transformHandleIsRotation;
@@ -1910,8 +1912,8 @@ class _EditorScreenState extends State<EditorScreen> {
                                           ),
                                           if (selectedClip != null)
                                             Positioned(
-                                              right: 0,
-                                              bottom: 0,
+                                              right: 12,
+                                              bottom: 12,
                                               child: Tooltip(
                                                 message:
                                                     'Drag diagonally to resize • Drag horizontally to rotate',
