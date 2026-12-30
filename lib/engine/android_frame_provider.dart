@@ -100,8 +100,8 @@ class AndroidEncodedVideoFrame implements DecodedVideoFrame {
 }
 
 /// Android frame provider using MediaExtractor and MediaCodec. Returned
-/// timestamps are the actual decoded output PTS; this is random-access frame
-/// extraction, not the realtime playback/Preview integration.
+/// timestamps are the actual decoded output PTS. Preview consumes this
+/// random-access path for timeline seeks/scrubs; it is not a realtime loop.
 class AndroidFrameProvider implements FrameProvider {
   AndroidFrameProvider({
     required this.sourceResolver,
