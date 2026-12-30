@@ -3352,34 +3352,41 @@ class _EditorScreenState extends State<EditorScreen>
         ),
       );
     }
-    return ListView.builder(
-      key: const ValueKey('timeline-category-track-list'),
-      padding: EdgeInsets.zero,
-      itemCount: tracks.length + (emptyCategory ? 1 : 0),
-      itemBuilder: (context, index) {
-        if (emptyCategory && index == tracks.length) {
-          final label = _timelineCategoryLabel(focus);
-          return SizedBox(
-            height: 66,
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: Padding(
-                padding: const EdgeInsets.only(left: 14),
-                child: Text(
-                  'NO ${label.toUpperCase()} CLIPS YET • USE THE TOOLBAR BELOW',
-                  style: const TextStyle(
-                    color: Colors.white38,
-                    fontSize: 9,
-                    letterSpacing: 0.6,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
+
+    Widget emptyCategoryRow() {
+      final label = _timelineCategoryLabel(focus!);
+      return SizedBox(
+        key: ValueKey('timeline-empty-category-$focus'),
+        height: 66,
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: Padding(
+            padding: const EdgeInsets.only(left: 14),
+            child: Text(
+              'NO ${label.toUpperCase()} CLIPS YET • USE THE TOOLBAR BELOW',
+              style: const TextStyle(
+                color: Colors.white38,
+                fontSize: 9,
+                letterSpacing: 0.6,
+                fontWeight: FontWeight.w700,
               ),
             ),
-          );
-        }
-        final track = tracks[index];
-        return KeyedSubtree(
+          ),
+        ),
+      );
+    }
+
+    final primaryIndex = tracks.indexWhere(_isPrimaryVideoTrack);
+    final rows = <Widget>[];
+    for (var index = 0; index < tracks.length; index++) {
+      // Empty-category prompt belongs above the main-video base lane. The
+      // main video remains the final row in every focused category timeline.
+      if (emptyCategory && index == primaryIndex) {
+        rows.add(emptyCategoryRow());
+      }
+      final track = tracks[index];
+      rows.add(
+        KeyedSubtree(
           key: ValueKey<String>(track.id),
           child: _trackRow(
             track,
@@ -3388,8 +3395,20 @@ class _EditorScreenState extends State<EditorScreen>
             scaleWidth,
             centerOffset,
           ),
-        );
-      },
+        ),
+      );
+    }
+    if (emptyCategory && primaryIndex < 0) {
+      rows.add(emptyCategoryRow());
+    }
+
+    return SingleChildScrollView(
+      key: const ValueKey('timeline-category-track-list'),
+      scrollDirection: Axis.vertical,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: rows,
+      ),
     );
   }
 
