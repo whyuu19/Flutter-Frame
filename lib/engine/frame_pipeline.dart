@@ -244,7 +244,8 @@ class FrameResult {
 ///
 /// Implementations must not block the Flutter UI isolate, should periodically
 /// check the ticket cancellation signal, and must return a frame resource with
-/// explicit ownership. Phase 4.2 will provide the Android implementation.
+/// explicit ownership. The Android provider is consumed by Preview for seeks
+/// and timeline scrubs.
 abstract interface class FrameProvider {
   Future<FrameResult?> decode(FrameTicket ticket);
   Future<void> dispose();
