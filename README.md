@@ -84,6 +84,8 @@ The architecture is the foundation underneath the experience:
 
 ## Direction-change log
 
+- **2026-12-30 — Phase transition:** Phase 3 is accepted as **passed for this checkpoint**, not declared final or permanently closed. Phase 4 playback and frame scheduling is now active. Phase 3 may be reopened for regression fixes, usability corrections, or remaining acceptance work without treating this transition as a final sign-off. CI #154 passed format, analysis, tests, and Debug/Profile APK builds; physical-device acceptance remains separately tracked.
+
 - **2026-12-30:** Continued Phase 3 implementation: unified one-/two-finger object gestures, persisted video thumbnail references, independent Preview zoom controls, compact app bar, and contextual track-aware editing tools. CI run `52634565056` passed format, analysis, tests, Debug APK build/upload, and Profile APK build/upload for the preceding revision. User-cancelled Actions runs are intentional and are not investigated or rerun.
 - **2026-12-30:** Began Phase 3 refinement with contextual Split/Delete, empty-area deselection, Timeline sizing, aspect-ratio-safe transforms, cosmetic speed panels, compact track headers, and Preview pan lock. The newest correction supersedes the earlier hide-on-deselect and draggable-toolbar behavior.
 - **2026-12-30:** Consolidated Phase 3 feedback: CapCut-inspired Preview; fixed, persistent track-adaptive contextual toolbar; keyframe entry in its own centered slot directly above the Timeline ruler, aligned with the fixed playhead; smooth continuous Timeline resizing; video thumbnails; independent Preview and object gestures; and clear track selection/visibility separation. Functional playback/retiming remains later-phase work; keyframe engine remains Phase 5.
@@ -194,9 +196,9 @@ Current execution gate: Phase 1 and Phase 2 acceptance are confirmed. Phase 3 re
 
 **Next execution gate:** Phase 1 and Phase 2 device acceptance are confirmed. Phase 3 refinement is authorized to proceed despite the manually cancelled CI run #75; that run is neither a pass nor a code failure. Keep CI status explicit and do not treat cancellation as green. Keep all existing Phase 3 work and its UX backlog intact. Imported-media playback, real decoding, native rendering, effects, keyframes, audio mixing, and export remain later-phase work. Broad shared-storage permissions remain intentionally avoided.
 
-**Phase 3 — Editing workspace:** refinement remains active. Foundations include model-driven timeline editing, track reorder, clip trim, video thumbnails, direct object transforms, Preview zoom/lock, speed UI, and compact app-bar controls. The latest revision introduces a clean centered CapCut-inspired Preview canvas; a fixed persistent bottom toolbar with track-specific actions; a keyframe entry beside the live playhead timecode; and continuous bounded Timeline-height resizing. Toolbar dragging and hide-on-deselect are removed. CI run `52634565056` passed the preceding revision's full format/analyze/test/Debug/Profile workflow; the new revision's CI and device acceptance remain pending. User-cancelled Actions runs are intentional and are not rerun. Keyframe evaluation/interpolation remains Phase 5.
+**Phase 3 — Editing workspace:** **passed for the current checkpoint; not final/permanently closed.** The accepted workspace includes model-driven timeline editing, track reorder, clip trim, video thumbnails, direct object transforms, Preview zoom/lock, speed UI, and compact app-bar controls. The latest accepted revision has a clean centered CapCut-inspired Preview, fixed persistent track-adaptive bottom toolbar, dedicated centered Keyframe row, separate centered transport controls, and continuous bounded Timeline-height resizing. CI #154 passed formatting, analysis, tests, and Debug/Profile APK builds. Later regression, usability, and device-acceptance findings may reopen Phase 3; this checkpoint is not a final sign-off.
 
-Real playback/decoding, native rendering, effect graph, keyframes, audio mixing, and export remain later work.
+**Phase 4 — Playback and frame scheduling:** **active — architecture/audit kickoff.** The current source has canonical integer-frame time and media asset references, but no playback service, frame scheduler, decoder abstraction, or playback tests. The transport Play button is still disabled and labelled `Playback not implemented`. First build a deterministic, cancellable scheduler and testable frame-provider contract, then connect real media decoding and Preview presentation. See [Phase 4 playback design](docs/PHASE4_PLAYBACK_DESIGN.md).
 
 ## Initial architecture
 
@@ -250,7 +252,7 @@ Flutter-Frame has **9 phases total (Phase 0 through Phase 8)**:
 | 7 | Audio and export pipeline | Not started |
 | 8 | Stabilization and performance | Not started |
 
-**Current execution order:** Phase 1 restart persistence and all seven Phase 2 device checks are confirmed passed. Phase 3 refinement is active by user direction; CI run #75 remains manually cancelled, not green. Preserve the existing Phase 3 implementation and complete its backlog/exit criteria before proceeding through Phases 4–8 in order. See [the full roadmap](docs/ROADMAP.md) for scope, exit criteria, dependencies, and backlog.
+**Current execution order:** Phase 3 is accepted as passed for the current checkpoint only, not final; reopen it if later regression or device checks require fixes. Phase 4 playback/frame scheduling is now active. See [the full roadmap](docs/ROADMAP.md) and [Phase 4 playback design](docs/PHASE4_PLAYBACK_DESIGN.md) for scope and exit criteria.
 
 ### Current keyboard responsiveness investigation
 

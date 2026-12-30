@@ -1,6 +1,6 @@
 # Flutter-Frame Development Roadmap
 
-> Status: Phase 1 target-device force-stop/relaunch persistence is confirmed passed; Phase 2's user-reported device checklist passed 7/7 including persistence; Phase 3 refinement is active. CI #148 (`52695228152`) passed format/analyze but failed one Transform-handle hit-test assertion (47/48 tests); the hit-area correction and icon update are now prepared for full CI revalidation.
+> Status: Phase 1 target-device persistence and Phase 2's user-reported 7/7 device checklist are confirmed passed. Phase 3 is **passed for the current checkpoint, not final/permanently closed**; it may be reopened for regression fixes or additional acceptance. CI #154 passed formatting, analysis, tests, and Debug/Profile APK builds. Phase 4 playback/frame scheduling is active at architecture/audit kickoff; no real playback implementation is claimed yet.
 > Last updated: 2026-12-30
 
 ## Overall phase tracker
@@ -19,7 +19,7 @@ There are **9 phases in total: Phase 0–Phase 8**. Completion is based on demon
 | 7 | Audio and export pipeline | **Not started** |
 | 8 | Stabilization and performance | **Not started** |
 
-Execution order: Phase 2's user-reported device checklist is 7/7 passed, including force-stop/relaunch persistence. Phase 3 refinement is active. CI #148 passed format and analysis but failed the Transform-handle widget test because the negative-positioned handle was visually painted outside the parent's hit-test bounds; the correction expands the local Stack hit area and updates the icon and no-translation regression assertions. CI #149 confirmed the initial hit-box correction still let the handle move beyond the Preview clip after scaling, so the second drag could not hit it. The follow-up insets the 32px target 12px toward the object interior and gives near-horizontal drags explicit Rotate priority. The newest revision still requires full format/analyze/test/Debug/Profile validation and Android device acceptance. Complete the Phase 3 backlog before Phase 4, then progress through Phases 4–8 in order.
+Execution order: Phase 2's user-reported device checklist is 7/7 passed, including force-stop/relaunch persistence. Phase 3 refinement is active. CI #148 passed format and analysis but failed the Transform-handle widget test because the negative-positioned handle was visually painted outside the parent's hit-test bounds; the correction expands the local Stack hit area and updates the icon and no-translation regression assertions. CI #149 confirmed the initial hit-box correction still let the handle move beyond the Preview clip after scaling, so the second drag could not hit it. The follow-up insets the 32px target 12px toward the object interior and gives near-horizontal drags explicit Rotate priority. The newest revision still requires full format/analyze/test/Debug/Profile validation and Android device acceptance. Phase 3 is accepted for the current checkpoint and Phase 4 may begin; keep Phase 3 reopenable for later regressions and acceptance findings. Progress through Phases 4–8 in order.
 
 ## Product north star
 - **Workspace/UX:** CapCut-inspired mobile editing workflow.
@@ -84,6 +84,9 @@ This direction does not change phase status or execution order. Phase 2 remains 
 
 - **2026-12-30:** Profile APK device performance check passed 8/8: startup, page navigation, entering Editor, opening Media Library, scrolling media, multi-select, adding media to timeline, and button/animation response. User reported the Profile APK was much smoother than the previous APK. Build mode is therefore a strong contributing factor to perceived lag, but this does not establish that every bottleneck is resolved. Profile mode is diagnostic; Release-mode benchmarking remains separate.
 
+## Phase 4 source/design note
+The detailed initial architecture, request lifecycle, scheduler invariants, decoding boundary, metrics, and test matrix are tracked in [docs/PHASE4_PLAYBACK_DESIGN.md](PHASE4_PLAYBACK_DESIGN.md). Keep that design synchronized with implementation decisions.
+
 ## Strict phase-by-phase execution gate
 
 Work must proceed in numerical phase order. Do not implement later-phase features while the active phase remains incomplete. Requests or ideas for later phases are recorded as backlog and deferred unless the active phase explicitly depends on them.
@@ -96,7 +99,7 @@ A phase may advance only after:
 5. All required real-device acceptance criteria are demonstrated.
 6. README and this roadmap record the evidence and remaining limitations.
 
-CI green is necessary where specified, but is not a substitute for device acceptance. Phase 2's user-reported device checklist has passed 7/7, including persistence across an explicit Android force-stop/relaunch as subsequently confirmed by the user. Phase 1's target-device process-restart acceptance is also confirmed passed. Confirm CI before Phase 3 refinement starts. Phase 4 playback/frame scheduling cannot begin until Phase 3 exit criteria are met. Apply the same gate to each subsequent phase. Preserve existing work and backlog.
+CI green is necessary where specified, but is not a substitute for device acceptance. Phase 2's user-reported device checklist has passed 7/7, including persistence across an explicit Android force-stop/relaunch as subsequently confirmed by the user. Phase 1's target-device process-restart acceptance is also confirmed passed. Confirm CI before Phase 3 refinement starts. Phase 3 has been accepted for the current checkpoint and Phase 4 kickoff is authorized. Phase 3 remains reopenable if later work reveals regressions; record any reopening and its evidence rather than treating this checkpoint as final. Apply the same gate to each subsequent phase. Preserve existing work and backlog.
 
 ## Delivery rules
 1. Keep this roadmap and README synchronized whenever product direction changes.
@@ -144,7 +147,9 @@ Exit criteria and evidence:
 - **Acceptance detail:** the user confirmed the persistence test included an explicit app force-stop followed by relaunch, and the project plus imported media remained available. The process-restart acceptance is therefore confirmed passed.
 
 ## Phase 3 — CapCut-inspired editing workspace
-**Status: REFINEMENT IMPLEMENTATION ACTIVE.** Phase 1 and Phase 2 acceptance remain confirmed passed. Existing foundations include model-driven timeline edits, clip trim, track reorder, video thumbnail tiles, direct object transforms, Preview zoom/lock, speed UI, and compact app bar. The latest revision changes Preview to a clean centered CapCut-inspired stage, keeps the bottom toolbar fixed and persistent with tools adapted to the selected track, moves keyframe entry beside the active playhead timecode, and replaces coarse flex sizing with continuous bounded Timeline-height resizing. Toolbar dragging and hide-on-deselect are removed. CI run `52634565056` passed the preceding revision's full pipeline. The following CI run `52679213867` reached widget tests but failed 3/43; its corrective follow-up `52679594554` stopped in analysis due to one unused local variable in `_timeline()`, now removed. Tests, Debug/Profile APK builds, and Android device validation for the current revision remain pending. User-cancelled runs are intentional and are not investigated or rerun.
+**Status: CHECKPOINT PASSED — NOT FINAL/PERMANENTLY CLOSED.** The user accepted the current Phase 3 checkpoint after CI #154 passed formatting, analysis, widget tests, and Debug/Profile APK builds. This is not a final sign-off: later regressions, usability findings, or outstanding device acceptance may reopen Phase 3. Preserve the implementation and backlog for targeted follow-up.
+
+**Checkpoint evidence:** CI run [#154](https://github.com/whyuu19/Flutter-Frame/actions/runs/52701021238) completed successfully. Its workflow covered format, analyze, tests, Debug APK build/upload, and Profile APK build/upload. Do not infer physical-device acceptance from CI. Phase 1 and Phase 2 acceptance remain confirmed passed. Existing foundations include model-driven timeline edits, clip trim, track reorder, video thumbnail tiles, direct object transforms, Preview zoom/lock, speed UI, and compact app bar. The latest revision changes Preview to a clean centered CapCut-inspired stage, keeps the bottom toolbar fixed and persistent with tools adapted to the selected track, moves keyframe entry beside the active playhead timecode, and replaces coarse flex sizing with continuous bounded Timeline-height resizing. Toolbar dragging and hide-on-deselect are removed. CI run `52634565056` passed the preceding revision's full pipeline. The following CI run `52679213867` reached widget tests but failed 3/43; its corrective follow-up `52679594554` stopped in analysis due to one unused local variable in `_timeline()`, now removed. Tests, Debug/Profile APK builds, and Android device validation for the current revision remain pending. User-cancelled runs are intentional and are not investigated or rerun.
 
 Implemented foundation:
 - Shared model-driven timeline for clip selection/move/split/trim/delete.
@@ -217,7 +222,45 @@ Still pending:
 All timeline edits must continue to mutate the shared project model. Placeholder starter clips remain editing fixtures only, not imported media.
 
 ## Phase 4 — Playback and frame scheduling
-Define frame requests, lifecycle, cancellation, stale-frame rejection, decoding, bounded prefetch, and frame/memory metrics. Keep expensive work off the UI thread.
+**Status: ACTIVE — ARCHITECTURE/AUDIT KICKOFF.** Phase 3 is passed for the current checkpoint, not final; it remains reopenable if later playback integration exposes an editing regression.
+
+### Initial source audit (2026-12-30)
+- **Present foundation:** `FrameTime` converts between integer project frames and `Duration` using the project's rational frame rate; `AssetReference` stores imported media URI, kind, duration, metadata, and thumbnail reference; clips store `sourceInFrame` and timeline frame positions.
+- **Missing:** no dedicated playback service, frame-request type, scheduler, decoder/frame-provider abstraction, cancellation token/generation guard, prefetch queue, playback metrics, or playback-specific tests were found in the current repository tree.
+- **Current UI state:** the transport Play action is disabled and its tooltip says `Playback not implemented`; the editor playhead is currently moved by timeline navigation/scrubbing only.
+- **Constraint:** do not mistake timeline movement, thumbnail display, or a fake frame provider in tests for real decoded playback. Keep the first scheduler testable with fake providers, then separately integrate and verify Android media decoding and actual Preview presentation.
+
+### Required architecture
+1. **Canonical time:** request frames by integer project frame and rational project frame rate; define explicit mapping from timeline frame to clip-local/source frame, including source-in offsets and clip boundaries.
+2. **Frame request:** immutable request identity containing project/session generation, target frame, request sequence, and preview quality/size policy. A completed result may be presented only if it still matches the active playback generation and latest relevant request.
+3. **Playback lifecycle:** explicit stopped/paused/playing/seeking states; start, pause, seek, stop, project-switch, app-background, and dispose transitions must be deterministic and idempotent.
+4. **Cancellation and stale-result rejection:** cancel obsolete pending work where possible; always reject late results after seek, pause/stop, project replacement, or disposal. Never let an older decode overwrite a newer playhead frame.
+5. **Scheduling:** derive frame deadlines from the rational frame rate and a monotonic clock; avoid `Timer.periodic` drift as the source of truth. Bound in-flight work and queue length. Prioritize the requested playhead frame over prefetch.
+6. **Decoding boundary:** define a replaceable asynchronous frame-provider/decoder contract. Platform decoding must not run synchronously in widgets or block the UI isolate. Do not lock into a native renderer/GPU backend in Phase 4; Phase 6 owns that subsystem.
+7. **Bounded prefetch:** prefetch only a small configurable window around playback direction; cancel/reprioritize it on seek/direction change and enforce explicit frame-count/byte budgets. Do not copy AbsentMotion's recorded cache constants without Flutter-Frame device measurements.
+8. **Metrics:** expose requested/presented/dropped/stale/cancelled frame counts, decode/scheduling latency, queue depth, prefetch hits/misses, and estimated resident frame bytes. Metrics must be observable in tests and bounded in memory.
+9. **Preview integration:** transport Play/Pause and playhead state must be driven by the playback controller, while timeline scrubbing issues seek requests. Preserve Phase 3 gestures and editing operations; add regression tests around them.
+
+### Phase 4 implementation order
+- **4.1 — Contracts and deterministic scheduler:** frame request/result types, clock abstraction, playback state machine, generation-based cancellation/stale rejection, bounded request queue, fake provider, and unit tests.
+- **4.2 — Real Android frame provider:** inspect media-decoding options and implement a replaceable Android-compatible decoder with explicit ownership/disposal; prove one imported video can return the requested frames.
+- **4.3 — Preview playback integration:** connect Play/Pause/seek to the scheduler and Preview, preserve project frame accuracy, and reject late frames after rapid scrubbing or source changes.
+- **4.4 — Prefetch and observability:** bounded directional prefetch, memory accounting, latency/drop metrics, and lifecycle cleanup under pause/background/project switch.
+- **4.5 — Device acceptance:** test imported video playback, pause/resume, seek/scrub, rapid seek cancellation, end-of-clip/composition behavior, background/foreground, project switch, and resource release on the target Android device.
+
+### Phase 4 exit criteria
+- [ ] Deterministic integer-frame scheduling validated against rational frame rates (including non-integer rates such as 30000/1001).
+- [ ] State-machine tests cover play, pause, stop, seek, end-of-composition, and idempotent disposal.
+- [ ] Out-of-order asynchronous decode completions cannot display stale frames.
+- [ ] Queue and prefetch are bounded; cancellation and prioritization are tested.
+- [ ] Real imported video frames decode and display in Preview on Android; tests use a real media fixture where practical.
+- [ ] UI remains responsive during decode/playback; expensive work is off the UI thread.
+- [ ] Metrics report frame latency, dropped/stale frames, queue depth, and memory estimates.
+- [ ] Format, static analysis, automated tests, Debug/Profile APK builds pass.
+- [ ] Physical-device acceptance covers playback lifecycle, seeking, rapid scrubbing, background/foreground, project switching, and resource cleanup.
+- [ ] README and roadmap record verified evidence and limitations.
+
+Phase 4 does **not** implement keyframe interpolation/effect-graph evaluation (Phase 5), a custom native/GPU renderer (Phase 6), audio mixing/export (Phase 7), or final performance certification (Phase 8).
 
 ## Phase 5 — Animation and effect graph
 Add keyframes, hold/linear/cubic Bezier interpolation, typed effect nodes, dependency ordering, cycle detection, dirty propagation, safe cache keys, and separate preview/export quality.
