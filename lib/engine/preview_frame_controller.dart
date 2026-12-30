@@ -265,6 +265,7 @@ class PreviewFrameController extends ChangeNotifier {
       0,
       (total, result) => total + result.frame.estimatedBytes,
     );
+    _metrics.setResidentFrameBytes(residentBytes);
     while (residentBytes > maxRetainedFrameBytes && _frames.isNotEmpty) {
       final candidateId = _frames.keys.firstWhere(
         (clipId) => clipId != protectedClipId,
