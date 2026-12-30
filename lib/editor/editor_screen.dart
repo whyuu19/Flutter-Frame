@@ -417,7 +417,8 @@ class _EditorScreenState extends State<EditorScreen>
     if (_selectedTrackId == null) return;
     final selectedTrack = _findTrack(_selectedTrackId);
     if (selectedTrack == null) {
-      _selectFirstClip();
+      _selectedTrackId = null;
+      _selectedClipId = null;
       return;
     }
     if (_selectedClipId == null ||
@@ -670,7 +671,9 @@ class _EditorScreenState extends State<EditorScreen>
       _undoStack.clear();
       _redoStack.clear();
       _playheadFrame = 0;
-      _selectFirstClip();
+      _selectedTrackId = null;
+      _selectedClipId = null;
+      _focusedTimelineCategory = null;
     });
     _scrollTimelineToFrame(0);
     await _writeCurrentProject(notify: false);
@@ -733,7 +736,9 @@ class _EditorScreenState extends State<EditorScreen>
         _undoStack.clear();
         _redoStack.clear();
         _playheadFrame = 0;
-        _selectFirstClip();
+        _selectedTrackId = null;
+        _selectedClipId = null;
+        _focusedTimelineCategory = null;
       });
       _scrollTimelineToFrame(0);
     } catch (error) {
