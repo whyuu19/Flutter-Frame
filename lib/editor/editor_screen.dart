@@ -2305,8 +2305,12 @@ class _EditorScreenState extends State<EditorScreen>
                         onPointerMove: _handleObjectPointerMove,
                         onPointerUp: _handleObjectPointerEnd,
                         onPointerCancel: _handleObjectPointerEnd,
-                        child: Container(
-                          key: isSelected ? _previewSelectedObjectKey : null,
+                        child: KeyedSubtree(
+                          key: isSelected
+                              ? const ValueKey('preview-selected-object')
+                              : null,
+                          child: Container(
+                            key: isSelected ? _previewSelectedObjectKey : null,
                           decoration: isSelected
                               ? BoxDecoration(
                                   border: Border.all(
@@ -2322,6 +2326,7 @@ class _EditorScreenState extends State<EditorScreen>
                                 : 1,
                             child: orientedMedia,
                           ),
+                        ),
                         ),
                       ),
                     ),
@@ -2434,8 +2439,12 @@ class _EditorScreenState extends State<EditorScreen>
                           onPointerMove: _handleObjectPointerMove,
                           onPointerUp: _handleObjectPointerEnd,
                           onPointerCancel: _handleObjectPointerEnd,
-                          child: Container(
-                            key: isSelected ? _previewSelectedObjectKey : null,
+                          child: KeyedSubtree(
+                            key: isSelected
+                                ? const ValueKey('preview-selected-object')
+                                : null,
+                            child: Container(
+                              key: isSelected ? _previewSelectedObjectKey : null,
                             width: isText ? null : 220,
                             decoration: BoxDecoration(
                               color: isText
@@ -2449,7 +2458,8 @@ class _EditorScreenState extends State<EditorScreen>
                                     )
                                   : null,
                             ),
-                            child: content,
+                              child: content,
+                            ),
                           ),
                         ),
                       ),
