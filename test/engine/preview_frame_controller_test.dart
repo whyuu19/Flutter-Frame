@@ -83,6 +83,31 @@ void main() {
       controller.dispose();
     });
 
+    test('evicts decoded frames when the resident byte budget is exceeded',
+        () async {
+      final provider = _PendingFrameProvider();
+      final controller = PreviewFrameController(
+        frameProvider: provider,
+        maxRetainedFrameBytes: 3,
+      );
+
+      controller.synchronize(
+        project: _videoProject(),
+        timelineFrame: 0,
+      );
+      final frame = _TestDecodedFrame();
+      provider.complete(provider.tickets.single, frame);
+      await Future<void>.delayed(Duration.zero);
+
+      expect(frame.disposed, isTrue);
+      expect(controller.frameForClip('clip-video'), isNull);
+      expect(controller.metrics.residentFrameBytes, 0);
+      expect(controller.metrics.peakResidentFrameBytes, 4);
+      expect(controller.metrics.evictedFrames, 1);
+
+      controller.dispose();
+    });
+
     test('keeps the last valid frame while a replacement is decoding',
         () async {
       final provider = _PendingFrameProvider();
