@@ -696,6 +696,7 @@ class _EditorScreenState extends State<EditorScreen>
       await controller.start(
         clipId: evaluated.clip.id,
         assetId: asset.id,
+        clipStartFrame: evaluated.clip.startFrame,
         clipEndFrame: evaluated.clip.endFrame,
         initialTimelineFrame: _safePlayhead,
         sourceFrameAtStart: evaluated.sourceFrame,
@@ -717,6 +718,16 @@ class _EditorScreenState extends State<EditorScreen>
         builder: (_) => PersistentPreviewPlaybackSheet(
           controller: controller,
           onStop: () => Navigator.of(context).pop(),
+          onSeekForward: () {
+            final target = (_safePlayhead + _fps)
+                .clamp(evaluated.clip.startFrame, evaluated.clip.endFrame - 1)
+                .toInt();
+            unawaited(
+              controller.seekToFrame(target).catchError((error) {
+                _showMessage('Persistent seek failed: ' + error.toString());
+              }),
+            );
+          },
         ),
       );
     } catch (error) {
