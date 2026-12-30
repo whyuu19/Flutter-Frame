@@ -2244,7 +2244,7 @@ class _EditorScreenState extends State<EditorScreen> {
     );
   }
 
-  Widget _timeline() {  Widget _timeline() {
+  Widget _timeline() {
     return LayoutBuilder(
       builder: (context, constraints) {
         final gutterWidth = _timelineGutter;
