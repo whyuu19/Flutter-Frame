@@ -345,7 +345,7 @@ class TimelineEditing {
     if (effectGraph.validate().isNotEmpty) return project;
     final track = project.tracks.where((t) => t.id == trackId).firstOrNull;
     if (track == null || track.locked ||
-        !{TrackKind.video,TrackKind.image,TrackKind.text,TrackKind.shape}.contains(track.kind)) return project;
+        !{TrackKind.video,TrackKind.image,TrackKind.text,TrackKind.shape,TrackKind.adjustment}.contains(track.kind)) return project;
     final clip = track.clips.where((c) => c.id == clipId).firstOrNull;
     if (clip == null || clip.locked) return project;
     return _mapClip(project, trackId, clipId, (c) => _copyClip(c,effectGraph: effectGraph));
@@ -918,6 +918,147 @@ class TimelineEditing {
     );
   }
 
+  /// Writes six scalar transform keys at one clip-local frame. Repeated writes
+  /// at that frame update the existing points and preserve their interpolation.
+  static EditorProject setTransformKeyframesAtFrame(
+    EditorProject project, {
+    required String trackId,
+    required String clipId,
+    required int timelineFrame,
+    required TransformData transform,
+  }) {
+    final track = project.tracks.where((item) => item.id == trackId).firstOrNull;
+    final clip = track?.clips.where((item) => item.id == clipId).firstOrNull;
+    if (track == null || clip == null || track.locked || clip.locked) {
+      return project;
+    }
+    final localFrame = timelineFrame - clip.startFrame;
+    if (localFrame < 0 || localFrame >= clip.durationFrames) return project;
+
+    final values = <String, double>{
+      'transform.x': transform.x,
+      'transform.y': transform.y,
+      'transform.scaleX': transform.scaleX,
+      'transform.scaleY': transform.scaleY,
+      'transform.rotationDegrees': transform.rotationDegrees,
+      'transform.opacity': transform.opacity,
+    };
+    final updated = [...clip.animationTracks];
+    for (final entry in values.entries) {
+      final index = updated.indexWhere(
+        (item) => item.propertyPath == entry.key,
+      );
+      final existing = index < 0 ? null : updated[index];
+      final previous = existing?.keyframes.where(
+        (item) => item.frame == localFrame,
+      ).firstOrNull;
+      final keys = [
+        ...?existing?.keyframes.where((item) => item.frame != localFrame),
+        ScalarKeyframe(
+          frame: localFrame,
+          value: entry.value,
+          interpolation: previous?.interpolation ?? KeyframeInterpolation.linear,
+        ),
+      ]..sort((a, b) => a.frame.compareTo(b.frame));
+      final replacement = AnimationKeyframeTrack(
+        id: existing?.id ?? 'kf_${entry.key.replaceAll('.', '_')}',
+        propertyPath: entry.key,
+        enabled: true,
+        keyframes: keys,
+      );
+      if (index < 0) {
+        updated.add(replacement);
+      } else {
+        updated[index] = replacement;
+      }
+    }
+    return _mapClip(
+      project,
+      trackId,
+      clipId,
+      (current) => _copyClip(current, animationTracks: updated),
+    );
+  }
+
+  /// Edits the base transform until a transform animation exists; afterward,
+  /// all Preview manipulation writes keys at the current playhead instead.
+  static EditorProject updateClipTransformAtFrame(
+    EditorProject project, {
+    required String trackId,
+    required String clipId,
+    required int timelineFrame,
+    required TransformData transform,
+  }) {
+    final track = project.tracks.where((item) => item.id == trackId).firstOrNull;
+    final clip = track?.clips.where((item) => item.id == clipId).firstOrNull;
+    if (track == null || clip == null || track.locked || clip.locked) {
+      return project;
+    }
+    if (!clip.animationTracks.any(
+      (item) => item.propertyPath.startsWith('transform.'),
+    )) {
+      return updateClipTransform(
+        project,
+        trackId: trackId,
+        clipId: clipId,
+        transform: transform,
+      );
+    }
+    return setTransformKeyframesAtFrame(
+      project,
+      trackId: trackId,
+      clipId: clipId,
+      timelineFrame: timelineFrame,
+      transform: transform,
+    );
+  }
+
+  /// Removes all transform-property points at the current frame, leaving
+  /// other keyed properties and the remaining transform curve intact.
+  static EditorProject removeTransformKeyframesAtFrame(
+    EditorProject project, {
+    required String trackId,
+    required String clipId,
+    required int timelineFrame,
+  }) {
+    final track = project.tracks.where((item) => item.id == trackId).firstOrNull;
+    final clip = track?.clips.where((item) => item.id == clipId).firstOrNull;
+    if (track == null || clip == null || track.locked || clip.locked) {
+      return project;
+    }
+    final localFrame = timelineFrame - clip.startFrame;
+    if (localFrame < 0 || localFrame >= clip.durationFrames) return project;
+    final updated = <AnimationKeyframeTrack>[];
+    var changed = false;
+    for (final item in clip.animationTracks) {
+      if (!item.propertyPath.startsWith('transform.')) {
+        updated.add(item);
+        continue;
+      }
+      final keys = item.keyframes
+          .where((keyframe) => keyframe.frame != localFrame)
+          .toList();
+      if (keys.length != item.keyframes.length) changed = true;
+      if (keys.isNotEmpty) {
+        updated.add(AnimationKeyframeTrack(
+          id: item.id,
+          propertyPath: item.propertyPath,
+          enabled: item.enabled,
+          keyframes: keys,
+        ));
+      } else if (item.keyframes.isEmpty) {
+        updated.add(item);
+      }
+    }
+    if (!changed) return project;
+    return _mapClip(
+      project,
+      trackId,
+      clipId,
+      (current) => _copyClip(current, animationTracks: updated),
+    );
+  }
+
   static EditorProject updateClipText(
     EditorProject project, {
     required String trackId,
@@ -1056,6 +1197,7 @@ TimelineClip _copyClip(
   int? shapeStrokeColor,
   double? shapeStrokeWidth,
   double? shapeCornerRadius,
+  List<AnimationKeyframeTrack>? animationTracks,
 }) {
   return TimelineClip(
     id: id ?? clip.id,
@@ -1073,7 +1215,7 @@ TimelineClip _copyClip(
     letterSpacing: letterSpacing ?? clip.letterSpacing,
     isItalic: isItalic ?? clip.isItalic,
     effects: effects ?? clip.effects,
-    animationTracks: clip.animationTracks,
+    animationTracks: animationTracks ?? clip.animationTracks,
     effectGraph: effectGraph ?? clip.effectGraph,
     shapeType: shapeType ?? clip.shapeType,
     shapeFillColor: shapeFillColor ?? clip.shapeFillColor,

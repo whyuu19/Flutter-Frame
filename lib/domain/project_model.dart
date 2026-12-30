@@ -159,6 +159,24 @@ class TimelineClip {
     return Map.unmodifiable(values);
   }
 
+  /// Resolves animated scalar properties on top of the saved base transform.
+  /// Timeline, Preview, and future export all use this deterministic path.
+  TransformData transformAtFrame(int timelineFrame) {
+    final values = evaluateAnimatedValuesAt(timelineFrame);
+    double value(String path, double fallback) => values[path] ?? fallback;
+    return TransformData(
+      x: value('transform.x', transform.x),
+      y: value('transform.y', transform.y),
+      scaleX: value('transform.scaleX', transform.scaleX)
+          .clamp(0.25, 4.0).toDouble(),
+      scaleY: value('transform.scaleY', transform.scaleY)
+          .clamp(0.25, 4.0).toDouble(),
+      rotationDegrees: value('transform.rotationDegrees', transform.rotationDegrees),
+      opacity: value('transform.opacity', transform.opacity)
+          .clamp(0.0, 1.0).toDouble(),
+    );
+  }
+
   Map<String, Object?> toJson() => {
     'id': id, 'startFrame': startFrame, 'durationFrames': durationFrames,
     'assetId': assetId, 'sourceInFrame': sourceInFrame, 'text': text,

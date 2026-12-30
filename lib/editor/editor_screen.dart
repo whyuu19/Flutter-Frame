@@ -28,39 +28,31 @@ import 'persistent_preview_playback_sheet.dart';
 import '../widgets/project_setup_dialog.dart';
 import '../widgets/clip_preset_library_sheet.dart';
 import '../widgets/content_bundle_manager_sheet.dart';
+import '../widgets/editor_preset_thumbnail.dart';
 
-
-String _effectPresetFor(EffectGraph graph) {
-  final node = graph.nodes.where((e) =>
-    e.kind != EffectNodeKind.source && e.kind != EffectNodeKind.output).firstOrNull;
-  if (node == null) return 'none';
-  return switch (node.kind) {
-    EffectNodeKind.blur => 'blur',
-    EffectNodeKind.colorAdjust => 'brightness',
-    EffectNodeKind.opacity => 'opacity',
-    _ => 'none',
-  };
-}
 
 EffectGraph _effectGraphFor(String preset, double intensity) {
   if (preset == 'none') return const EffectGraph();
   final kind = switch (preset) {
     'blur' => EffectNodeKind.blur,
-    'brightness' => EffectNodeKind.colorAdjust,
-    'opacity' => EffectNodeKind.opacity,
-    _ => EffectNodeKind.opacity,
+    'opacity' || 'fade' => EffectNodeKind.opacity,
+    _ => EffectNodeKind.colorAdjust,
   };
   final params = switch (preset) {
     'blur' => {'sigma': 2 + intensity * 14},
     'brightness' => {'brightness': intensity * .8 - .4},
-    'opacity' => {'opacity': 1 - intensity * .65},
-    _ => const <String,double>{},
+    'opacity' || 'fade' => {'opacity': 1 - intensity * .65},
+    'mono' => {'saturation': 0.0},
+    'warm' => {'temperature': .32},
+    'cool' => {'temperature': -.32},
+    'contrast' => {'contrast': 1.28},
+    _ => const <String, double>{},
   };
   return EffectGraph(nodes: [
-    const EffectGraphNode(id:'source',kind:EffectNodeKind.source),
-    EffectGraphNode(id:'effect',kind:kind,inputs:const ['source'],parameters:params),
-    const EffectGraphNode(id:'output',kind:EffectNodeKind.output,inputs:['effect']),
-  ],outputNodeId:'output');
+    const EffectGraphNode(id: 'source', kind: EffectNodeKind.source),
+    EffectGraphNode(id: 'effect', kind: kind, inputs: const ['source'], parameters: params),
+    const EffectGraphNode(id: 'output', kind: EffectNodeKind.output, inputs: ['effect']),
+  ], outputNodeId: 'output');
 }
 
 class EditorScreen extends StatefulWidget {
@@ -1155,6 +1147,65 @@ class _EditorScreenState extends State<EditorScreen>
     _scheduleVisibleLaneSync();
   }
 
+  bool _hasTransformKeyframeAtPlayhead(TimelineClip clip) {
+    final localFrame = _safePlayhead - clip.startFrame;
+    if (localFrame < 0 || localFrame >= clip.durationFrames) return false;
+    return clip.animationTracks.any((track) =>
+        track.propertyPath.startsWith('transform.') &&
+        track.keyframes.any((keyframe) => keyframe.frame == localFrame));
+  }
+
+  void _addTransformKeyframeForClip(String trackId, String clipId) {
+    final clip = _findClip(trackId, clipId);
+    if (clip == null) {
+      _showMessage('Pilih klip visual terlebih dahulu.');
+      return;
+    }
+    final localFrame = _safePlayhead - clip.startFrame;
+    if (localFrame < 0 || localFrame >= clip.durationFrames) {
+      _showMessage('Playhead harus berada di dalam klip untuk membuat keyframe.');
+      return;
+    }
+    final next = TimelineEditing.setTransformKeyframesAtFrame(
+      _project,
+      trackId: trackId,
+      clipId: clipId,
+      timelineFrame: _safePlayhead,
+      transform: clip.transformAtFrame(_safePlayhead),
+    );
+    if (next.encode() == _project.encode()) {
+      _showMessage('Keyframe transform sudah tersimpan di frame ini.');
+      return;
+    }
+    _applyEdit(next);
+    _showMessage('6 transform keyframes tersimpan di frame $localFrame.');
+  }
+
+  void _addSelectedTransformKeyframe() {
+    final trackId = _selectedTrackId;
+    final clipId = _selectedClipId;
+    if (trackId == null || clipId == null) {
+      _showMessage('Pilih klip visual terlebih dahulu.');
+      return;
+    }
+    _addTransformKeyframeForClip(trackId, clipId);
+  }
+
+  void _removeTransformKeyframeForClip(String trackId, String clipId) {
+    final next = TimelineEditing.removeTransformKeyframesAtFrame(
+      _project,
+      trackId: trackId,
+      clipId: clipId,
+      timelineFrame: _safePlayhead,
+    );
+    if (next.encode() == _project.encode()) {
+      _showMessage('Tidak ada keyframe pada playhead saat ini.');
+      return;
+    }
+    _applyEdit(next);
+    _showMessage('Transform keyframe pada frame ini dihapus.');
+  }
+
   void _onTimelinePointerDown(PointerDownEvent event) {
     _pausePlayback();
     _timelinePointers[event.pointer] = event.position;
@@ -1496,10 +1547,11 @@ class _EditorScreenState extends State<EditorScreen>
     final targetTrackId = trackId ?? _selectedTrackId;
     final targetClipId = clipId ?? _selectedClipId;
     if (targetTrackId == null || targetClipId == null) return;
-    final next = TimelineEditing.updateClipTransform(
+    final next = TimelineEditing.updateClipTransformAtFrame(
       _project,
       trackId: targetTrackId,
       clipId: targetClipId,
+      timelineFrame: _safePlayhead,
       transform: transform,
     );
     final changed = next.encode() != _project.encode();
@@ -1652,7 +1704,7 @@ class _EditorScreenState extends State<EditorScreen>
     }
 
     final clip = _findClip(_objectGestureTrackId, _objectGestureClipId);
-    _objectGestureStartTransform = clip?.transform;
+    _objectGestureStartTransform = clip?.transformAtFrame(_safePlayhead);
     _objectGestureStartPointers = Map<int, Offset>.from(_objectPointers);
   }
 
@@ -1688,7 +1740,7 @@ class _EditorScreenState extends State<EditorScreen>
       _activeTool = 'Transform';
       _previewPanMode = false;
     });
-    _transformHandleStart = clip.transform;
+    _transformHandleStart = clip.transformAtFrame(_safePlayhead);
     _transformHandlePointerId = details.pointer;
     _transformHandleStartPointer = details.position;
     _transformHandleStartCenter = objectCenter;
@@ -2459,6 +2511,7 @@ class _EditorScreenState extends State<EditorScreen>
             if (currentTrack == null || currentClip == null) {
               return const SizedBox.shrink();
             }
+            final currentTransform = currentClip.transformAtFrame(_safePlayhead);
             void updateTextStyle({
               String? fontFamily,
               double? fontSize,
@@ -2627,6 +2680,7 @@ class _EditorScreenState extends State<EditorScreen>
                         ),
                       ],
                     ),
+                    if ({TrackKind.video, TrackKind.image, TrackKind.text, TrackKind.shape}.contains(currentTrack.kind)) ...[
                     const SizedBox(height: 14),
                     const Text(
                       'OBJECT TRANSFORM',
@@ -2643,13 +2697,12 @@ class _EditorScreenState extends State<EditorScreen>
                       children: [
                         OutlinedButton(
                           onPressed: () => setSheetState(() {
-                            final t = currentClip.transform;
+                            final t = currentTransform;
                             _applyEdit(
-                              TimelineEditing.updateClipTransform(
-                                _project,
-                                trackId: trackId,
-                                clipId: clipId,
-                                transform: TransformData(
+                              TimelineEditing.updateClipTransformAtFrame(
+                                 _project, trackId: trackId, clipId: clipId,
+                                 timelineFrame: _safePlayhead,
+                                 transform: TransformData(
                                   x: t.x,
                                   y: t.y,
                                   scaleX: (t.scaleX - 0.1).clamp(0.25, 4.0).toDouble(),
@@ -2664,13 +2717,12 @@ class _EditorScreenState extends State<EditorScreen>
                         ),
                         OutlinedButton(
                           onPressed: () => setSheetState(() {
-                            final t = currentClip.transform;
+                            final t = currentTransform;
                             _applyEdit(
-                              TimelineEditing.updateClipTransform(
-                                _project,
-                                trackId: trackId,
-                                clipId: clipId,
-                                transform: TransformData(
+                              TimelineEditing.updateClipTransformAtFrame(
+                                 _project, trackId: trackId, clipId: clipId,
+                                 timelineFrame: _safePlayhead,
+                                 transform: TransformData(
                                   x: t.x,
                                   y: t.y,
                                   scaleX: (t.scaleX + 0.1).clamp(0.25, 4.0).toDouble(),
@@ -2685,13 +2737,12 @@ class _EditorScreenState extends State<EditorScreen>
                         ),
                         OutlinedButton(
                           onPressed: () => setSheetState(() {
-                            final t = currentClip.transform;
+                            final t = currentTransform;
                             _applyEdit(
-                              TimelineEditing.updateClipTransform(
-                                _project,
-                                trackId: trackId,
-                                clipId: clipId,
-                                transform: TransformData(
+                              TimelineEditing.updateClipTransformAtFrame(
+                                 _project, trackId: trackId, clipId: clipId,
+                                 timelineFrame: _safePlayhead,
+                                 transform: TransformData(
                                   x: t.x,
                                   y: t.y,
                                   scaleX: t.scaleX,
@@ -2706,13 +2757,12 @@ class _EditorScreenState extends State<EditorScreen>
                         ),
                         OutlinedButton(
                           onPressed: () => setSheetState(() {
-                            final t = currentClip.transform;
+                            final t = currentTransform;
                             _applyEdit(
-                              TimelineEditing.updateClipTransform(
-                                _project,
-                                trackId: trackId,
-                                clipId: clipId,
-                                transform: TransformData(
+                              TimelineEditing.updateClipTransformAtFrame(
+                                 _project, trackId: trackId, clipId: clipId,
+                                 timelineFrame: _safePlayhead,
+                                 transform: TransformData(
                                   x: t.x,
                                   y: t.y,
                                   scaleX: t.scaleX,
@@ -2735,29 +2785,86 @@ class _EditorScreenState extends State<EditorScreen>
                           ),
                       ],
                     ),
+                    ],
+                    if ({TrackKind.video, TrackKind.image, TrackKind.text, TrackKind.shape}.contains(currentTrack.kind)) ...[
+                      const SizedBox(height: 18),
+                      const Text('ANIMATION • TRANSFORM KEYFRAMES', style: TextStyle(
+                        fontSize: 10, color: Colors.white54, letterSpacing: 1.2,
+                        fontWeight: FontWeight.w800)),
+                      const SizedBox(height: 6),
+                      Text(
+                        '${currentClip.animationTracks.fold<int>(0, (count, item) => count + item.keyframes.length)} points • ${currentClip.animationTracks.length} properties',
+                        style: const TextStyle(color: Colors.white54, fontSize: 11),
+                      ),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8, runSpacing: 6,
+                        children: [
+                          FilledButton.tonalIcon(
+                            onPressed: () {
+                              _addTransformKeyframeForClip(trackId, clipId);
+                              setSheetState(() {});
+                            },
+                            icon: const Icon(Icons.diamond_rounded, size: 16),
+                            label: const Text('Add / update keyframe'),
+                          ),
+                          OutlinedButton.icon(
+                            onPressed: _hasTransformKeyframeAtPlayhead(currentClip)
+                                ? () {
+                                    _removeTransformKeyframeForClip(trackId, clipId);
+                                    setSheetState(() {});
+                                  }
+                                : null,
+                            icon: const Icon(Icons.remove_circle_outline, size: 16),
+                            label: const Text('Remove at playhead'),
+                          ),
+                        ],
+                      ),
+                    ],
                     if (currentTrack.kind == TrackKind.text) ...[
                       const SizedBox(height: 18),
                       const Text('TEXT STYLE', style: TextStyle(
                         fontSize: 10, color: Colors.white54, letterSpacing: 1.2,
                         fontWeight: FontWeight.w800)),
                       const SizedBox(height: 8),
-                      DropdownButtonFormField<String>(
-                        value: currentClip.fontFamily,
-                        decoration: const InputDecoration(
-                          labelText: 'Font family', isDense: true,
-                          border: OutlineInputBorder(),
-                        ),
-                        dropdownColor: const Color(0xFF282633),
-                        items: const [
-                          DropdownMenuItem(value: 'sans-serif', child: Text('Sans')),
-                          DropdownMenuItem(value: 'serif', child: Text('Serif')),
-                          DropdownMenuItem(value: 'monospace', child: Text('Monospace')),
-                          DropdownMenuItem(value: 'cursive', child: Text('Cursive')),
-                          DropdownMenuItem(value: 'sans-serif-condensed', child: Text('Condensed')),
+                      Wrap(
+                        spacing: 7, runSpacing: 7,
+                        children: [
+                          for (final family in const <(String, String)>[
+                            ('sans-serif', 'Sans'), ('serif', 'Serif'),
+                            ('monospace', 'Mono'), ('cursive', 'Cursive'),
+                            ('sans-serif-condensed', 'Condensed'),
+                          ])
+                            InkWell(
+                              borderRadius: BorderRadius.circular(10),
+                              onTap: () => updateTextStyle(fontFamily: family.$1),
+                              child: Container(
+                                width: 86,
+                                padding: const EdgeInsets.all(5),
+                                decoration: BoxDecoration(
+                                  color: currentClip.fontFamily == family.$1
+                                      ? _accent.withValues(alpha: .12)
+                                      : const Color(0xFF282633),
+                                  borderRadius: BorderRadius.circular(10),
+                                  border: Border.all(
+                                    color: currentClip.fontFamily == family.$1
+                                        ? _accent : Colors.white12,
+                                  ),
+                                ),
+                                child: Column(
+                                  children: [
+                                    EditorPresetThumbnail(
+                                      style: PresetThumbnailStyle.font,
+                                      presetId: family.$1,
+                                      fontFamily: family.$1,
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(family.$2, style: const TextStyle(fontSize: 10)),
+                                  ],
+                                ),
+                              ),
+                            ),
                         ],
-                        onChanged: (value) {
-                          if (value != null) updateTextStyle(fontFamily: value);
-                        },
                       ),
                       const SizedBox(height: 12),
                       Row(
@@ -2905,29 +3012,78 @@ class _EditorScreenState extends State<EditorScreen>
                             _project,trackId:trackId,clipId:clipId,cornerRadius:v)))),
                       ],
                     ],
-                    if ({TrackKind.video,TrackKind.image,TrackKind.text,TrackKind.shape}.contains(currentTrack.kind)) ...[
+                    if ({TrackKind.video, TrackKind.image, TrackKind.text, TrackKind.shape, TrackKind.adjustment}.contains(currentTrack.kind)) ...[
                       const SizedBox(height: 18),
-                      const Text('EFFECT STACK',style:TextStyle(
-                        fontSize:10,color:Colors.white54,letterSpacing:1.2,fontWeight:FontWeight.w800)),
-                      const SizedBox(height:8),
-                      DropdownButtonFormField<String>(
-                        value:_effectPresetFor(currentClip.effectGraph),
-                        decoration:const InputDecoration(labelText:'Preview effect',isDense:true,border:OutlineInputBorder()),
-                        dropdownColor:const Color(0xFF282633),
-                        items:const [
-                          DropdownMenuItem(value:'none',child:Text('None')),
-                          DropdownMenuItem(value:'blur',child:Text('Soft blur')),
-                          DropdownMenuItem(value:'brightness',child:Text('Brightness')),
-                          DropdownMenuItem(value:'opacity',child:Text('Effect opacity')),
+                      const Text('EFFECT PRESETS', style: TextStyle(
+                        fontSize: 10, color: Colors.white54, letterSpacing: 1.2,
+                        fontWeight: FontWeight.w800)),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8, runSpacing: 8,
+                        children: [
+                          for (final preset in const <(String, String)>[
+                            ('blur', 'Soft blur'), ('brightness', 'Brightness'), ('opacity', 'Fade'),
+                          ])
+                            InkWell(
+                              borderRadius: BorderRadius.circular(9),
+                              onTap: () => setSheetState(() => _applyEdit(
+                                TimelineEditing.updateClipEffectGraph(
+                                  _project, trackId: trackId, clipId: clipId,
+                                  effectGraph: _effectGraphFor(preset.$1, .35),
+                                ),
+                              )),
+                              child: SizedBox(
+                                width: 94,
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    EditorPresetThumbnail(style: PresetThumbnailStyle.effect, presetId: preset.$1),
+                                    const SizedBox(height: 4),
+                                    Text(preset.$2, style: const TextStyle(fontSize: 10)),
+                                  ],
+                                ),
+                              ),
+                            ),
                         ],
-                        onChanged:(value) {
-                          if(value!=null) setSheetState(()=>_applyEdit(TimelineEditing.updateClipEffectGraph(
-                            _project,trackId:trackId,clipId:clipId,effectGraph:_effectGraphFor(value,.35))));
-                        },
                       ),
-                      const SizedBox(height:5),
-                      const Text('Saved to the project and applied in Preview. Bundle presets are managed separately.',
-                        style:TextStyle(color:Colors.white38,fontSize:10)),
+                      const SizedBox(height: 14),
+                      const Text('FILTER PRESETS', style: TextStyle(
+                        fontSize: 10, color: Colors.white54, letterSpacing: 1.2,
+                        fontWeight: FontWeight.w800)),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8, runSpacing: 8,
+                        children: [
+                          for (final preset in const <(String, String)>[
+                            ('mono', 'Mono'), ('warm', 'Warm'), ('cool', 'Cool'), ('contrast', 'Contrast'),
+                          ])
+                            InkWell(
+                              borderRadius: BorderRadius.circular(9),
+                              onTap: () => setSheetState(() => _applyEdit(
+                                TimelineEditing.updateClipEffectGraph(
+                                  _project, trackId: trackId, clipId: clipId,
+                                  effectGraph: _effectGraphFor(preset.$1, .35),
+                                ),
+                              )),
+                              child: SizedBox(
+                                width: 94,
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    EditorPresetThumbnail(style: PresetThumbnailStyle.filter, presetId: preset.$1),
+                                    const SizedBox(height: 4),
+                                    Text(preset.$2, style: const TextStyle(fontSize: 10)),
+                                  ],
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 5),
+                      const Text(
+                        'Graphs are stored in this project; adjustment-layer graphs affect the composited Preview.',
+                        style: TextStyle(color: Colors.white38, fontSize: 10),
+                      ),
                     ],
                     if (currentTrack.kind == TrackKind.audio) ...[
                       const SizedBox(height: 16),
@@ -2958,15 +3114,16 @@ class _EditorScreenState extends State<EditorScreen>
                       Row(
                         children: [
                           const Expanded(child: Text('Opacity', style: TextStyle(color: Colors.white70))),
-                          Text('${(currentClip.transform.opacity * 100).round()}%',
+                          Text('${(currentTransform.opacity * 100).round()}%',
                             style: const TextStyle(color: Colors.white54, fontSize: 11)),
                           IconButton(
                             tooltip: 'Reduce opacity',
                             onPressed: () {
-                              final t = currentClip.transform;
-                              setSheetState(() => _applyEdit(TimelineEditing.updateClipTransform(
-                                _project, trackId: trackId, clipId: clipId,
-                                transform: TransformData(
+                              final t = currentTransform;
+                              setSheetState(() => _applyEdit(TimelineEditing.updateClipTransformAtFrame(
+                                 _project, trackId: trackId, clipId: clipId,
+                                 timelineFrame: _safePlayhead,
+                                 transform: TransformData(
                                   x: t.x, y: t.y, scaleX: t.scaleX,
                                   scaleY: t.scaleY, rotationDegrees: t.rotationDegrees,
                                   opacity: (t.opacity - 0.1).clamp(0.0, 1.0).toDouble(),
@@ -2978,10 +3135,11 @@ class _EditorScreenState extends State<EditorScreen>
                           IconButton(
                             tooltip: 'Increase opacity',
                             onPressed: () {
-                              final t = currentClip.transform;
-                              setSheetState(() => _applyEdit(TimelineEditing.updateClipTransform(
-                                _project, trackId: trackId, clipId: clipId,
-                                transform: TransformData(
+                              final t = currentTransform;
+                              setSheetState(() => _applyEdit(TimelineEditing.updateClipTransformAtFrame(
+                                 _project, trackId: trackId, clipId: clipId,
+                                 timelineFrame: _safePlayhead,
+                                 transform: TransformData(
                                   x: t.x, y: t.y, scaleX: t.scaleX,
                                   scaleY: t.scaleY, rotationDegrees: t.rotationDegrees,
                                   opacity: (t.opacity + 0.1).clamp(0.0, 1.0).toDouble(),
@@ -3191,14 +3349,48 @@ class _EditorScreenState extends State<EditorScreen>
           child = Opacity(opacity:(node.parameters['opacity'] ?? 1).clamp(0.0,1.0).toDouble(),child:child);
           break;
         case EffectNodeKind.colorAdjust:
-          final offset = (node.parameters['brightness'] ?? 0).clamp(-1.0,1.0) * 255;
-          child = ColorFiltered(colorFilter:ColorFilter.matrix([
-            1,0,0,0,offset, 0,1,0,0,offset, 0,0,1,0,offset, 0,0,0,1,0,
-          ]),child:child);
+          final brightness = (node.parameters['brightness'] ?? 0).clamp(-1.0, 1.0).toDouble();
+          final contrast = (node.parameters['contrast'] ?? 1).clamp(0.0, 2.5).toDouble();
+          final saturation = (node.parameters['saturation'] ?? 1).clamp(0.0, 2.5).toDouble();
+          final temperature = (node.parameters['temperature'] ?? 0).clamp(-1.0, 1.0).toDouble();
+          final inverse = 1 - saturation;
+          final red = .213 * inverse;
+          final green = .715 * inverse;
+          final blue = .072 * inverse;
+          final offset = (0.5 - contrast * .5 + brightness) * 255;
+          child = ColorFiltered(
+            colorFilter: ColorFilter.matrix([
+              contrast * (red + saturation), contrast * green, contrast * blue, 0, offset + temperature * 22,
+              contrast * red, contrast * (green + saturation), contrast * blue, 0, offset + temperature * 7,
+              contrast * red, contrast * green, contrast * (blue + saturation), 0, offset - temperature * 22,
+              0, 0, 0, 1, 0,
+            ]),
+            child: child,
+          );
           break;
       }
     }
     return child;
+  }
+
+  Widget _previewComposition(List<EvaluatedClip> evaluatedLayers) {
+    Widget composition = Stack(
+      children: [
+        for (final evaluated in evaluatedLayers)
+          if (evaluated.track.kind == TrackKind.video ||
+              evaluated.track.kind == TrackKind.image)
+            _previewMediaLayer(evaluated)
+          else if (evaluated.track.kind == TrackKind.text ||
+              evaluated.track.kind == TrackKind.shape)
+            _previewGeneratedLayer(evaluated),
+      ],
+    );
+    for (final adjustment in evaluatedLayers.where(
+      (item) => item.track.kind == TrackKind.adjustment,
+    )) {
+      composition = _applyClipEffectGraph(composition, adjustment.clip);
+    }
+    return composition;
   }
 
   Widget _previewMediaLayer(EvaluatedClip evaluated) {
@@ -3206,7 +3398,7 @@ class _EditorScreenState extends State<EditorScreen>
     if (asset == null) return const SizedBox.shrink();
     final isSelected = evaluated.track.id == _selectedTrackId &&
         evaluated.clip.id == _selectedClipId;
-    final transform = evaluated.clip.transform;
+    final transform = evaluated.clip.transformAtFrame(_safePlayhead);
     final decoded =
         _previewFrameController.displayedFrameForClip(evaluated.clip.id);
     var rotationDegrees = 0;
@@ -3335,7 +3527,7 @@ class _EditorScreenState extends State<EditorScreen>
 
     final isSelected = evaluated.track.id == _selectedTrackId &&
         evaluated.clip.id == _selectedClipId;
-    final transform = evaluated.clip.transform;
+    final transform = evaluated.clip.transformAtFrame(_safePlayhead);
     final Widget content = isText
         ? ConstrainedBox(
             constraints: const BoxConstraints(
@@ -3675,15 +3867,9 @@ class _EditorScreenState extends State<EditorScreen>
                         ),
                         child: Stack(
                           children: [
-                            // Main video is the base layer; overlays and
-                            // generated content are painted above it.
-                            for (final evaluated in evaluatedLayers)
-                              if (evaluated.track.kind == TrackKind.video ||
-                                  evaluated.track.kind == TrackKind.image)
-                                _previewMediaLayer(evaluated)
-                              else if (evaluated.track.kind == TrackKind.text ||
-                                  evaluated.track.kind == TrackKind.shape)
-                                _previewGeneratedLayer(evaluated),
+                            Positioned.fill(
+                              child: _previewComposition(evaluatedLayers),
+                            ),
                             if (_previewGridVisible ||
                                 _previewCenterGuidesVisible ||
                                 _previewSafeAreaVisible ||
@@ -4112,9 +4298,9 @@ class _EditorScreenState extends State<EditorScreen>
             ? 'captions'
             : 'text';
       case TrackKind.shape:
-        return 'effects';
+        return 'shape';
       case TrackKind.adjustment:
-        return 'filter';
+        return track.name.toLowerCase().contains('effect') ? 'effects' : 'filter';
     }
   }
 
@@ -4124,6 +4310,7 @@ class _EditorScreenState extends State<EditorScreen>
       'overlay' => 'Overlay',
       'audio' => 'Audio',
       'text' => 'Text',
+      'shape' => 'Shape',
       'effects' => 'Effects',
       'captions' => 'Captions',
       'filter' => 'Filter',
@@ -4137,6 +4324,7 @@ class _EditorScreenState extends State<EditorScreen>
       'overlay' => Icons.layers_outlined,
       'audio' => Icons.music_note_rounded,
       'text' => Icons.title_rounded,
+      'shape' => Icons.category_outlined,
       'effects' => Icons.auto_awesome_rounded,
       'captions' => Icons.subtitles_rounded,
       'filter' => Icons.tune_rounded,
@@ -4153,6 +4341,7 @@ class _EditorScreenState extends State<EditorScreen>
       'overlay',
       'audio',
       'text',
+      'shape',
       'effects',
       'captions',
       'filter',
@@ -4348,6 +4537,14 @@ class _EditorScreenState extends State<EditorScreen>
         final frameTickCount = frameTickStep > 0
             ? (_durationFrames / frameTickStep).floor()
             : -1;
+        final keyframeClip = _findClip(_selectedTrackId, _selectedClipId);
+        final keyframeFrames = <int>{
+          if (keyframeClip != null)
+            for (final track in keyframeClip.animationTracks.where(
+              (item) => item.propertyPath.startsWith('transform.'),
+            ))
+              for (final keyframe in track.keyframes) keyframe.frame,
+        }.toList()..sort();
 
         if (!_timelineInitialPositionScheduled) {
           _timelineInitialPositionScheduled = true;
@@ -4465,6 +4662,27 @@ class _EditorScreenState extends State<EditorScreen>
                             child: Stack(
                               fit: StackFit.expand,
                               children: [
+                                if (keyframeClip != null)
+                                  for (final localFrame in keyframeFrames)
+                                    Positioned(
+                                      left: gutterWidth + centerOffset +
+                                          ((keyframeClip.startFrame + localFrame - _safePlayhead) /
+                                              math.max(1, _durationFrames)) *
+                                              scaleWidth -
+                                          4.5,
+                                      top: 7,
+                                      child: GestureDetector(
+                                        key: ValueKey('timeline-keyframe-marker-$localFrame'),
+                                        onTap: () => _scrollTimelineToFrame(
+                                          keyframeClip.startFrame + localFrame,
+                                        ),
+                                        child: const Icon(
+                                          Icons.diamond_rounded,
+                                          size: 9,
+                                          color: Color(0xFFFFD166),
+                                        ),
+                                      ),
+                                    ),
                                 Positioned(
                                   left: gutterWidth + centerOffset - 14,
                                   top: 0,
@@ -4486,13 +4704,17 @@ class _EditorScreenState extends State<EditorScreen>
                                       ),
                                       onPressed: _selectedClipId == null
                                           ? null
-                                          : () => _showMessage(
-                                                'Keyframe control is anchored to the center playhead. The keyframe engine remains Phase 5.',
-                                              ),
-                                      icon: const Icon(
-                                        Icons.diamond_outlined,
+                                          : _addSelectedTransformKeyframe,
+                                      icon: Icon(
+                                        Icons.diamond_rounded,
                                         size: 15,
-                                        color: _accent,
+                                        color: _selectedClipId != null &&
+                                                _findClip(_selectedTrackId, _selectedClipId) != null &&
+                                                _hasTransformKeyframeAtPlayhead(
+                                                  _findClip(_selectedTrackId, _selectedClipId)!,
+                                                )
+                                            ? const Color(0xFFFFD166)
+                                            : _accent,
                                       ),
                                     ),
                                   ),
@@ -5108,10 +5330,12 @@ class _EditorScreenState extends State<EditorScreen>
 
   void _showSpeedPanel(String mode) {
     const presets = ['0.25×', '0.5×', '1×', '1.5×', '2×'];
+    const modes = ['Speed', 'Slow Motion', 'Speed Curve'];
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: const Color(0xFF1D1C26),
-      builder: (sheetContext) {
+      builder: (_) {
+        var selectedMode = mode;
         var selectedPreset = '1×';
         return StatefulBuilder(
           builder: (context, setSheetState) => SafeArea(
@@ -5121,39 +5345,38 @@ class _EditorScreenState extends State<EditorScreen>
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    mode.toUpperCase(),
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w900,
-                      letterSpacing: 1.2,
-                    ),
-                  ),
+                  Text('SPEED CONTROLS', style: const TextStyle(
+                    fontWeight: FontWeight.w900, letterSpacing: 1.2)),
                   const SizedBox(height: 8),
                   const Text(
-                    'UI preview only. Retiming and speed processing are deferred to the later playback/export engine phases.',
-                    style: TextStyle(color: Colors.white54, fontSize: 11),
-                  ),
+                    'This is a UI preview. Retiming and rendered speed processing are not yet connected to the project engine.',
+                    style: TextStyle(color: Colors.white54, fontSize: 11)),
                   const SizedBox(height: 16),
                   Wrap(
-                    spacing: 8,
-                    children: presets.map((preset) {
-                      final active = selectedPreset == preset;
-                      return ChoiceChip(
-                        label: Text(preset),
-                        selected: active,
-                        onSelected: (_) => setSheetState(
-                          () => selectedPreset = preset,
-                        ),
-                      );
-                    }).toList(),
+                    spacing: 7,
+                    children: modes.map((item) => ChoiceChip(
+                      label: Text(item),
+                      selected: selectedMode == item,
+                      onSelected: (_) => setSheetState(() => selectedMode = item),
+                    )).toList(),
                   ),
-                  if (mode == 'Speed Curve') ...[
+                  if (selectedMode != 'Speed Curve') ...[
+                    const SizedBox(height: 14),
+                    Wrap(
+                      spacing: 8,
+                      children: presets.map((preset) => ChoiceChip(
+                        label: Text(preset),
+                        selected: selectedPreset == preset,
+                        onSelected: (_) => setSheetState(() => selectedPreset = preset),
+                      )).toList(),
+                    ),
+                  ] else ...[
                     const SizedBox(height: 16),
                     Container(
                       height: 76,
                       width: double.infinity,
                       decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.04),
+                        color: Colors.white.withValues(alpha: .04),
                         borderRadius: BorderRadius.circular(10),
                         border: Border.all(color: Colors.white12),
                       ),
@@ -5177,6 +5400,95 @@ class _EditorScreenState extends State<EditorScreen>
     );
   }
 
+  void _showPresetPicker({required bool filters}) {
+    final trackId = _selectedTrackId;
+    final clipId = _selectedClipId;
+    final track = _findTrack(trackId);
+    final clip = _findClip(trackId, clipId);
+    if (trackId == null || clipId == null || track == null || clip == null ||
+        track.kind == TrackKind.audio) {
+      _showMessage('Pilih klip visual terlebih dahulu.');
+      return;
+    }
+    final items = filters
+        ? const <(String, String, String)>[
+            ('mono', 'Mono', 'Grayscale treatment'),
+            ('warm', 'Warm', 'Warm colour temperature'),
+            ('cool', 'Cool', 'Cool colour temperature'),
+            ('contrast', 'Contrast', 'Higher contrast'),
+          ]
+        : const <(String, String, String)>[
+            ('blur', 'Soft blur', 'Gentle gaussian blur'),
+            ('brightness', 'Brightness', 'Lift or lower exposure'),
+            ('opacity', 'Fade', 'Reduce visual opacity'),
+          ];
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: const Color(0xFF1D1C26),
+      builder: (sheetContext) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(filters ? 'FILTER PRESETS' : 'EFFECT PRESETS',
+                style: const TextStyle(fontWeight: FontWeight.w900, letterSpacing: 1.2)),
+              const SizedBox(height: 6),
+              const Text('Select a preset to apply it to this clip or adjustment layer.',
+                style: TextStyle(color: Colors.white54, fontSize: 11)),
+              const SizedBox(height: 14),
+              GridView.count(
+                crossAxisCount: 2,
+                shrinkWrap: true,
+                mainAxisSpacing: 10,
+                crossAxisSpacing: 10,
+                childAspectRatio: 1.48,
+                physics: const NeverScrollableScrollPhysics(),
+                children: [
+                  for (final item in items)
+                    InkWell(
+                      borderRadius: BorderRadius.circular(12),
+                      onTap: () {
+                        _applyEdit(TimelineEditing.updateClipEffectGraph(
+                          _project, trackId: trackId, clipId: clipId,
+                          effectGraph: _effectGraphFor(item.$1, .35),
+                        ));
+                        Navigator.pop(sheetContext);
+                      },
+                      child: Container(
+                        padding: const EdgeInsets.all(8),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF282633),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: Colors.white12),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(child: EditorPresetThumbnail(
+                              style: filters ? PresetThumbnailStyle.filter : PresetThumbnailStyle.effect,
+                              presetId: item.$1,
+                            )),
+                            const SizedBox(height: 5),
+                            Text(item.$2, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
+                            Text(item.$3, maxLines: 1, overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(color: Colors.white54, fontSize: 9)),
+                          ],
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+
   Widget _toolBar() {
     final selectedTrack = _findTrack(_selectedTrackId);
     final selectedClip = _findClip(_selectedTrackId, _selectedClipId);
@@ -5189,6 +5501,7 @@ class _EditorScreenState extends State<EditorScreen>
         ('edit', 'Edit', Icons.content_cut_rounded),
         ('audio', 'Audio', Icons.music_note_rounded),
         ('text', 'Text', Icons.title_rounded),
+        ('shape', 'Shape', Icons.category_outlined),
         ('effects', 'Effects', Icons.auto_awesome_rounded),
         ('overlay', 'Overlay', Icons.layers_outlined),
         ('captions', 'Captions', Icons.subtitles_rounded),
@@ -5280,7 +5593,7 @@ class _EditorScreenState extends State<EditorScreen>
                       key: ValueKey(
                         'editor-tool-' + tool.$1.toLowerCase(),
                       ),
-                      onTap: () => _runCategoryTool(tool.$1, category),
+                      onTap: () => _runCategoryTool(tool.$1),
                       child: SizedBox(
                         width: 72,
                         height: 64,
@@ -5318,101 +5631,57 @@ class _EditorScreenState extends State<EditorScreen>
 
   List<(String, IconData)> _categoryEntryTools(String category) {
     return switch (category) {
-      'edit' => [
-          ('Import video', Icons.video_library_outlined),
-        ],
-      'overlay' => [
-          ('Add overlay', Icons.add_photo_alternate_outlined),
-        ],
-      'audio' => [
-          ('Add audio', Icons.audio_file_outlined),
-          ('Voiceover', Icons.mic_none_rounded),
-        ],
-      'text' => [
-          ('Add text', Icons.add_rounded),
-        ],
-      'effects' => [
-          ('Add effect', Icons.auto_awesome_rounded),
-        ],
-      'captions' => [
-          ('Add caption', Icons.subtitles_rounded),
-        ],
-      'filter' => [
-          ('Add filter', Icons.tune_rounded),
-        ],
+      'edit' => [('Import video', Icons.video_library_outlined)],
+      'overlay' => [('Add overlay', Icons.add_photo_alternate_outlined)],
+      'audio' => [('Add audio', Icons.audio_file_rounded)],
+      'text' => [('Add text', Icons.add_rounded)],
+      'shape' => [('Add shape', Icons.category_outlined)],
+      'effects' => [('Add effect', Icons.auto_awesome_rounded)],
+      'captions' => [('Add caption', Icons.subtitles_rounded)],
+      'filter' => [('Add filter', Icons.tune_rounded)],
       _ => [],
     };
   }
 
   List<(String, IconData)> _categoryClipTools(String category) {
+    final common = <(String, IconData)>[
+      ('Split', Icons.content_cut_rounded),
+      ('Duplicate', Icons.content_copy_rounded),
+      ('Delete', Icons.delete_outline_rounded),
+    ];
     return switch (category) {
-      'edit' => [
-          ('Split', Icons.content_cut_rounded),
-          ('Transitions', Icons.compare_arrows_rounded),
-          ('Volume', Icons.volume_up_rounded),
-          ('Animations', Icons.animation_rounded),
-          ('Effects', Icons.auto_awesome_rounded),
-          ('Delete', Icons.delete_outline_rounded),
-          ('Speed', Icons.speed_rounded),
-        ],
-      'overlay' => [
-          ('Add overlay', Icons.add_photo_alternate_outlined),
-          ('Split', Icons.content_cut_rounded),
-          ('Splice', Icons.call_merge_rounded),
-          ('Animations', Icons.animation_rounded),
-          ('Delete', Icons.delete_outline_rounded),
-        ],
-      'audio' => [
-          ('Split', Icons.content_cut_rounded),
-          ('Fade', Icons.gradient_rounded),
-          ('Volume', Icons.volume_up_rounded),
-          ('Audio effects', Icons.graphic_eq_rounded),
-          ('Delete', Icons.delete_outline_rounded),
-          ('Audio translation', Icons.translate_rounded),
-        ],
-      'text' => [
-          ('Add text', Icons.add_rounded),
-          ('Split', Icons.content_cut_rounded),
-          ('Style', Icons.text_fields_rounded),
-          ('Animations', Icons.animation_rounded),
-          ('Delete', Icons.delete_outline_rounded),
-          ('Duplicate', Icons.content_copy_rounded),
-        ],
-      'effects' => [
-          ('Adjust', Icons.tune_rounded),
-          ('Replace', Icons.auto_fix_high_rounded),
-          ('Duplicate', Icons.content_copy_rounded),
-          ('Object', Icons.category_outlined),
-          ('Delete', Icons.delete_outline_rounded),
-          ('Layer', Icons.layers_outlined),
-        ],
-      'captions' => [
-          ('Add caption', Icons.subtitles_rounded),
-          ('Split', Icons.content_cut_rounded),
-          ('Style', Icons.text_fields_rounded),
-          ('Animations', Icons.animation_rounded),
-          ('Delete', Icons.delete_outline_rounded),
-          ('Duplicate', Icons.content_copy_rounded),
-        ],
-      'filter' => [
-          ('Adjust', Icons.tune_rounded),
-          ('Duplicate', Icons.content_copy_rounded),
-          ('Split', Icons.content_cut_rounded),
-          ('Layer', Icons.layers_outlined),
-          ('Delete', Icons.delete_outline_rounded),
-        ],
+      'edit' => [...common, ('Transitions', Icons.compare_arrows_rounded),
+        ('Clip settings', Icons.tune_rounded), ('Speed preview', Icons.speed_rounded)],
+      'overlay' => [...common, ('Transform', Icons.transform_rounded),
+        ('Layer order', Icons.layers_outlined), ('Effect presets', Icons.auto_awesome_rounded),
+        ('Filter presets', Icons.color_lens_outlined)],
+      'audio' => [('Split', Icons.content_cut_rounded),
+        ('Mute / unmute', Icons.volume_up_rounded),
+        ('Delete', Icons.delete_outline_rounded)],
+      'text' => [...common, ('Edit text', Icons.edit_rounded),
+        ('Text style', Icons.text_fields_rounded),
+        ('Effect presets', Icons.auto_awesome_rounded), ('Filter presets', Icons.color_lens_outlined)],
+      'shape' => [...common, ('Transform', Icons.transform_rounded),
+        ('Shape style', Icons.category_outlined),
+        ('Effect presets', Icons.auto_awesome_rounded), ('Filter presets', Icons.color_lens_outlined),
+        ('Layer order', Icons.layers_outlined)],
+      'effects' => [...common, ('Effect presets', Icons.auto_awesome_rounded)],
+      'captions' => [...common, ('Edit caption', Icons.edit_rounded),
+        ('Caption style', Icons.text_fields_rounded)],
+      'filter' => [('Filter presets', Icons.color_lens_outlined),
+        ('Split', Icons.content_cut_rounded), ('Duplicate', Icons.content_copy_rounded),
+        ('Delete', Icons.delete_outline_rounded)],
       _ => [],
     };
   }
 
-  void _runCategoryTool(String tool, String category) {
+  void _runCategoryTool(String tool) {
     setState(() => _activeTool = tool);
     switch (tool) {
       case 'Import video':
         _showMediaLibrary(placementCategory: 'edit');
         break;
       case 'Add overlay':
-      case 'Replace':
         _showMediaLibrary(placementCategory: 'overlay');
         break;
       case 'Add audio':
@@ -5436,12 +5705,11 @@ class _EditorScreenState extends State<EditorScreen>
         );
         _editSelectedText();
         break;
+      case 'Add shape':
+        _addGeneratedClip(kind: TrackKind.shape, category: 'shape', laneName: 'Shape');
+        break;
       case 'Add effect':
-        _addGeneratedClip(
-          kind: TrackKind.shape,
-          category: 'effects',
-          laneName: 'Effect',
-        );
+        _addGeneratedClip(kind: TrackKind.adjustment, category: 'effects', laneName: 'Effect');
         break;
       case 'Add filter':
         _addGeneratedClip(
@@ -5462,42 +5730,43 @@ class _EditorScreenState extends State<EditorScreen>
       case 'Rename track':
         if (_selectedTrackId != null) _renameSelectedTrack(_selectedTrackId!);
         break;
-      case 'Volume':
-      case 'Fade':
-      case 'Adjust':
-      case 'Style':
-        if (_selectedClipId != null) {
-          _showInspector();
-        } else {
-          _showMessage('$tool controls appear when a clip is selected.');
-        }
+      case 'Clip settings':
+      case 'Text style':
+      case 'Caption style':
+      case 'Shape style':
+        _showInspector();
         break;
-      case 'Speed':
-        _showSpeedPanel('Speed');
+      case 'Effect presets':
+        _showPresetPicker(filters: false);
+        break;
+      case 'Filter presets':
+        _showPresetPicker(filters: true);
+        break;
+      case 'Edit text':
+      case 'Edit caption':
+        _editSelectedText();
+        break;
+      case 'Duplicate':
+        _duplicateSelectedClips();
+        break;
+      case 'Transform':
+        _activateTransformHandle();
+        break;
+      case 'Mute / unmute':
+        final selected = _findTrack(_selectedTrackId);
+        if (selected != null) {
+          _applyEdit(TimelineEditing.setTrackMuted(
+            _project, trackId: selected.id, muted: !selected.muted));
+        }
         break;
       case 'Transitions':
         _showTransitionPanel();
         break;
-      case 'Object':
-        setState(() => _activeTool = 'Transform');
+      case 'Speed preview':
+        _showSpeedPanel('Speed');
         break;
-      case 'Voiceover':
-        _showMessage(
-          'Voiceover recording will be added with the audio capture workflow.',
-        );
-        break;
-      case 'Layer':
+      case 'Layer order':
         _showLayerPanel();
-        break;
-      case 'Animations':
-      case 'Effects':
-      case 'Audio effects':
-      case 'Audio translation':
-      case 'Splice':
-      case 'Duplicate':
-        _showMessage(
-          '$tool is part of the ${_timelineCategoryLabel(category)} toolset; its editing engine is scheduled for a later phase.',
-        );
         break;
       default:
         _showMessage('$tool is not available yet.');

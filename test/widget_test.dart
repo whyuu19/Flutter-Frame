@@ -894,7 +894,7 @@ void main() {
     await tester.tap(find.text('Add audio track'));
     await tester.pumpAndSettle();
 
-    expect(find.byKey(const ValueKey('editor-tool-volume')), findsOneWidget);
+    expect(find.byKey(const ValueKey('editor-tool-mute / unmute')), findsOneWidget);
     expect(find.byKey(const ValueKey('contextual-toolbar-back')), findsOneWidget);
     expect(toolbar, findsOneWidget);
     final toolbarAfter = tester.getRect(toolbar);
@@ -1093,7 +1093,7 @@ void main() {
         find.byKey(const ValueKey('timeline-clip-audio-clip')),
       );
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('editor-tool-volume')), findsOneWidget);
+      expect(find.byKey(const ValueKey('editor-tool-mute / unmute')), findsOneWidget);
       expect(
         find.byKey(const ValueKey('contextual-toolbar-back')),
         findsOneWidget,
