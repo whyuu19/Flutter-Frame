@@ -36,6 +36,7 @@ class PersistentPreviewPlaybackController extends ChangeNotifier {
   String? _clipId;
   FrameCancellation? _pullCancellation;
   Future<void>? _pendingPull;
+  Future<void>? _pendingSeek;
   Completer<void>? _openSettled;
   AndroidEncodedVideoFrame? _pendingFrame;
   bool _isOpening = false;
@@ -46,6 +47,7 @@ class PersistentPreviewPlaybackController extends ChangeNotifier {
   int _generation = 0;
   Future<void>? _stopFuture;
 
+  int _clipStartFrame = 0;
   int _timelineAnchorFrame = 0;
   int _sourceAnchorFrame = 0;
   int _clipEndFrame = 0;
@@ -105,6 +107,7 @@ class PersistentPreviewPlaybackController extends ChangeNotifier {
   Future<void> start({
     required String clipId,
     required String assetId,
+    required int clipStartFrame,
     required int clipEndFrame,
     required int initialTimelineFrame,
     required int sourceFrameAtStart,
@@ -116,6 +119,8 @@ class PersistentPreviewPlaybackController extends ChangeNotifier {
     if (isActive) await stop();
     if (clipId.trim().isEmpty ||
         assetId.trim().isEmpty ||
+        clipStartFrame < 0 ||
+        clipStartFrame > initialTimelineFrame ||
         clipEndFrame <= initialTimelineFrame ||
         initialTimelineFrame < 0 ||
         sourceFrameAtStart < 0 ||
@@ -132,6 +137,7 @@ class PersistentPreviewPlaybackController extends ChangeNotifier {
     _clipId = clipId;
     _isOpening = true;
     _openSettled = Completer<void>();
+    _clipStartFrame = clipStartFrame;
     _timelineAnchorFrame = initialTimelineFrame;
     _sourceAnchorFrame = sourceFrameAtStart;
     _clipEndFrame = clipEndFrame.clamp(1, projectDurationFrames).toInt();
@@ -211,6 +217,68 @@ class PersistentPreviewPlaybackController extends ChangeNotifier {
     return _isRunning;
   }
 
+  /// Seeks within the selected clip while keeping the current MediaCodec
+  /// session open. An in-flight pull is cancelled and awaited before the
+  /// native seek; playback resumes only if it was running before the seek.
+  Future<void> seekToFrame(int timelineFrame) {
+    final existing = _pendingSeek;
+    if (existing != null) return existing;
+    final sessionId = _sessionId;
+    if (sessionId == null || _isOpening || _disposed) {
+      return Future<void>.error(StateError('Persistent playback is not ready to seek.'));
+    }
+    if (timelineFrame < _clipStartFrame || timelineFrame >= _clipEndFrame) {
+      return Future<void>.error(ArgumentError.value(timelineFrame, 'timelineFrame'));
+    }
+    final token = _generation;
+    final operation = _seekToFrameInternal(
+      sessionId: sessionId,
+      token: token,
+      timelineFrame: timelineFrame,
+    );
+    _pendingSeek = operation;
+    return operation.whenComplete(() {
+      _pendingSeek = null;
+    });
+  }
+
+  Future<void> _seekToFrameInternal({
+    required String sessionId,
+    required int token,
+    required int timelineFrame,
+  }) async {
+    final wasRunning = _isRunning;
+    _isRunning = false;
+    _driver?.pause();
+    _pullCancellation?.cancel();
+    try {
+      await _pendingPull;
+      await _pendingSeek;
+    } catch (_) {
+      // The seek still owns the persistent session after a cancelled pull.
+    }
+    if (_disposed || token != _generation || sessionId != _sessionId) return;
+    _pendingFrame?.dispose();
+    _pendingFrame = null;
+    final sourceFrame = _sourceAnchorFrame +
+        timelineFrame - _timelineAnchorFrame;
+    await _source.seekPlaybackSession(
+      sessionId: sessionId,
+      timeMicroseconds: _sourceTimeForFrame(sourceFrame),
+    );
+    if (_disposed || token != _generation || sessionId != _sessionId) return;
+    _timelineAnchorFrame = timelineFrame;
+    _sourceAnchorFrame = sourceFrame;
+    _lastReceivedPtsUs = null;
+    _lastReceivedPtsDeltaUs = null;
+    _lastPresentedPtsUs = null;
+    _endOfStream = false;
+    _driver?.seek(timelineFrame);
+    if (wasRunning) _driver?.play();
+    _isRunning = _driver?.isRunning ?? false;
+    _notify();
+    if (_isRunning) _requestNextFrame();
+  }
   /// Called from a post-frame callback after the Preview rebuild.
   /// This measures Flutter Preview publication, not physical panel scanout.
   void recordPreviewFrameSubmitted() {
@@ -252,6 +320,7 @@ class PersistentPreviewPlaybackController extends ChangeNotifier {
     _pullCancellation = null;
     _requestInFlight = false;
     _pendingPull = null;
+    _pendingSeek = null;
     _sessionId = null;
     _elapsed?.stop();
     if (sessionId != null) {
