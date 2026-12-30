@@ -1,6 +1,6 @@
 # Phase 4 — Playback and Frame Scheduling Design
 
-> **Status:** Active. Phase 4.1 and Phase 4.2b are accepted at their recorded gates. The user reported 19/20 Phase 4.2b Android checks passed with no bug notes and confirmed CI #165 was green; optional VFR coverage remains pending. Phase 4.3 has random-access seek/scrub Preview integration, but the CI #180 device report is blocking: 21/25 passed, 2 failed on mid/end seek Preview refresh, and 2 remain untested. Dart/native diagnostic instrumentation has been committed and is awaiting CI #185 and physical-device log review. Continuous playback and Editor Play remain disabled.
+> **Status:** Phase 4.1 and Phase 4.2b are accepted at their recorded gates. Phase 4.3 seek/scrub Preview integration is **accepted for this checkpoint: 25/25 Android device checks passed, 0 failed, 0 untested**. Continuous playback and Editor Play remain disabled pending a monotonic frame driver and sustained playback acceptance.
 > **Phase 3:** Passed for the current checkpoint, not a final/permanent sign-off. It remains reopenable for evidence-backed regressions or acceptance findings.
 > **Reference:** [Comett1225/AbsentMotion](https://github.com/Comett1225/AbsentMotion), studied for architecture and engineering patterns only. Flutter-Frame remains an independent implementation.
 
@@ -121,7 +121,7 @@ These are independent contracts, not an assumption that Flutter-Frame should rep
 **Validation evidence:** the user confirmed CI #165 was green and reported **19/20 device checks passed** with no bug notes. The one unchecked test—VFR when a suitable source is available—remains optional/pending. The decoder is accepted as a random-access frame provider, not as a realtime playback loop.
 
 ### 4.3 — Playback-to-Preview integration
-**Active — CI #180 APK installed; device acceptance blocked (21/25 passed, 2 failed, 2 untested).**
+**Accepted for this checkpoint — user-reported Android device acceptance 25/25 passed, 0 failed, 0 untested.**
 
 Current implementation:
 - `PreviewFrameController` evaluates active video clips from `EditorProject.evaluateAtFrame` at the canonical integer timeline playhead.
@@ -130,14 +130,14 @@ Current implementation:
 - Editor Preview displays decoded JPEG video frames with source rotation metadata and imported still-image layers. Stored video thumbnails provide a transient fallback while a new frame is decoded.
 - Timeline scrub/playhead changes drive this random-access Preview. No continuous playback clock or frame callback driver is connected yet; Editor Play stays disabled.
 
-### CI #180 device acceptance report
-the user installed the CI #180 APK and reported **21/25 passed, 2 failed, 2 not tested**. The failures are Preview not refreshing when seeking to the middle and end of a video clip. Repeated forward/back scrubbing and rapid-scrub stale-frame rejection remain untested. No additional notes were supplied. This is a blocking acceptance finding, not a Phase 4.3 pass. The center playhead is intentionally fixed; the intended scrub gesture is to swipe the ruler/track content horizontally beneath it. Source review found that the existing widget coverage proves timeline scrolling but does not yet assert that a changed scroll position produces a new canonical playhead frame, source timestamp request, and presented Preview frame. The native decoder also JPEG-encodes each pre-target output while searching for the nearest PTS; this is an avoidable-work risk to measure, not a confirmed root cause. Keep Editor Play disabled; next isolate the full timeline-scroll → playhead → frame-request → decoded-frame presentation path before changing playback scope.
+### Phase 4.3 Android device acceptance report
+The user completed the full 25-item device checklist and reported **25/25 passed, 0 failed, 0 untested**. The passing checks include seek to the middle and end of a clip, repeated forward/back scrubbing, rapid scrubbing in both directions, final Preview correspondence, and rejection of stale decode results. The earlier CI #180 report (21/25 passed, 2 failed, 2 untested) is retained as historical context. The user later clarified that the apparent middle/end seek failures were a mistaken test interpretation and confirmed that seeking works. Phase 4.3 random-access seek/scrub Preview integration is accepted for this checkpoint.
 
-Source inspection notes: the playhead line is intentionally non-draggable and remains fixed in the Timeline center; horizontal ruler/track scrolling is the scrub interaction. Existing widget coverage verifies that a horizontal swipe changes the Timeline scroll offset, but it does not assert a changed playhead frame, a corresponding `FrameRequest.sourceTimeMicroseconds`, or a newly presented Preview frame. `MediaCodecFrameDecoder` currently JPEG-encodes each decoded frame before the requested PTS while searching for the nearest candidate. That work may amplify late-seek latency on-device, but no device trace currently establishes it as the cause. The next debugging slice must instrument/test the complete scroll → canonical playhead → source-time request → decode result → Preview presentation chain before any continuous-playback work.
+**Scope boundary:** this acceptance covers random-access seek/scrub, not continuous playback. Keep Editor Play disabled until a monotonic frame callback driver, sustained decoder/Preview synchronization, and separate on-device playback acceptance are complete.
 
 ### Phase 4.3 diagnostic instrumentation
 
-**Committed; CI #185 pending.** CI #184 passed formatting, static analysis, the complete widget/unit test suite, and Debug/Profile APK packaging after adding a method-channel integration test that verifies Timeline swipes request increasing source timestamps.
+**Committed and exercised on-device.** CI #184 passed formatting, static analysis, the complete widget/unit test suite, and Debug/Profile APK packaging after adding a method-channel integration test that verifies Timeline swipes request increasing source timestamps. The subsequent diagnostic build was exercised in the user's complete 25/25 device acceptance.
 
 The diagnostic trace is split across the handoff:
 - [FlutterFrameTimeline]: synchronized Timeline offset and canonical playhead frame.
@@ -161,7 +161,7 @@ Interpretation:
 - decode_complete with target/actual PTS and low latency, but no frame_accepted, points to Dart validation or request-generation handling.
 - frame_accepted and controller_notified without a visual Preview update isolates the remaining issue to Preview layer selection/rebuild/painting.
 
-These are diagnostic branches, not pre-judged root causes. Keep the Phase 4.3 failure open until the logs identify the failing boundary and a corrected APK passes the on-device checks.
+These remain useful diagnostic branches for future regressions. The reported Phase 4.3 seek/scrub acceptance issue is closed for this checkpoint based on the user's 25/25 on-device result.
 
 Remaining work:
 - Complete text, shape, and adjustment-layer composition and verify mixed visual-track ordering/transforms.
