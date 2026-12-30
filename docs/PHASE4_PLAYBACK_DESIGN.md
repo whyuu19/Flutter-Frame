@@ -105,9 +105,9 @@ These are independent contracts, not an assumption that Flutter-Frame should rep
 
 #### 4.2a physical-device report (2026-12-30)
 - The user reported 19/21 checklist items marked passed.
-- **Portrait/landscape test — not tested:** this is a source-media orientation check, not a project-creation mode choice. Validate with separate portrait-recorded and landscape-recorded source videos when available.
-- **Visual frame correspondence — deferred/not observable in current UI:** the editor Preview is not connected to `AndroidFrameProvider` yet. The filename-only Preview is expected at this stage and does not display decoded output. The provider returns JPEG bytes to its caller; a diagnostic harness or Phase 4.3 Preview handoff is needed to compare multiple source-time requests visually.
-- The two items are tracked as untested/deferred, not as confirmed decoder bugs. The user marked extraction and byte readability as passed; those assertions count as device evidence only if observed through a separate diagnostic/log/test route, not from the media filename label alone.
+- **Portrait/landscape test — not tested in the 4.2a baseline:** this is a source-media orientation check, not a project-creation mode choice. The later 4.2b device checklist reported portrait and landscape processing passed.
+- **Visual frame correspondence — deferred in the 4.2a build:** that revision's Preview was not connected to `AndroidFrameProvider`, so the imported filename did not demonstrate decoded output. Phase 4.3 now adds seek/scrub presentation; verify visual correspondence on the new APK.
+- The two 4.2a gaps were tracked as untested/deferred rather than confirmed decoder bugs. The later 4.2b device checklist separately validated the native decoder, reporting 19/20 passed with no bug notes; optional VFR remains pending.
 
 #### 4.2b — MediaExtractor/MediaCodec PTS-aware extraction
 - Added `tool/android/MediaCodecFrameDecoder.kt`. The decoder selects the video track, seeks to the previous sync sample, feeds MediaCodec on the bounded native worker, and decodes forward until it can compare the nearest output frame on either side of the requested source time.
@@ -164,7 +164,7 @@ Remaining work:
 
 ## 7. Explicit non-goals
 
-- Do not enable the Editor Play button while the active Android provider only returns approximate MediaMetadataRetriever frames; require PTS-aware decoding and Preview integration first.
+- Do not enable the Editor Play button until a continuous monotonic frame driver, sustained decode/Preview synchronization, and target-device playback acceptance are complete. PTS-aware decoding and seek/scrub Preview integration alone do not prove realtime playback.
 - Do not use a test fake as evidence of media decoding or Preview playback.
 - Do not add an unbounded frame queue, speculative prefetch, or arbitrary cache constants.
 - Do not add a custom C++/Skia/Vulkan renderer in Phase 4; Phase 6 owns that.
@@ -174,4 +174,4 @@ Remaining work:
 
 - **2026-12-30:** Phase 3 accepted for the current checkpoint, not final/permanently closed. Phase 4 kickoff authorized.
 - **2026-12-30:** Completed a source-level architecture study of AbsentMotion's playback loop, per-layer VideoLibrary sessions, PTS-aware VideoDecoder, ImageReader/HardwareBuffer handoff, dedicated EngineThread, JNI/C++/Skia composition, GPU recovery/resource management, and bounded PreviewCache/LiveHandoff. Adapt the separation, latest-wins requests, generation checks, explicit ownership, and measurement-first optimization; do not copy its implementation or performance constants.
-- **2026-12-30:** Flutter-Frame audit confirmed the canonical frame/project/media foundations already exist. Implemented Phase 4.1 scheduler/contracts, then closed its Android acceptance gate after the user reported 23/23 checks passed; CI/build runs #155 and #156 completed all steps successfully. Began Phase 4.2a with a native `MediaMetadataRetriever` adapter, Dart provider, bounded worker queue, explicit source timestamp input, approximate-timestamp marker, and Dart tests. CI #161 passed format/analyze/test and Debug/Profile APK build/upload. The first device report recorded 19/21 passed; portrait/landscape coverage is untested and visual frame correspondence is deferred pending diagnostic/Preview presentation. MediaCodec/MediaExtractor PTS-aware decode and Preview integration remain outstanding.
+- **2026-12-30:** Flutter-Frame audit confirmed the canonical frame/project/media foundations already exist. Implemented Phase 4.1 scheduler/contracts, then closed its Android acceptance gate after the user reported 23/23 checks passed; CI/build runs #155 and #156 completed all steps successfully. Began Phase 4.2a with a native `MediaMetadataRetriever` baseline; CI #161 passed and the first device report was 19/21. Later replaced the approximate extraction path with PTS-aware MediaExtractor/MediaCodec decoding in Phase 4.2b; the user reported 19/20 device checks passed with no bug notes and confirmed CI #165 green. Began Phase 4.3 by connecting the decoder to Preview for random-access timeline seek/scrub. Continuous playback remains deferred.
