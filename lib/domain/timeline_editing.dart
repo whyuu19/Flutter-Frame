@@ -18,55 +18,6 @@ class TimelineEditing {
     });
   }
 
-  /// Moves exactly one clip into an adjacent track, leaving sibling clips behind.
-  static EditorProject moveClipToNewTrack(
-    EditorProject project, {
-    required String trackId,
-    required String clipId,
-    required String newTrackId,
-    required String newTrackName,
-    bool insertAbove = true,
-  }) {
-    final sourceIndex =
-        project.tracks.indexWhere((track) => track.id == trackId);
-    if (sourceIndex < 0 ||
-        newTrackId.trim().isEmpty ||
-        newTrackName.trim().isEmpty ||
-        project.tracks.any((track) => track.id == newTrackId)) {
-      return project;
-    }
-    final source = project.tracks[sourceIndex];
-    final clipIndex = source.clips.indexWhere((clip) => clip.id == clipId);
-    if (clipIndex < 0) return project;
-
-    final movedClip = source.clips[clipIndex];
-    final remaining = [...source.clips]..removeAt(clipIndex);
-    final updatedSource = _copyTrack(source, clips: remaining);
-    final layer = TimelineTrack(
-      id: newTrackId,
-      name: newTrackName.trim(),
-      kind: source.kind,
-      visible: source.visible,
-      muted: source.muted,
-      clips: [movedClip],
-    );
-    final tracks = [...project.tracks];
-    tracks[sourceIndex] = updatedSource;
-    tracks.insert(insertAbove ? sourceIndex : sourceIndex + 1, layer);
-    return EditorProject(
-      id: project.id,
-      name: project.name,
-      width: project.width,
-      height: project.height,
-      frameRateNumerator: project.frameRateNumerator,
-      frameRateDenominator: project.frameRateDenominator,
-      durationFrames: project.durationFrames,
-      schemaVersion: project.schemaVersion,
-      tracks: tracks,
-      assets: project.assets,
-    );
-  }
-
   /// Trims or extends the leading edge. Positive deltas remove source frames;
   /// negative deltas extend only when both timeline and source headroom exist.
   static EditorProject trimClipStart(
