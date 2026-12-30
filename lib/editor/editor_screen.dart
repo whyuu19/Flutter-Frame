@@ -1838,8 +1838,11 @@ class _EditorScreenState extends State<EditorScreen> {
               ],
             ),
             child: ConstrainedBox(
-              constraints: BoxConstraints(maxHeight: math.min(228.0, maxPanelHeight)),
+              constraints: BoxConstraints(
+                maxHeight: math.min(228.0, maxPanelHeight),
+              ),
               child: SingleChildScrollView(
+                key: const ValueKey('preview-smart-panel-scroll'),
                 padding: const EdgeInsets.all(9),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -1857,6 +1860,44 @@ class _EditorScreenState extends State<EditorScreen> {
                         ),
                       ),
                     ),
+                    _previewPanelAction(
+                      keyName: 'preview-tool-grid',
+                      icon: _previewGridVisible
+                          ? Icons.grid_on_rounded
+                          : Icons.grid_off_rounded,
+                      label: _previewGridVisible
+                          ? 'Hide 3×3 grid'
+                          : 'Show 3×3 grid',
+                      active: _previewGridVisible,
+                      onTap: () => setState(
+                        () => _previewGridVisible = !_previewGridVisible,
+                      ),
+                    ),
+                    _previewPanelAction(
+                      keyName: 'preview-tool-center-guides',
+                      icon: Icons.center_focus_strong_rounded,
+                      label: _previewCenterGuidesVisible
+                          ? 'Hide center guides'
+                          : 'Show center guides',
+                      active: _previewCenterGuidesVisible,
+                      onTap: () => setState(
+                        () => _previewCenterGuidesVisible =
+                            !_previewCenterGuidesVisible,
+                      ),
+                    ),
+                    _previewPanelAction(
+                      keyName: 'preview-tool-safe-area',
+                      icon: Icons.crop_free_rounded,
+                      label: _previewSafeAreaVisible
+                          ? 'Hide safe area'
+                          : 'Show safe area',
+                      active: _previewSafeAreaVisible,
+                      onTap: () => setState(
+                        () => _previewSafeAreaVisible =
+                            !_previewSafeAreaVisible,
+                      ),
+                    ),
+                    const Divider(height: 8, color: Colors.white12),
                     _previewPanelAction(
                       keyName: 'preview-tool-pan',
                       icon: _previewPanMode
@@ -1912,43 +1953,6 @@ class _EditorScreenState extends State<EditorScreen> {
                             ),
                           ),
                         ],
-                      ),
-                    ),
-                    _previewPanelAction(
-                      keyName: 'preview-tool-grid',
-                      icon: _previewGridVisible
-                          ? Icons.grid_on_rounded
-                          : Icons.grid_off_rounded,
-                      label: _previewGridVisible
-                          ? 'Hide 3×3 grid'
-                          : 'Show 3×3 grid',
-                      active: _previewGridVisible,
-                      onTap: () => setState(
-                        () => _previewGridVisible = !_previewGridVisible,
-                      ),
-                    ),
-                    _previewPanelAction(
-                      keyName: 'preview-tool-center-guides',
-                      icon: Icons.center_focus_strong_rounded,
-                      label: _previewCenterGuidesVisible
-                          ? 'Hide center guides'
-                          : 'Show center guides',
-                      active: _previewCenterGuidesVisible,
-                      onTap: () => setState(
-                        () => _previewCenterGuidesVisible =
-                            !_previewCenterGuidesVisible,
-                      ),
-                    ),
-                    _previewPanelAction(
-                      keyName: 'preview-tool-safe-area',
-                      icon: Icons.crop_free_rounded,
-                      label: _previewSafeAreaVisible
-                          ? 'Hide safe area'
-                          : 'Show safe area',
-                      active: _previewSafeAreaVisible,
-                      onTap: () => setState(
-                        () => _previewSafeAreaVisible =
-                            !_previewSafeAreaVisible,
                       ),
                     ),
                     _previewPanelAction(

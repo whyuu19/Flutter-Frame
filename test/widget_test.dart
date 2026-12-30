@@ -222,24 +222,38 @@ void main() {
     final smartToggle =
         tester.getRect(find.byKey(const ValueKey('preview-tools-toggle')));
     expect(previewWorkspace.contains(smartToggle.center), isTrue);
-    expect(find.byKey(const ValueKey('preview-tool-pan')), findsOneWidget);
+    final panAction = find.byKey(const ValueKey('preview-tool-pan'));
+    await tester.ensureVisible(panAction);
+    expect(panAction, findsOneWidget);
     expect(find.byTooltip('Pan canvas'), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('preview-tool-pan')));
+    await tester.tap(panAction);
     await tester.pump();
     expect(find.byTooltip('Lock canvas'), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('preview-tool-pan')));
+    await tester.ensureVisible(panAction);
+    await tester.tap(panAction);
     await tester.pump();
-    await tester.tap(find.byTooltip('Zoom preview in'));
+    final zoomInAction = find.byTooltip('Zoom preview in');
+    await tester.ensureVisible(zoomInAction);
+    await tester.tap(zoomInAction);
     await tester.pump();
     expect(find.text('Zoom  125%'), findsOneWidget);
 
-    await tester.tap(find.byKey(const ValueKey('preview-tool-grid')));
+    final gridAction = find.byKey(const ValueKey('preview-tool-grid'));
+    await tester.ensureVisible(gridAction);
+    await tester.tap(gridAction);
     await tester.pump();
     expect(find.byKey(const ValueKey('preview-guide-overlay')), findsOneWidget);
     expect(find.text('Hide 3×3 grid'), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('preview-tool-center-guides')));
+
+    final centerGuideAction =
+        find.byKey(const ValueKey('preview-tool-center-guides'));
+    await tester.ensureVisible(centerGuideAction);
+    await tester.tap(centerGuideAction);
     await tester.pump();
-    await tester.tap(find.byKey(const ValueKey('preview-tool-safe-area')));
+    final safeAreaAction =
+        find.byKey(const ValueKey('preview-tool-safe-area'));
+    await tester.ensureVisible(safeAreaAction);
+    await tester.tap(safeAreaAction);
     await tester.pump();
     expect(find.byKey(const ValueKey('preview-guide-overlay')), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('preview-tools-toggle')));
