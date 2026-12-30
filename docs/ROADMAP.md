@@ -1,4 +1,4 @@
-> Status: Phase 1 restart acceptance and Phase 2's user-reported 7/7 device checklist are confirmed passed. Phase 3 passed its current checkpoint and remains reopenable. Phase 4.1 passed CI/build and device acceptance 23/23. Phase 4.2b is accepted: user-reported Android validation 19/20 with no bug notes and CI #165 green; optional VFR coverage remains pending, not failed. Phase 4.3 seek/scrub Preview integration is **accepted: 25/25 passed**; Phase 4.4 bounded queue/cache is **accepted: 29/29 passed**; Phase 4.5 Xiaomi 12 editor/device regression is **accepted: 33/33 passed**. Persistent-session diagnostic integration and continuous playback remain open.
+> Status: Phase 1 restart acceptance and Phase 2's user-reported 7/7 device checklist are confirmed passed. Phase 3's earlier checkpoint passed, but Phase 3 is now **reopened for targeted Preview/track UX repairs** (inactive Preview empty states, vertical track reorder, and Delete Track). Phase 4.1 passed CI/build and device acceptance 23/23. Phase 4.2b is accepted: user-reported Android validation 19/20 with no bug notes and CI #165 green; optional VFR coverage remains pending, not failed. Phase 4.3 seek/scrub Preview integration is **accepted: 25/25 passed** and Phase 4.4 bounded queue/cache is **accepted: 29/29 passed**. Phase 4.5 Xiaomi 12 editor/device regression is **accepted: 33/33 passed**. Hold the persistent-session diagnostic harness until the Phase 3 repair checkpoint clears CI and device regression.
 > Last updated: 2026-12-30
 
 ## Overall phase tracker
@@ -10,7 +10,7 @@ There are **9 phases in total: Phase 0–Phase 8**. Completion is based on demon
 | 0 | Repository and build baseline | **Complete** |
 | 1 | Project model and timebase | **Implementation and target-device restart acceptance passed** |
 | 2 | Media library and import | **User-reported device checklist 7/7 passed; CI closeout separate** |
-| 3 | Editing workspace | **Current checkpoint passed; not final, may reopen** |
+| 3 | Editing workspace | **Reopened — targeted Preview/track UX repairs pending CI/device acceptance** |
 | 4 | Playback and frame scheduling | **Active — 4.1–4.5 baseline/editor regression gates accepted; persistent-session diagnostics and continuous playback remain open** |
 | 5 | Animation and effect graph | **Not started** |
 | 6 | Native renderer and GPU resource management | **Not started** |
@@ -218,6 +218,29 @@ Still pending:
 - Actual media decoding/playback, keyframe interpolation/effect graph, and export remain later-phase work.
 
 All timeline edits must continue to mutate the shared project model. Placeholder starter clips remain editing fixtures only, not imported media.
+
+## Phase 3 targeted repair checkpoint — REOPENED (2026-12-30)
+
+The earlier Phase 3 checkpoint remains accepted as historical progress; this is a scoped reopen, not a phase reset. Do not discard prior UI/editor work or replace it with unrelated redesign.
+
+### Repair scope
+- **Preview selection semantics:** tapping a track header selects the track only, not its first clip. The canvas must not display a track/file name as a fake visual object. Selecting a temporal video/image clip whose time range does not include the playhead must leave the canvas empty rather than showing a stale filename/object placeholder.
+- **Preview empty state:** show “YOUR NEXT FRAME STARTS HERE” only when nothing is selected and no active visual video/image layer exists at the playhead. Never paint this prompt over an active media layer when selection is cleared.
+- **Track reorder gesture:** restore an explicit, discoverable long-press vertical drag handle for track order. This must coexist with horizontal timeline scrolling and the existing long-press horizontal clip-move gesture; one gesture must not silently replace the other.
+- **Delete Track:** add a selected-track action with confirmation. Remove the track and its timeline clips from the project, but retain imported media references in Project Assets so source files are not deleted and can be reused. Preserve Undo/Redo.
+
+### Repair acceptance gate
+- [ ] Header tap selects a track-only state and exposes Rename Track / Delete Track.
+- [ ] Inactive selected video/image clips do not render filenames or generic text placeholders in Preview.
+- [ ] Deselecting a track with an active visual media layer does not cover that media with the empty-state prompt.
+- [ ] With no selection and no active visual media layer, the empty-state prompt remains visible.
+- [ ] Vertical track reordering works from the visible handle after horizontal timeline movement.
+- [ ] Horizontal swipes still scroll the ruler and all track rows together; long-press horizontal clip movement and edge trimming still work.
+- [ ] Deleting a track requires confirmation, removes its clips, preserves the asset library, and can be undone/redone.
+- [ ] Existing Phase 3 editor interactions and Phase 4 seek/scrub regression tests remain green.
+- [ ] Build Debug/Profile APKs and complete Xiaomi 12 device regression before closing the reopen checkpoint.
+
+Phase 4 persistent-session diagnostic integration is paused until this targeted repair checkpoint passes CI and device acceptance.
 
 ## Phase 4 — Playback and frame scheduling
 **Status: ACTIVE — 4.1–4.3 seek/scrub Preview integration accepted at their recorded gates; continuous playback remains deferred.** AbsentMotion's architecture study and the Flutter-Frame source audit are recorded in [docs/PHASE4_PLAYBACK_DESIGN.md](PHASE4_PLAYBACK_DESIGN.md). Phase 3 passed the current checkpoint, not final; it remains reopenable if later playback integration exposes an editing regression.
@@ -462,6 +485,7 @@ Phase 8 Stabilization
 
 
 - **2026-12-30 — Phase 4.5 Xiaomi 12 regression acceptance:** the user marked all **33/33 checklist items passed, 0 failed, 0 untested** after in-depth testing. The six groups covered startup/integration, Timeline/Preview, editor interactions, app lifecycle, device stability, and confirmation that production Editor Play remains locked. This accepts the baseline editor/device regression only; the persistent MediaCodec session API was not exercised through a diagnostic harness, sustained frame cadence/FPS was not measured, and continuous playback remains unaccepted. Keep Editor Play disabled.
+- **2026-12-30 — Phase 3 targeted repair checkpoint reopened:** the user reported Preview empty-state/selection issues, vertical track reordering no longer being usable alongside horizontal timeline gestures, and requested Delete Track. Scope is limited to these fixes, explicit track-only selection, and preservation of the prior Phase 3 work. Hold the Phase 4 persistent-session diagnostic harness until CI and Xiaomi 12 regression pass.
 - **2026-12-30 — Phase 4.4 regression acceptance:** the user reported all 22 device regression checks passed. Scope was startup/integration, Timeline/Preview, editor interaction, app lifecycle, and confirmation that Play remains disabled; this does not close continuous playback acceptance.
 - **2026-12-30 — Bounded decode queue first slice:** serialized Android frame-provider calls behind one active decode and eight pending slots in the Preview controller, added per-clip coalescing/cancellation and visible-frame priority, and added an LRU retained-frame budget plus resident/peak-byte and eviction metrics. Automated queue and controller tests were added. Persistent MediaCodec playback, measured directional prefetch, sustained frame presentation, and target-device playback acceptance remain outstanding.
 - **2026-12-30 — Phase 4.4 bounded decode queue/cache device acceptance:** the user reported **29/29 checks passed, 0 failed, 0 untested** across startup/integration, decode queue behavior, retained-frame memory/cache cleanup, lifecycle/cancellation, editor regression (Split/Delete/Undo/Redo/timeline zoom/audio-video Preview sync), and locked Play-state. This accepts the bounded queue + LRU cache first slice on the target device. It does not prove continuous playback; Play remains locked until a persistent decoder session and sustained frame presentation pass separate acceptance.

@@ -730,7 +730,7 @@ void main() {
       findsOneWidget,
     );
   });
-  testWidgets('track rows reorder after a long press on the row',
+  testWidgets('track rows reorder from the handle after horizontal timeline movement',
       (tester) async {
     final repository = _MemoryProjectStore();
     await tester.pumpWidget(
@@ -738,8 +738,16 @@ void main() {
     );
     await tester.pump();
 
-    final row = find.text('TEXT • TITLE');
-    final gesture = await tester.startGesture(tester.getCenter(row));
+    await tester.drag(
+      find.byKey(const ValueKey('timeline-ruler-scroll')),
+      const Offset(-120, 0),
+    );
+    await tester.pumpAndSettle();
+
+    final handle = find.byKey(
+      const ValueKey('track-reorder-handle-project_track_text'),
+    );
+    final gesture = await tester.startGesture(tester.getCenter(handle));
     await tester.pump(const Duration(milliseconds: 650));
     await gesture.moveBy(const Offset(0, 110));
     await tester.pump(const Duration(milliseconds: 100));
@@ -1011,5 +1019,198 @@ void main() {
     await second.up();
     await tester.pump();
   });
+
+
+  testWidgets(
+    'inactive video selection stays blank and empty prompt appears only after deselection',
+    (tester) async {
+      const project = EditorProject(
+        id: 'preview-inactive-selection',
+        name: 'Preview inactive selection',
+        width: 1920,
+        height: 1080,
+        frameRateNumerator: 30,
+        durationFrames: 300,
+        tracks: [
+          TimelineTrack(
+            id: 'future-video-track',
+            name: 'Future Footage',
+            kind: TrackKind.video,
+            clips: [
+              TimelineClip(
+                id: 'future-video-clip',
+                startFrame: 150,
+                durationFrames: 120,
+              ),
+            ],
+          ),
+        ],
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: EditorScreen(
+            repository: _MemoryProjectStore(),
+            initialProject: project,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final canvas = find.byKey(const ValueKey('preview-canvas'));
+      expect(
+        find.descendant(
+          of: canvas,
+          matching: find.byKey(const ValueKey('preview-selected-object')),
+        ),
+        findsNothing,
+      );
+      expect(
+        find.descendant(
+          of: canvas,
+          matching: find.text('YOUR NEXT FRAME STARTS HERE'),
+        ),
+        findsNothing,
+      );
+
+      await tester.tap(
+        find.byKey(const ValueKey('timeline-track-header-future-video-track')),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: canvas,
+          matching: find.byKey(const ValueKey('preview-selected-object')),
+        ),
+        findsNothing,
+      );
+
+      final laneViewport = tester.getRect(
+        find.byKey(const ValueKey('timeline-track-scroll-future-video-track')),
+      );
+      await tester.tapAt(
+        Offset(laneViewport.left + 8, laneViewport.center.dy),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: canvas,
+          matching: find.text('YOUR NEXT FRAME STARTS HERE'),
+        ),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'deselecting an active image clip does not cover its Preview with the empty prompt',
+    (tester) async {
+      const project = EditorProject(
+        id: 'preview-active-image',
+        name: 'Preview active image',
+        width: 1920,
+        height: 1080,
+        frameRateNumerator: 30,
+        durationFrames: 300,
+        assets: [
+          AssetReference(
+            id: 'active-image',
+            uri: '/tmp/flutter_frame_missing_image.png',
+            kind: TrackKind.image,
+            displayName: 'active-image.png',
+            durationFrames: 300,
+          ),
+        ],
+        tracks: [
+          TimelineTrack(
+            id: 'active-image-track',
+            name: 'Active Image',
+            kind: TrackKind.image,
+            clips: [
+              TimelineClip(
+                id: 'active-image-clip',
+                startFrame: 0,
+                durationFrames: 300,
+                assetId: 'active-image',
+              ),
+            ],
+          ),
+        ],
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: EditorScreen(
+            repository: _MemoryProjectStore(),
+            initialProject: project,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final laneViewport = tester.getRect(
+        find.byKey(const ValueKey('timeline-track-scroll-active-image-track')),
+      );
+      final clipRect = tester.getRect(
+        find.byKey(const ValueKey('timeline-clip-active-image-clip')),
+      );
+      final emptyPoint = clipRect.left > laneViewport.left + 18
+          ? Offset(laneViewport.left + 8, laneViewport.center.dy)
+          : Offset(laneViewport.right - 8, laneViewport.center.dy);
+      await tester.tapAt(emptyPoint);
+      await tester.pumpAndSettle();
+
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('preview-canvas')),
+          matching: find.text('YOUR NEXT FRAME STARTS HERE'),
+        ),
+        findsNothing,
+      );
+    },
+  );
+
+  testWidgets('selected track can be deleted and restored with Undo',
+      (tester) async {
+    final repository = _MemoryProjectStore();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: EditorScreen(
+          repository: repository,
+          autoSaveNewProject: true,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 800));
+
+    final projectId = (await repository.listProjectIds()).single;
+    final original = await repository.load(projectId);
+    expect(original, isNotNull);
+    final track = original!.tracks.first;
+
+    await tester.tap(
+      find.byKey(ValueKey('timeline-track-header-${track.id}')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('editor-tool-delete track')), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('editor-tool-delete track')));
+    await tester.pumpAndSettle();
+    expect(find.text('Delete track?'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('confirm-delete-track')));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 800));
+
+    final deleted = await repository.load(projectId);
+    expect(deleted, isNotNull);
+    expect(deleted!.tracks.any((item) => item.id == track.id), isFalse);
+
+    await tester.tap(find.byTooltip('Undo'));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 800));
+    final restored = await repository.load(projectId);
+    expect(restored, isNotNull);
+    expect(restored!.tracks.any((item) => item.id == track.id), isTrue);
+  });
+
 
 }

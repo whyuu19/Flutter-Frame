@@ -228,6 +228,20 @@ void main() {
     expect(deleted.validate(), isEmpty);
   });
 
+  test('deletes a track and preserves imported assets in the library', () {
+    final deleted = TimelineEditing.deleteTrack(
+      _project(),
+      trackId: 'track',
+    );
+    expect(deleted.tracks, isEmpty);
+    expect(deleted.assets.single.id, 'asset');
+    expect(deleted.validate(), isEmpty);
+    expect(
+      TimelineEditing.deleteTrack(deleted, trackId: 'missing-track'),
+      same(deleted),
+    );
+  });
+
   test('renames a track and adds a placeholder track', () {
     final renamed = TimelineEditing.renameTrack(
       _project(),

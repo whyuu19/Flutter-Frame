@@ -411,8 +411,18 @@ class _EditorScreenState extends State<EditorScreen>
   }
 
   void _repairSelection() {
-    if (_findClip(_selectedTrackId, _selectedClipId) != null) return;
-    _selectFirstClip();
+    if (_selectedTrackId == null) return;
+    final selectedTrack = _findTrack(_selectedTrackId);
+    if (selectedTrack == null) {
+      _selectFirstClip();
+      return;
+    }
+    if (_selectedClipId == null ||
+        _findClip(_selectedTrackId, _selectedClipId) != null) {
+      return;
+    }
+    // A selected track with no selected clip is a valid track-only state.
+    _selectedClipId = null;
   }
 
   void _scheduleAutosave() {
@@ -1024,6 +1034,47 @@ class _EditorScreenState extends State<EditorScreen>
     if (next.encode() == _project.encode()) return;
     _applyEdit(next);
     setState(_repairSelection);
+  }
+
+  Future<void> _deleteSelectedTrack() async {
+    final trackId = _selectedTrackId;
+    final track = _findTrack(trackId);
+    if (trackId == null || track == null) return;
+    final clipCount = track.clips.length;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Delete track?'),
+        content: Text(
+          'Delete "${track.name}" and its $clipCount timeline '
+          '${clipCount == 1 ? 'clip' : 'clips'}? Imported files remain in '
+          'Project Assets and can be added again later.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton.tonal(
+            key: const ValueKey('confirm-delete-track'),
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Delete track'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    final next = TimelineEditing.deleteTrack(_project, trackId: trackId);
+    if (next.encode() == _project.encode()) return;
+    _applyEdit(next);
+    setState(() {
+      _selectedTrackId = null;
+      _selectedClipId = null;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final controller = _trackScrollControllers.remove(trackId);
+      controller?.dispose();
+    });
   }
 
   void _addTrack(TrackKind kind) {
@@ -2096,6 +2147,19 @@ class _EditorScreenState extends State<EditorScreen>
         (selectedTrack?.kind == TrackKind.video ||
             selectedTrack?.kind == TrackKind.image) &&
         evaluatedLayers.any((entry) => entry.clip.id == selectedClip.id);
+    final hasActiveVisualMedia = evaluatedLayers.any(
+      (entry) =>
+          entry.track.kind == TrackKind.video ||
+          entry.track.kind == TrackKind.image,
+    );
+    final selectedTrackRendersGeneratedVisual =
+        selectedTrack?.kind == TrackKind.text ||
+            selectedTrack?.kind == TrackKind.shape;
+    final showSelectedPreviewObject = selectedClip != null &&
+        (selectedMediaIsActive || selectedTrackRendersGeneratedVisual);
+    final showEmptyPreviewPrompt = selectedTrack == null &&
+        selectedClip == null &&
+        !hasActiveVisualMedia;
     final previewText = selectedClip == null
         ? 'YOUR NEXT FRAME STARTS HERE'
         : selectedTrack?.kind == TrackKind.text
@@ -2174,7 +2238,8 @@ class _EditorScreenState extends State<EditorScreen>
                                 ),
                               ),
                             Center(
-                              child: selectedMediaIsActive
+                              child: !showSelectedPreviewObject &&
+                                      !showEmptyPreviewPrompt
                                   ? const SizedBox.shrink()
                                   : Transform.translate(
                                 offset: Offset(transform.x, transform.y),
@@ -3042,14 +3107,14 @@ class _EditorScreenState extends State<EditorScreen>
             width: _timelineGutter,
             child: _trackHeadersVisible
                 ? ReorderableDelayedDragStartListener(
+                    key: ValueKey('track-reorder-handle-${track.id}'),
                     index: index,
                     child: InkWell(
+                    key: ValueKey('timeline-track-header-${track.id}'),
                     onTap: () {
                       setState(() {
                         _selectedTrackId = track.id;
-                        _selectedClipId = track.clips.isEmpty
-                            ? null
-                            : track.clips.first.id;
+                        _selectedClipId = null;
                       });
                     },
                     child: Container(
@@ -3063,15 +3128,27 @@ class _EditorScreenState extends State<EditorScreen>
                           bottom: BorderSide(color: Colors.white10),
                         ),
                       ),
-                      child: Text(
-                        track.name.toUpperCase(),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 8,
-                          fontWeight: FontWeight.w800,
-                          color: trackSelected ? _accent : Colors.white54,
-                        ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              track.name.toUpperCase(),
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 8,
+                                fontWeight: FontWeight.w800,
+                                color: trackSelected ? _accent : Colors.white54,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 1),
+                          const Icon(
+                            Icons.drag_indicator_rounded,
+                            size: 12,
+                            color: Colors.white30,
+                          ),
+                        ],
                       ),
                     ),
                     ),
@@ -3393,7 +3470,10 @@ class _EditorScreenState extends State<EditorScreen>
     if (selectedTrack == null) {
       // The fixed toolbar remains visible after selection is cleared.
     } else if (selectedClip == null) {
-      tools.add(('Rename track', Icons.edit_outlined));
+      tools.addAll([
+        ('Rename track', Icons.edit_outlined),
+        ('Delete Track', Icons.delete_outline_rounded),
+      ]);
     } else if (selectedTrack.kind == TrackKind.video) {
       tools.addAll([
         ('Split', Icons.content_cut_rounded),
@@ -3465,7 +3545,7 @@ class _EditorScreenState extends State<EditorScreen>
               child: Text(
                 selectedTrack == null
                     ? 'SELECT A TRACK OR CLIP'
-                    : 'EMPTY TRACK • RENAME AVAILABLE',
+                    : 'TRACK SELECTED • RENAME OR DELETE',
                 style: const TextStyle(
                   color: Colors.white38,
                   fontSize: 9,
@@ -3484,7 +3564,9 @@ class _EditorScreenState extends State<EditorScreen>
                         ? 'Split clip'
                         : tool.$1 == 'Delete'
                             ? 'Delete clip'
-                            : tool.$1,
+                            : tool.$1 == 'Delete Track'
+                                ? 'Delete selected track and its clips'
+                                : tool.$1,
                     child: InkWell(
                       key: tool.$1 == 'Edit text' || tool.$1 == 'Text'
                           ? const ValueKey('editor-text-action')
@@ -3499,6 +3581,9 @@ class _EditorScreenState extends State<EditorScreen>
                             break;
                           case 'Delete':
                             _deleteSelectedClip();
+                            break;
+                          case 'Delete Track':
+                            _deleteSelectedTrack();
                             break;
                           case 'Trim':
                             _showInspector();

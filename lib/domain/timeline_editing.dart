@@ -221,6 +221,30 @@ class TimelineEditing {
     );
   }
 
+  /// Removes one track and all of its timeline clips.
+  /// Imported assets remain in the project media library for reuse.
+  static EditorProject deleteTrack(
+    EditorProject project, {
+    required String trackId,
+  }) {
+    final tracks = project.tracks
+        .where((track) => track.id != trackId)
+        .toList();
+    if (tracks.length == project.tracks.length) return project;
+    return EditorProject(
+      id: project.id,
+      name: project.name,
+      width: project.width,
+      height: project.height,
+      frameRateNumerator: project.frameRateNumerator,
+      frameRateDenominator: project.frameRateDenominator,
+      durationFrames: project.durationFrames,
+      schemaVersion: project.schemaVersion,
+      tracks: tracks,
+      assets: project.assets,
+    );
+  }
+
   /// Adds imported media references to the project library without changing
   /// the timeline. Existing IDs are ignored to keep repeated imports safe.
   static EditorProject addAssetsToLibrary(

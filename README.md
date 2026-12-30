@@ -80,9 +80,11 @@ The architecture is the foundation underneath the experience:
 - **Phase 7:** Build audio and export as controlled pipelines using the same project/effect definitions as preview.
 - **Phase 8:** Validate the complete architecture and CapCut-inspired workflow with device benchmarks, lifecycle tests, recovery tests, and usability checks.
 
-**Priority rule:** Phase 3 passed its current checkpoint, not final/permanently closed. Phase 4 is active; Phase 3 may reopen for evidence-backed regressions or acceptance findings. Preserve the existing Phase 3 implementation and backlog.
+**Priority rule:** Phase 3 passed its earlier checkpoint and is now reopened for a targeted repair checkpoint: Preview selection/empty-state behavior, vertical track reordering alongside horizontal timeline scrolling, and track deletion. Preserve the accepted Phase 3 implementation; do not reset or rewrite the phase. Complete this repair checkpoint and its CI/device regression before resuming the persistent-decoder diagnostic harness in Phase 4.
 
 ## Direction-change log
+
+- **2026-12-30 — Phase 3 targeted repair checkpoint reopened:** user supplied four screenshots and identified Preview behavior when a track/clip is selected outside its active timeline range, the empty-state prompt overlaying an active media Preview after deselection, loss of vertical track reordering after horizontal timeline gestures were introduced, and the missing Delete Track operation. Preserve prior Phase 3 acceptance; fix these scoped regressions, restore a dedicated visible vertical reorder handle while retaining horizontal scroll/clip gestures, and add confirmed track deletion that preserves imported assets in Project Assets. Phase 4 persistent-session diagnostic work is held until this repair checkpoint passes CI and target-device regression.
 
 - **2026-12-30 — Phase 4.5 Xiaomi 12 regression acceptance:** the user marked all **33/33 checklist items passed, 0 failed, 0 untested** after in-depth testing. The six groups covered startup/integration, Timeline/Preview, editor interactions, app lifecycle, device stability, and confirmation that production Editor Play remains locked. This accepts the baseline editor/device regression only; the persistent MediaCodec session API was not exercised through a diagnostic harness, sustained frame cadence/FPS was not measured, and continuous playback remains unaccepted. Keep Editor Play disabled.
 
