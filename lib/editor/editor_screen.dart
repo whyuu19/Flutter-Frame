@@ -64,6 +64,7 @@ class _EditorScreenState extends State<EditorScreen> {
   Offset? _transformHandleRadialUnit;
   double _transformHandleStartRadius = 0;
   bool? _transformHandleIsRotation;
+  int? _transformHandlePointerId;
   final Map<int, Offset> _objectPointers = {};
   Map<int, Offset> _objectGestureStartPointers = {};
   double _previewZoom = 1;
@@ -757,7 +758,8 @@ class _EditorScreenState extends State<EditorScreen> {
     _showMessage('Transform mode active');
   }
 
-  void _startTransformHandleDrag(DragStartDetails details) {
+  void _startTransformHandleDrag(PointerDownEvent details) {
+    if (_transformHandlePointerId != null) return;
     final clip = _findClip(_selectedTrackId, _selectedClipId);
     if (clip == null) return;
 
@@ -780,20 +782,22 @@ class _EditorScreenState extends State<EditorScreen> {
       _previewPanMode = false;
     });
     _transformHandleStart = clip.transform;
-    _transformHandleStartPointer = details.globalPosition;
+    _transformHandlePointerId = details.pointer;
+    _transformHandleStartPointer = details.position;
     _transformHandleRadialUnit = radialVector / radialDistance;
     _transformHandleStartRadius = radialDistance;
     _transformHandleIsRotation = null;
     _beginObjectDrag();
   }
 
-  void _updateTransformHandleDrag(DragUpdateDetails details) {
+  void _updateTransformHandleDrag(PointerMoveEvent details) {
+    if (_transformHandlePointerId != details.pointer) return;
     final start = _transformHandleStart;
     final startPointer = _transformHandleStartPointer;
     final radialUnit = _transformHandleRadialUnit;
     if (start == null || startPointer == null || radialUnit == null) return;
 
-    final totalDelta = details.globalPosition - startPointer;
+    final totalDelta = details.position - startPointer;
     final movementLength = totalDelta.distance;
     if (_transformHandleIsRotation == null && movementLength >= 6) {
       // Compare the gesture with the two intended axes. A radial drag follows
@@ -843,7 +847,9 @@ class _EditorScreenState extends State<EditorScreen> {
     );
   }
 
-  void _finishTransformHandleDrag() {
+  void _finishTransformHandleDrag(PointerEvent event) {
+    if (_transformHandlePointerId != event.pointer) return;
+    _transformHandlePointerId = null;
     _transformHandleStart = null;
     _transformHandleStartPointer = null;
     _transformHandleRadialUnit = null;
@@ -1898,19 +1904,22 @@ class _EditorScreenState extends State<EditorScreen> {
                                                       HitTestBehavior.opaque,
                                                   onTap:
                                                       _activateTransformHandle,
-                                                  onPanStart:
-                                                      _startTransformHandleDrag,
-                                                  onPanUpdate:
-                                                      _updateTransformHandleDrag,
-                                                  onPanEnd: (_) =>
-                                                      _finishTransformHandleDrag(),
-                                                  onPanCancel:
-                                                      _finishTransformHandleDrag,
-                                                  child: SizedBox(
-                                                    width: 20,
-                                                    height: 20,
-                                                    child: Center(
-                                                      child: Container(
+                                                  child: Listener(
+                                                    behavior:
+                                                        HitTestBehavior.opaque,
+                                                    onPointerDown:
+                                                        _startTransformHandleDrag,
+                                                    onPointerMove:
+                                                        _updateTransformHandleDrag,
+                                                    onPointerUp:
+                                                        _finishTransformHandleDrag,
+                                                    onPointerCancel:
+                                                        _finishTransformHandleDrag,
+                                                    child: SizedBox(
+                                                      width: 20,
+                                                      height: 20,
+                                                      child: Center(
+                                                        child: Container(
                                                         key: const ValueKey(
                                                           'preview-unified-transform-control',
                                                         ),
