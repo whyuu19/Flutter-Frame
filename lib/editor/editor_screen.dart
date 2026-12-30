@@ -160,6 +160,11 @@ class _EditorScreenState extends State<EditorScreen> {
         .clamp(0, _durationFrames)
         .toInt();
     if (mounted && frame != _safePlayhead) {
+      debugPrint(
+        '[FlutterFrameTimeline] scroll '
+        'offset_px=${offset.toStringAsFixed(1)} playhead_frame=$frame '
+        'previous_frame=$_safePlayhead',
+      );
       setState(() => _playheadFrame = frame);
     }
   }
@@ -1603,7 +1608,12 @@ class _EditorScreenState extends State<EditorScreen> {
   }
 
   void _onPreviewFramesChanged() {
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    debugPrint(
+      '[FlutterFramePreviewUI] controller_notified '
+      'playhead_frame=$_safePlayhead',
+    );
+    setState(() {});
   }
 
   void _schedulePreviewFrameSync() {
@@ -1622,6 +1632,11 @@ class _EditorScreenState extends State<EditorScreen> {
                     AndroidFrameSource(path: asset.uri),
                   )),
         );
+      debugPrint(
+        '[FlutterFramePreviewUI] synchronize '
+        'project=${_project.id} timeline_frame=$_safePlayhead '
+        'video_assets=${_previewFrameSources.length}',
+      );
       _previewFrameController.synchronize(
         project: _project,
         timelineFrame: _safePlayhead,
