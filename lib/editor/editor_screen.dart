@@ -1899,7 +1899,6 @@ class _EditorScreenState extends State<EditorScreen> {
   }
 
   Widget _timeline() {
-    final selected = _findTrack(_selectedTrackId);
     return LayoutBuilder(
       builder: (context, constraints) {
         final gutterWidth = _timelineGutter;
