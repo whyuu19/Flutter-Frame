@@ -261,32 +261,56 @@ void main() {
     expect(transform.rotationDegrees, isNot(0));
   });
 
-  testWidgets('bottom toolbar adapts to the selected track type',
+  testWidgets('bottom toolbar stays fixed and adapts to the selected track',
       (tester) async {
     final repository = _MemoryProjectStore();
     await tester.pumpWidget(
       MaterialApp(home: EditorScreen(repository: repository)),
     );
     await tester.pump();
+
     expect(find.text('Edit text'), findsOneWidget);
     final toolbar = find.byKey(const ValueKey('contextual-toolbar'));
-    final toolbarDragHandle =
-        find.byKey(const ValueKey('contextual-toolbar-drag-handle'));
     expect(toolbar, findsOneWidget);
-    expect(toolbarDragHandle, findsOneWidget);
-    final dragHandleBefore = tester.getTopLeft(toolbarDragHandle);
-    await tester.drag(toolbarDragHandle, const Offset(18, -28));
-    await tester.pumpAndSettle();
-    final dragHandleAfter = tester.getTopLeft(toolbarDragHandle);
-    expect(dragHandleAfter.dy, lessThan(dragHandleBefore.dy));
-    expect(dragHandleAfter.dx, greaterThan(dragHandleBefore.dx));
+    expect(
+      find.byKey(const ValueKey('contextual-toolbar-drag-handle')),
+      findsNothing,
+    );
+    final toolbarBefore = tester.getRect(toolbar);
 
     await tester.tap(find.byTooltip('Add track'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Add audio track'));
     await tester.pumpAndSettle();
+
     expect(find.text('Audio'), findsOneWidget);
     expect(find.byKey(const ValueKey('editor-tool-audio')), findsOneWidget);
+    expect(toolbar, findsOneWidget);
+    final toolbarAfter = tester.getRect(toolbar);
+    expect(toolbarAfter.top, closeTo(toolbarBefore.top, 0.1));
+    expect(toolbarAfter.left, closeTo(toolbarBefore.left, 0.1));
+  });
+
+  testWidgets('timeline divider resizes the timeline continuously',
+      (tester) async {
+    final repository = _MemoryProjectStore();
+    await tester.pumpWidget(
+      MaterialApp(home: EditorScreen(repository: repository)),
+    );
+    await tester.pump();
+
+    final timeline = find.byKey(const ValueKey('timeline-gesture-surface'));
+    final divider =
+        find.byKey(const ValueKey('timeline-height-resize-handle'));
+    final before = tester.getSize(timeline).height;
+    await tester.drag(divider, const Offset(0, -64));
+    await tester.pumpAndSettle();
+    final after = tester.getSize(timeline).height;
+    expect(after, greaterThan(before + 40));
+    expect(
+      find.byKey(const ValueKey('playhead-keyframe-control')),
+      findsOneWidget,
+    );
   });
   testWidgets('track rows reorder after a long press on the row',
       (tester) async {

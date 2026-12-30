@@ -144,7 +144,7 @@ Exit criteria and evidence:
 - **Acceptance detail:** the user confirmed the persistence test included an explicit app force-stop followed by relaunch, and the project plus imported media remained available. The process-restart acceptance is therefore confirmed passed.
 
 ## Phase 3 — CapCut-inspired editing workspace
-**Status: REFINEMENT IMPLEMENTATION ACTIVE.** Phase 1 and Phase 2 acceptance remain confirmed passed. Phase 3 now includes contextual Split/Delete, hide-on-deselect, empty-area deselection, Timeline resizing, aspect-ratio-safe object transforms, UI-only speed panels, collapsible headers, Preview pan lock, unified one-/two-finger object gestures, stored video thumbnail tiles, independent Preview zoom buttons, a compact app bar, and a draggable toolbar grip. CI #101 passed format, analysis, tests, Debug APK build/upload, and Profile APK build/upload. CI #102's obsolete rotation-handle assertion and CI #106's toolbar-position assertion were corrected in `712957b` and `4f61ba4`. Preview zoom controls sit outside the scaled canvas (`6b62825`); `22fa8e3` fixes the overlay layout; `f82cca2` scopes object gestures to Transform mode; `4edeb26` tests move/scale/rotate gestures; `c24f8ed` makes the toolbar draggable on both axes within bounds. CI #112 passed Format, Analyze, and Test, then was intentionally cancelled during Debug APK build. User-cancelled runs are intentional and are not investigated or rerun. Latest validation and physical-device acceptance remain pending.
+**Status: REFINEMENT IMPLEMENTATION ACTIVE.** Phase 1 and Phase 2 acceptance remain confirmed passed. Existing foundations include model-driven timeline edits, clip trim, track reorder, video thumbnail tiles, direct object transforms, Preview zoom/lock, speed UI, and compact app bar. The latest revision changes Preview to a clean centered CapCut-inspired stage, keeps the bottom toolbar fixed and persistent with tools adapted to the selected track, moves keyframe entry beside the active playhead timecode, and replaces coarse flex sizing with continuous bounded Timeline-height resizing. Toolbar dragging and hide-on-deselect are removed. CI run `52634565056` passed the preceding revision's format/analyze/test/Debug/Profile workflow; CI and device validation for the latest changes remain pending. User-cancelled runs are intentional and are not investigated or rerun.
 
 Implemented foundation:
 - Shared model-driven timeline for clip selection/move/split/trim/delete.
@@ -154,7 +154,7 @@ Implemented foundation:
 
 ### User-requested Phase 3 refinement backlog — active
 
-This is the consolidated scope from the latest user device review. Preserve working implementation and refine it incrementally. The primary UX constraint is **workspace efficiency**: reclaim usable Preview/Timeline area, avoid duplicated controls, and use contextual/collapsible UI instead of permanently visible panels. Do not save space by making essential touch targets unusably small.
+This is the consolidated scope from the latest user device review. Preserve working implementation and refine incrementally. The workspace constraint is a clean Preview, fixed persistent track-adaptive toolbar, continuously resizable Timeline, and usable touch targets.
 
 #### Timeline and tracks
 1. Ruler labels and major/minor ticks synchronize with timeline zoom.
@@ -165,8 +165,8 @@ This is the consolidated scope from the latest user device review. Preserve work
 6. Tapping empty workspace clears selection.
 7. Video clips display recognizable frame thumbnails/filmstrip imagery rather than plain color. Current implementation reuses the imported asset's stored thumbnail on video clip tiles; verify rendering on-device. Any future extraction/cache work must be asynchronous and bounded. Playback is not a prerequisite.
 8. Drag clip edges to trim/extend within source bounds and minimum duration.
-9. Add draggable `=`-style divider to resize Timeline height.
-10. Preview and Timeline remain edge-to-edge, without outer frames/side gutters and with only essential internal padding.
+9. Add a wide draggable `=`-style divider for smooth, continuous Timeline-height resizing with minimum and maximum limits.
+10. Preview follows a clean CapCut-inspired stage: centered project-aspect-ratio canvas on a neutral dark workspace, without decorative debug overlays. Preview and Timeline remain edge-to-edge, without outer frames/side gutters and with only essential internal padding.
 
 #### Preview and transforms
 11. Prevent unintended Preview canvas movement/rotation while manipulating an object. Preview is locked by default; an explicit Pan mode enables viewport movement only when requested. Gesture zoom remains disabled.
@@ -178,9 +178,9 @@ This is the consolidated scope from the latest user device review. Preserve work
 17. Real text creation/editing with text rendered in Preview.
 
 #### Contextual toolbar
-18. Hide clip toolbar when nothing is selected; show it for selected clips and dismiss on deselection.
-19. Adapt actions to selected clip/object type and state.
-20. Toolbar is user-draggable and must avoid obscuring the selected clip or essential workspace. A compact drag grip now allows bounded horizontal and vertical repositioning; verify usability and overlap on-device.
+18. Keep the toolbar permanently visible at its fixed bottom position, even when no clip is selected.
+19. Adapt the available toolbar actions to the selected track type and clip state (video, image, audio, text, shape, adjustment, or empty track).
+20. Keep the toolbar fixed; remove drag grips, offsets, and user repositioning.
 21. Move Split Clip and Delete Clip into the contextual toolbar.
 22. Audit toolbar actions for duplicates, unclear labels, and overlap. Trim edits clip boundaries; Transform edits object geometry. Remove redundant Trim/scissors entry points while keeping one clear action per operation.
 23. Preserve the accepted contextual-toolbar foundation; refine contents and interaction without unnecessary redesign.
@@ -194,12 +194,12 @@ This is the consolidated scope from the latest user device review. Preserve work
 #### Layout and controls
 28. Resolve crowded/overlapping top app-bar actions. The app bar now uses compact action targets and a single-line title/project-name row; verify on narrow devices.
 29. Reduce wasted top-area height to maximize usable Preview/Timeline space. App bar height has been reduced to 44 logical pixels.
-30. Put keyframe entry/control near the playhead rather than consuming a permanent large toolbar area; keyframe engine/interpolation remains Phase 5.
+30. Put keyframe entry beside the current playhead timecode/transport controls rather than as a floating overlay over the Timeline; keyframe engine/interpolation remains Phase 5.
 31. Prefer contextual/collapsible controls over permanently visible panels; every control must justify its workspace cost.
 
 **Phase boundary:** thumbnail display and supporting bounded extraction/cache are Phase 3 presentation work. Playback/frame scheduling is Phase 4. Keyframe engine is Phase 5. Speed/slow-motion/curve controls may be UI-only in Phase 3.
 
-**Implementation and validation status (2026-12-30):** commits `3ec2035`, `4b290f4`, `56f2e15`, `b9ab5e6`, `6b62825`, `22fa8e3`, `f82cca2`, `dcdb00c`, `f2f88ed`, `4edeb26`, `c24f8ed`, `be5e295`, and `ff3c9b9` add unified object gestures, stored video thumbnail presentation, independent Preview zoom controls outside the canvas, compact app bar, and a bounded two-axis draggable toolbar. Direct pointer tracking uses stable global coordinates. CI #101 passed formatting, analysis, tests, Debug APK build/upload, and Profile APK build/upload. CI #102's obsolete rotation-handle assertion and CI #106's toolbar-position assertion were corrected. CI #112 passed Format, Analyze, and Test before intentional cancellation during Debug APK build. CI #118 passed Format, Analyze, and Test for direct pointer tracking; APK build stages were pending at last check. User-cancelled runs are intentional and do not trigger investigation or reruns. New widget tests cover move/scale/rotate, two-axis toolbar dragging, and independent Preview zoom. Latest validation and physical-device acceptance remain pending. Phase 3 is not complete until the revised backlog passes on-device and required CI/build checks pass.
+**Implementation and validation status (2026-12-30):** Existing Phase 3 foundations remain preserved. The latest UI correction defines Preview as a clean neutral dark stage with a centered project-ratio canvas; the contextual toolbar is fixed at the bottom, always visible, and adapts actions by track type; toolbar dragging and hide-on-deselect are removed; keyframe entry is beside the live playhead timecode/transport; and Timeline height uses a wider divider with continuous bounded pixel resizing. New widget tests cover fixed toolbar anchoring, audio-specific actions, Timeline resize response, and keyframe-control placement. CI run `52634565056` passed the immediately preceding revision; the current revision still needs CI and physical-device acceptance. User-cancelled runs remain intentional and are not investigated or rerun. Phase 3 remains open.
 
 Terminology: a **track** is the horizontal lane; a **clip** is the item inside it. Trim changes clip boundaries; Transform changes object geometry.
 
@@ -249,6 +249,7 @@ Phase 8 Stabilization
 ```
 
 ## Decision log
+- **2026-12-30:** User correction supersedes prior Phase 3 toolbar/Preview details: use centered CapCut-inspired Preview; keep toolbar permanently visible/fixed while adapting actions by selected track; remove toolbar dragging and hide-on-deselect; move keyframe entry beside the live playhead timecode; use smooth bounded pixel-height Timeline resizing.
 - **2026-12-30:** Consolidated latest Phase 3 device feedback into the active backlog: video clip thumbnails; hideable track header and independent visibility; tap-empty deselection; resizable Timeline; Preview lock and unified transform gestures; aspect-ratio-safe transforms; draggable contextual toolbar with Split/Delete; Trim/Transform/scissors duplication audit; Speed, Static Slow Motion, and Speed Curve UI; compact top area and workspace-efficiency rule. Keep speed controls cosmetic in Phase 3; playback/retiming and keyframe engine remain later-phase work.
 - **2026-12-29:** CapCut-inspired workspace/UX with independently implemented AbsentMotion-inspired rendering architecture; preview responsiveness and final export quality use separate policies over one project model.
 - **2026-12-29:** Dedicated Home Screen and supplied purple FL/play logo adopted as Home identity and Android launcher icon.

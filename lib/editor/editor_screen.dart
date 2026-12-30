@@ -52,7 +52,7 @@ class _EditorScreenState extends State<EditorScreen> {
   bool _syncingTimelineScroll = false;
   bool _timelineInitialPositionScheduled = false;
   double _timelineLaneWidth = 320;
-  double _timelineFlex = 5;
+  double _timelineHeight = 260;
   final TransformationController _previewTransformationController =
       TransformationController();
   EditorProject? _objectDragBefore;
@@ -60,7 +60,6 @@ class _EditorScreenState extends State<EditorScreen> {
   TransformData? _objectGestureStartTransform;
   final Map<int, Offset> _objectPointers = {};
   Map<int, Offset> _objectGestureStartPointers = {};
-  Offset _toolbarOffset = Offset.zero;
   double _previewZoom = 1;
   bool _previewPanMode = false;
   final List<EditorProject> _undoStack = [];
@@ -1556,38 +1555,51 @@ class _EditorScreenState extends State<EditorScreen> {
         ],
       ),
       body: SafeArea(
-        child: Column(
-          children: [
-            Expanded(flex: 10 - _timelineFlex.round(), child: _preview()),
-            _transport(),
-            GestureDetector(
-              key: const ValueKey('timeline-height-resize-handle'),
-              behavior: HitTestBehavior.opaque,
-              onVerticalDragUpdate: (details) {
-                setState(() {
-                  _timelineFlex = (_timelineFlex -
-                          details.delta.dy / 80)
-                      .clamp(2.0, 8.0)
-                      .toDouble();
-                });
-              },
-              child: Container(
-                height: 12,
-                color: _panel,
-                alignment: Alignment.center,
-                child: Container(
-                  width: 34,
-                  height: 3,
-                  decoration: BoxDecoration(
-                    color: Colors.white38,
-                    borderRadius: BorderRadius.circular(3),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final minTimelineHeight = math.min(170.0, constraints.maxHeight);
+            final maxTimelineHeight =
+                math.max(minTimelineHeight, constraints.maxHeight * 0.72);
+            final timelineHeight = _timelineHeight
+                .clamp(minTimelineHeight, maxTimelineHeight)
+                .toDouble();
+            return Column(
+              children: [
+                Expanded(child: _preview()),
+                _transport(),
+                GestureDetector(
+                  key: const ValueKey('timeline-height-resize-handle'),
+                  behavior: HitTestBehavior.opaque,
+                  onVerticalDragUpdate: (details) {
+                    setState(() {
+                      _timelineHeight = (_timelineHeight - details.delta.dy)
+                          .clamp(minTimelineHeight, maxTimelineHeight)
+                          .toDouble();
+                    });
+                  },
+                  child: SizedBox(
+                    width: double.infinity,
+                    height: 24,
+                    child: ColoredBox(
+                      color: _panel,
+                      child: Center(
+                        child: Container(
+                          width: 44,
+                          height: 4,
+                          decoration: BoxDecoration(
+                            color: Colors.white38,
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                        ),
+                      ),
+                    ),
                   ),
                 ),
-              ),
-            ),
-            Expanded(flex: _timelineFlex.round(), child: _timeline()),
-            _toolBar(),
-          ],
+                SizedBox(height: timelineHeight, child: _timeline()),
+                _toolBar(),
+              ],
+            );
+          },
         ),
       ),
     );
@@ -1602,7 +1614,6 @@ class _EditorScreenState extends State<EditorScreen> {
   }
 
   Widget _preview() {
-    final active = _project.evaluateAtFrame(_safePlayhead);
     final selectedTrack = _findTrack(_selectedTrackId);
     final selectedClip = _findClip(_selectedTrackId, _selectedClipId);
     final transform = selectedClip?.transform ?? const TransformData();
@@ -1630,7 +1641,7 @@ class _EditorScreenState extends State<EditorScreen> {
           key: const ValueKey('preview-workspace'),
           width: double.infinity,
           height: double.infinity,
-          color: const Color(0xFF08090D),
+          color: const Color(0xFF202124),
           child: Center(
             child: SizedBox(
               width: canvasWidth,
@@ -1648,51 +1659,12 @@ class _EditorScreenState extends State<EditorScreen> {
                   scaleEnabled: false,
                   boundaryMargin: const EdgeInsets.all(120),
                   child: Container(
-                    decoration: const BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                        colors: [
-                          Color(0xFF24233B),
-                          Color(0xFF101116),
-                          Color(0xFF32234A),
-                        ],
-                      ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF050505),
+                      border: Border.all(color: Colors.white12, width: 0.7),
                     ),
                     child: Stack(
                       children: [
-                        Positioned(
-                          right: 12,
-                          top: 12,
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              color: Colors.black45,
-                              borderRadius: BorderRadius.circular(6),
-                            ),
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 5,
-                              ),
-                              child: Text(
-                                'PREVIEW • ${_project.width}:${_project.height} • ${active.length} LAYERS',
-                                style: const TextStyle(
-                                  fontSize: 9,
-                                  letterSpacing: 1,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                        const Positioned(
-                          right: 18,
-                          bottom: 18,
-                          child: Icon(
-                            Icons.movie_creation_outlined,
-                            size: 28,
-                            color: Colors.white38,
-                          ),
-                        ),
                         Center(
                           child: Transform.translate(
                             offset: Offset(transform.x, transform.y),
@@ -1879,6 +1851,21 @@ class _EditorScreenState extends State<EditorScreen> {
           Text(
             _formatFrame(_safePlayhead),
             style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+          ),
+          IconButton(
+            key: const ValueKey('playhead-keyframe-control'),
+            tooltip: 'Keyframe at ${_formatFrame(_safePlayhead)}',
+            visualDensity: VisualDensity.compact,
+            onPressed: _selectedClipId == null
+                ? null
+                : () => _showMessage(
+                      'Keyframe control is anchored to the playhead. The keyframe engine remains Phase 5.',
+                    ),
+            icon: const Icon(
+              Icons.diamond_outlined,
+              size: 17,
+              color: _accent,
+            ),
           ),
           const Spacer(),
           IconButton(
@@ -2194,30 +2181,6 @@ class _EditorScreenState extends State<EditorScreen> {
                             key: const ValueKey('timeline-center-playhead'),
                             width: 2,
                             color: const Color(0xFFFF6F91),
-                          ),
-                        ),
-                      ),
-                      Positioned(
-                        left: gutterWidth + centerOffset - 16,
-                        top: 0,
-                        child: Tooltip(
-                          message: 'Keyframe controls (Phase 5 engine)',
-                          child: Material(
-                            color: _panel,
-                            child: InkWell(
-                              onTap: () => _showMessage(
-                                'Keyframe engine and interpolation are planned for Phase 5.',
-                              ),
-                              child: const SizedBox(
-                                width: 30,
-                                height: 24,
-                                child: Icon(
-                                  Icons.diamond_outlined,
-                                  size: 15,
-                                  color: _accent,
-                                ),
-                              ),
-                            ),
                           ),
                         ),
                       ),
@@ -2587,153 +2550,179 @@ class _EditorScreenState extends State<EditorScreen> {
   Widget _toolBar() {
     final selectedTrack = _findTrack(_selectedTrackId);
     final selectedClip = _findClip(_selectedTrackId, _selectedClipId);
-    if (selectedTrack == null || selectedClip == null) {
-      return const SizedBox.shrink();
+    final tools = <(String, IconData)>[];
+
+    if (selectedTrack == null) {
+      // The fixed toolbar remains visible after selection is cleared.
+    } else if (selectedClip == null) {
+      tools.add(('Rename track', Icons.edit_outlined));
+    } else if (selectedTrack.kind == TrackKind.video) {
+      tools.addAll([
+        ('Split', Icons.content_cut_rounded),
+        ('Delete', Icons.delete_outline_rounded),
+        ('Trim', Icons.tune_rounded),
+        ('Transform', Icons.open_with_rounded),
+        ('Speed', Icons.speed_rounded),
+        ('Slow Motion', Icons.slow_motion_video_rounded),
+        ('Speed Curve', Icons.show_chart_rounded),
+        ('Text', Icons.title_rounded),
+        ('Effects', Icons.auto_awesome_rounded),
+        ('Layers', Icons.layers_outlined),
+      ]);
+    } else if (selectedTrack.kind == TrackKind.image) {
+      tools.addAll([
+        ('Split', Icons.content_cut_rounded),
+        ('Delete', Icons.delete_outline_rounded),
+        ('Trim', Icons.tune_rounded),
+        ('Transform', Icons.open_with_rounded),
+        ('Text', Icons.title_rounded),
+        ('Effects', Icons.auto_awesome_rounded),
+        ('Layers', Icons.layers_outlined),
+      ]);
+    } else if (selectedTrack.kind == TrackKind.audio) {
+      tools.addAll([
+        ('Split', Icons.content_cut_rounded),
+        ('Delete', Icons.delete_outline_rounded),
+        ('Trim', Icons.tune_rounded),
+        ('Audio', Icons.graphic_eq_rounded),
+        ('Effects', Icons.auto_awesome_rounded),
+      ]);
+    } else if (selectedTrack.kind == TrackKind.text) {
+      tools.addAll([
+        ('Edit text', Icons.edit_outlined),
+        ('Split', Icons.content_cut_rounded),
+        ('Delete', Icons.delete_outline_rounded),
+        ('Trim', Icons.tune_rounded),
+        ('Transform', Icons.open_with_rounded),
+        ('Layers', Icons.layers_outlined),
+      ]);
+    } else if (selectedTrack.kind == TrackKind.shape) {
+      tools.addAll([
+        ('Split', Icons.content_cut_rounded),
+        ('Delete', Icons.delete_outline_rounded),
+        ('Trim', Icons.tune_rounded),
+        ('Transform', Icons.open_with_rounded),
+        ('Effects', Icons.auto_awesome_rounded),
+        ('Layers', Icons.layers_outlined),
+      ]);
+    } else {
+      tools.addAll([
+        ('Split', Icons.content_cut_rounded),
+        ('Delete', Icons.delete_outline_rounded),
+        ('Trim', Icons.tune_rounded),
+        ('Effects', Icons.auto_awesome_rounded),
+        ('Layers', Icons.layers_outlined),
+      ]);
     }
 
-    final isText = selectedTrack.kind == TrackKind.text;
-    final isAudio = selectedTrack.kind == TrackKind.audio;
-    final tools = <(String, IconData)>[
-      ('Split', Icons.content_cut_rounded),
-      ('Delete', Icons.delete_outline_rounded),
-      ('Trim', Icons.tune_rounded),
-      ('Transform', Icons.open_with_rounded),
-      ('Speed', Icons.speed_rounded),
-      ('Slow Motion', Icons.slow_motion_video_rounded),
-      ('Speed Curve', Icons.show_chart_rounded),
-      (isText ? 'Edit text' : 'Text', Icons.title_rounded),
-      if (isAudio)
-        ('Audio', Icons.graphic_eq_rounded)
-      else
-        ('Effects', Icons.auto_awesome_rounded),
-      ('Layers', Icons.layers_outlined),
-    ];
-
-    return Transform.translate(
+    return Container(
       key: const ValueKey('contextual-toolbar'),
-      offset: _toolbarOffset,
-      child: Container(
-        height: 62,
-        decoration: const BoxDecoration(
-          color: _panel,
-          border: Border(top: BorderSide(color: Colors.white10)),
-        ),
-        child: Row(
-          children: [
-            GestureDetector(
-              key: const ValueKey('contextual-toolbar-drag-handle'),
-              behavior: HitTestBehavior.opaque,
-              onPanUpdate: (details) {
-                setState(() {
-                  _toolbarOffset = Offset(
-                    (_toolbarOffset.dx + details.delta.dx)
-                        .clamp(-80.0, 80.0)
-                        .toDouble(),
-                    (_toolbarOffset.dy + details.delta.dy)
-                        .clamp(-110.0, 0.0)
-                        .toDouble(),
-                  );
-                });
-              },
-              child: const SizedBox(
-                width: 28,
-                height: 62,
-                child: Icon(
-                  Icons.drag_indicator_rounded,
-                  size: 17,
+      height: 64,
+      decoration: const BoxDecoration(
+        color: _panel,
+        border: Border(top: BorderSide(color: Colors.white10)),
+      ),
+      child: tools.isEmpty
+          ? Center(
+              child: Text(
+                selectedTrack == null
+                    ? 'SELECT A TRACK OR CLIP'
+                    : 'EMPTY TRACK • RENAME AVAILABLE',
+                style: const TextStyle(
                   color: Colors.white38,
+                  fontSize: 9,
+                  letterSpacing: 1.1,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
-            ),
-            Expanded(
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: tools.map((tool) {
-            final selected = _activeTool == tool.$1;
-            return Tooltip(
-              message: tool.$1 == 'Split'
-                  ? 'Split clip'
-                  : tool.$1 == 'Delete'
-                      ? 'Delete clip'
-                      : tool.$1,
-              child: InkWell(
-              key: tool.$1 == 'Edit text' || tool.$1 == 'Text'
-                  ? const ValueKey('editor-text-action')
-                  : ValueKey('editor-tool-' + tool.$1.toLowerCase()),
-              onTap: () {
-                setState(() => _activeTool = tool.$1);
-                switch (tool.$1) {
-                  case 'Split':
-                    _splitSelectedClip();
-                    break;
-                  case 'Delete':
-                    _deleteSelectedClip();
-                    break;
-                  case 'Trim':
-                    _showInspector();
-                    break;
-                  case 'Transform':
-                    // Direct manipulation handles stay on the preview.
-                    // This action selects transform mode without opening the
-                    // clip inspector, keeping it distinct from Trim.
-                    break;
-                  case 'Speed':
-                  case 'Slow Motion':
-                  case 'Speed Curve':
-                    _showSpeedPanel(tool.$1);
-                    break;
-                  case 'Edit text':
-                  case 'Text':
-                    _editSelectedText();
-                    break;
-                  case 'Audio':
-                    _showMessage(
-                      'Audio controls and waveform editing are planned for Phase 7.',
-                    );
-                    break;
-                  case 'Effects':
-                    _showMessage(
-                      'Effect graph and effect controls are planned for Phase 5.',
-                    );
-                    break;
-                  case 'Layers':
-                    _renameSelectedTrack(_selectedTrackId!);
-                    break;
-                }
-              },
-              child: SizedBox(
-                width: 64,
-                height: 62,
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(
-                      tool.$2,
-                      size: 19,
-                      color: selected ? _accent : Colors.white54,
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      tool.$1,
-                      style: TextStyle(
-                        fontSize: 9,
-                        color: selected ? Colors.white : Colors.white54,
+            )
+          : SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: tools.map((tool) {
+                  final selected = _activeTool == tool.$1;
+                  return Tooltip(
+                    message: tool.$1 == 'Split'
+                        ? 'Split clip at playhead'
+                        : tool.$1 == 'Delete'
+                            ? 'Delete selected clip'
+                            : tool.$1,
+                    child: InkWell(
+                      key: tool.$1 == 'Edit text' || tool.$1 == 'Text'
+                          ? const ValueKey('editor-text-action')
+                          : ValueKey(
+                              'editor-tool-' + tool.$1.toLowerCase(),
+                            ),
+                      onTap: () {
+                        setState(() => _activeTool = tool.$1);
+                        switch (tool.$1) {
+                          case 'Split':
+                            _splitSelectedClip();
+                            break;
+                          case 'Delete':
+                            _deleteSelectedClip();
+                            break;
+                          case 'Trim':
+                            _showInspector();
+                            break;
+                          case 'Transform':
+                            break;
+                          case 'Speed':
+                          case 'Slow Motion':
+                          case 'Speed Curve':
+                            _showSpeedPanel(tool.$1);
+                            break;
+                          case 'Edit text':
+                          case 'Text':
+                            _editSelectedText();
+                            break;
+                          case 'Audio':
+                            _showMessage(
+                              'Audio controls and waveform editing are planned for Phase 7.',
+                            );
+                            break;
+                          case 'Effects':
+                            _showMessage(
+                              'Effect graph and effect controls are planned for Phase 5.',
+                            );
+                            break;
+                          case 'Layers':
+                          case 'Rename track':
+                            if (_selectedTrackId != null) {
+                              _renameSelectedTrack(_selectedTrackId!);
+                            }
+                            break;
+                        }
+                      },
+                      child: SizedBox(
+                        width: 64,
+                        height: 64,
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              tool.$2,
+                              size: 19,
+                              color: selected ? _accent : Colors.white54,
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              tool.$1,
+                              style: TextStyle(
+                                fontSize: 9,
+                                color: selected
+                                    ? Colors.white
+                                    : Colors.white54,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
-                  ],
-                ),
-              ),
-              ),
-            );
-                  }).toList(),
-                ),
+                  );
+                }).toList(),
               ),
             ),
-          ],
-        ),
-      ),
     );
   }
 
