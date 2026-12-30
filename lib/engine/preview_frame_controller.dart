@@ -139,7 +139,17 @@ class PreviewFrameController extends ChangeNotifier {
       if (_requestGate.finish(ticket)) {
         _errors[clipId] = error;
         _metrics.recordDropped();
+        debugPrint(
+          '[FlutterFramePreview] controller_error '
+          'clip=$clipId timeline_frame=${ticket.request.timelineFrame} '
+          'source_frame=${ticket.request.sourceFrame} error=$error',
+        );
         notifyListeners();
+      } else {
+        debugPrint(
+          '[FlutterFramePreview] controller_error_stale '
+          'clip=$clipId sequence=${ticket.request.sequence} error=$error',
+        );
       }
       return;
     }
@@ -147,6 +157,11 @@ class PreviewFrameController extends ChangeNotifier {
     if (result == null) {
       if (_requestGate.finish(ticket)) {
         _metrics.recordCancelled();
+        debugPrint(
+          '[FlutterFramePreview] controller_cancelled '
+          'clip=$clipId timeline_frame=${ticket.request.timelineFrame} '
+          'sequence=${ticket.request.sequence}',
+        );
         notifyListeners();
       }
       return;
@@ -167,6 +182,11 @@ class PreviewFrameController extends ChangeNotifier {
     if (!_requestGate.finish(ticket)) {
       result.dispose();
       _metrics.recordStale();
+      debugPrint(
+        '[FlutterFramePreview] stale_result_discarded '
+        'clip=$clipId timeline_frame=${ticket.request.timelineFrame} '
+        'sequence=${ticket.request.sequence}',
+      );
       return;
     }
 
@@ -176,6 +196,13 @@ class PreviewFrameController extends ChangeNotifier {
     previous?.dispose();
     _metrics.recordDecodeLatency(result.decodeLatency);
     _metrics.recordPresented();
+    debugPrint(
+      '[FlutterFramePreview] frame_accepted '
+      'clip=$clipId timeline_frame=${ticket.request.timelineFrame} '
+      'source_frame=${ticket.request.sourceFrame} '
+      'pts_us=${result.frame.presentationTimeMicroseconds} '
+      'decode_ms=${result.decodeLatency.inMilliseconds}',
+    );
     notifyListeners();
   }
 
