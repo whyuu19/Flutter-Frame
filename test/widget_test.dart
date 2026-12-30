@@ -803,12 +803,38 @@ void main() {
             ],
           ),
           TimelineTrack(
+            id: 'empty-video-placeholder-track',
+            name: 'Empty footage slot',
+            kind: TrackKind.video,
+            clips: [
+              TimelineClip(
+                id: 'empty-video-placeholder-clip',
+                startFrame: 0,
+                durationFrames: 300,
+              ),
+            ],
+          ),
+          TimelineTrack(
             id: 'video-track',
             name: 'Main video',
             kind: TrackKind.video,
             clips: [
-              TimelineClip(id: 'video-clip', startFrame: 0, durationFrames: 300),
+              TimelineClip(
+                id: 'video-clip',
+                startFrame: 0,
+                durationFrames: 300,
+                assetId: 'main-video-asset',
+              ),
             ],
+          ),
+        ],
+        assets: [
+          AssetReference(
+            id: 'main-video-asset',
+            uri: '/not-present-in-widget-test/main-video.mp4',
+            kind: TrackKind.video,
+            displayName: 'Main video',
+            durationFrames: 300,
           ),
         ],
       );
@@ -833,6 +859,12 @@ void main() {
       expect(
         find.byKey(const ValueKey('timeline-track-scroll-video-track')),
         findsOneWidget,
+      );
+      expect(
+        find.byKey(
+          const ValueKey('timeline-track-scroll-empty-video-placeholder-track'),
+        ),
+        findsNothing,
       );
       expect(
         find.byKey(const ValueKey('timeline-track-scroll-audio-track')),
