@@ -1,4 +1,4 @@
-> Status: Phase 1 restart acceptance and Phase 2's user-reported 7/7 device checklist are confirmed passed. Phase 3 remains **OPEN by explicit user direction**: the user installed the latest APK and reports the current tests are safe, but has instructed that Phase 3 must not be closed because later editor revisions are expected. Preserve the Phase 3 backlog for future returns. Phase 4.1 passed CI/build and device acceptance 23/23; Phase 4.2b was accepted at 19/20 with optional VFR still pending; Phase 4.3 seek/scrub Preview is accepted 25/25; Phase 4.4 bounded queue/cache is accepted 29/29; Phase 4.5 baseline Xiaomi 12 editor regression is accepted 33/33. A Debug/Profile-only persistent-session diagnostic harness is accepted on Xiaomi 12 (22/22 reported items). Phase 4.7 connects the persistent decoder to the scheduler and Preview with bounded frame ownership and live cadence/lateness metrics; the user reports **41/41 Xiaomi 12 integrated playback checks passed, 0 failed, 0 skipped**. The tested single-active-video device gate is accepted. Phase 4 remains active for remaining CI/engineering closeout and broader playback scope.
+> Status: Phase 1 restart acceptance and Phase 2's user-reported 7/7 device checklist are confirmed passed. Phase 3 remains **OPEN by explicit user direction** and its backlog must be preserved. Phase 4 is **COMPLETE for the agreed single-active-video playback scope**: the user reported 41/41 Xiaomi 12 integrated playback checks passed, CI #381 completed successfully including tests and Debug/Profile APK builds, and the user confirmed closeout. CI runs #382–#384 were intentionally cancelled by the user to conserve usage and are not failures. Optional VFR coverage, directional prefetch, and multi-video overlap are deferred follow-ups. Phase 5 is **ACTIVE**: the first one-commit domain foundation adds typed clip-local keyframes, deterministic scalar interpolation, a validated effect-graph DAG, schema-v4 persistence, and tests; CI is intentionally skipped for this commit to conserve usage.
 > Last updated: 2026-12-31
 
 > **Phase 3 UX repair scope (2026-12-30):** add project name/resolution/FPS setup; replace the stock editor overflow popup; enable direct Preview object selection/transforms; support moving a single split clip into its own track; remove duplicate track drag affordances; clarify Android multi-file import without broad storage permission. Acceptance remains open pending CI and Xiaomi 12 regression.
@@ -17,13 +17,13 @@ There are **9 phases in total: Phase 0–Phase 8**. Completion is based on demon
 | 1 | Project model and timebase | **Implementation and target-device restart acceptance passed** |
 | 2 | Media library and import | **User-reported device checklist 7/7 passed; CI closeout separate** |
 | 3 | Editing workspace | **OPEN by user direction — latest APK installed and current checks reported safe; retain backlog and do not close Phase 3** |
-| 4 | Playback and frame scheduling | **ACTIVE — Phase 4.7 single-video integrated playback device gate accepted 41/41 on Xiaomi 12; remaining Phase 4 scope/CI closeout continues** |
-| 5 | Animation and effect graph | **Not started** |
+| 4 | Playback and frame scheduling | **COMPLETE — 41/41 Xiaomi 12 integrated single-video acceptance; CI #381 tests + Debug/Profile APK builds passed; documented follow-ups deferred** |
+| 5 | Animation and effect graph | **ACTIVE — initial typed domain foundation committed in one changeset; CI intentionally skipped to conserve usage** |
 | 6 | Native renderer and GPU resource management | **Not started** |
 | 7 | Audio and export pipeline | **Not started** |
 | 8 | Stabilization and performance | **Not started** |
 
-Execution order: Phase 1 and Phase 2 acceptance are confirmed. Phase 3 stays intentionally open: the user says the latest installed APK's current checks are safe, but wants to return to editor refinement later, so do not close Phase 3. Timeline must remain non-magnetic, with same-lane overlap and project-duration constraints. Phase 4 is active in parallel. Phase 4.1–4.5 retain their recorded acceptance evidence (23/23, 19/20 with optional VFR pending, 25/25, 29/29, and 33/33 respectively). The persistent-session diagnostic harness passed 22/22 user-listed Xiaomi 12 checks (A1–D6). The Phase 4.7 integrated test panel now joins persistent MediaCodec pulls, the rational scheduler and Preview frame ownership, with same-session seek and cadence/drop metrics. the integrated Xiaomi 12 device gate is accepted at 41/41; remaining Phase 4 engineering/CI closeout and broader playback coverage continue. Do not infer completion of Phase 4 from this single-video gate.
+Execution order: Phase 1 and Phase 2 acceptance remain confirmed. Phase 3 stays intentionally open for later editor refinements. Phase 4 is complete for the accepted single-active-video path: Phase 4.7 passed the 41/41 Xiaomi 12 integrated checklist, and CI #381 passed tests plus Debug/Profile APK builds. Optional VFR coverage, directional prefetch, and multi-video overlap are deferred follow-ups, not hidden acceptance claims. Phase 5 is active with a typed deterministic domain foundation; its UI and rendering integration remain future work. Do not close Phase 3.
 
 ## Product north star
 - **Workspace/UX:** CapCut-inspired mobile editing workflow.
@@ -84,7 +84,7 @@ CapCut is not a source-code, asset, branding, or pixel-perfect copying target. F
 - **Phase 7:** Build audio and export pipelines that consume the same project/effect definitions as preview.
 - **Phase 8:** Verify architecture and user experience with recovery, lifecycle, device-performance, and workflow testing.
 
-This direction preserves the documented phase order. Phase 3's earlier checkpoint remains historical; its current Timeline/Preview repair checkpoint is open and must pass CI/device regression before the Phase 4 persistent-session diagnostic harness resumes. Phase 4 remains active in parallel only for already accepted playback foundations; Editor Play remains locked.
+This direction preserves the documented phase order. Phase 3's earlier checkpoint remains historical; its current Timeline/Preview repair checkpoint is open and must pass CI/device regression before the Phase 4 persistent-session diagnostic harness resumes. Phase 4 is complete for the accepted single-active-video path. The normal Editor Play control remains unchanged/locked in this commit; production UI rollout is not implied by the Debug/Profile integration test.
 
 - **2026-12-30:** Profile APK device performance check passed 8/8: startup, page navigation, entering Editor, opening Media Library, scrolling media, multi-select, adding media to timeline, and button/animation response. User reported the Profile APK was much smoother than the previous APK. Build mode is therefore a strong contributing factor to perceived lag, but this does not establish that every bottleneck is resolved. Profile mode is diagnostic; Release-mode benchmarking remains separate.
 
@@ -256,7 +256,7 @@ The earlier Phase 3 checkpoint remains accepted as historical progress; this is 
 Phase 4 persistent-session work is authorized to continue in parallel. The diagnostic sheet is implemented, while its CI/device validation and production playback integration remain open.
 
 ## Phase 4 — Playback and frame scheduling
-**Status: ACTIVE — Phase 4.1–4.5 baseline gates accepted; persistent-session diagnostics are implemented as a first UI slice, while sustained playback and production Preview integration remain open.** AbsentMotion's architecture study and the Flutter-Frame source audit are recorded in [docs/PHASE4_PLAYBACK_DESIGN.md](PHASE4_PLAYBACK_DESIGN.md). Phase 3 remains intentionally open by user direction and can be revisited independently.
+**Status: COMPLETE for the agreed single-active-video scope — Phase 4.7 passed 41/41 on Xiaomi 12 and CI #381 passed tests plus Debug/Profile APK builds.** AbsentMotion's architecture study and the Flutter-Frame source audit are recorded in [docs/PHASE4_PLAYBACK_DESIGN.md](PHASE4_PLAYBACK_DESIGN.md). Phase 3 remains intentionally open by user direction and can be revisited independently.
 
 ### AbsentMotion study — architecture findings (2026-12-30)
 - `PlaybackLoop` in shared Compose editor code uses monotonic frame callbacks and an anchored start frame/time/FPS/speed model, with optional audio-position sync. It derives position instead of accumulating rounded frame durations.
@@ -386,7 +386,7 @@ Coverage:
 
 **Next gate — physical-device diagnostic acceptance:** open an imported video in Editor → More actions → Playback diagnostics in a Debug/Profile build. Verify repeated session start/stop, sequential increasing output PTS, same-session +1s seek, EOS, cancellation, background/foreground cleanup, and repeated editor open/close. Record observed FPS/cadence, pull latency, PTS deltas, CPU/RAM/thermal behavior and visible frame updates on Xiaomi 12. The current sheet reports frame count/FPS/pull latency/PTS/EOS and previews the last frame; it does not yet count presentation drops/late frames. Decide whether JPEG-over-MethodChannel needs a texture/Surface/HardwareBuffer transport only after measuring it.
 
-### Phase 4.7 — Persistent Playback Integration & Presentation (ACTIVE)
+### Phase 4.7 — Persistent Playback Integration & Presentation (ACCEPTED — 41/41 Xiaomi 12)
 
 The first integrated path is implemented behind a Debug/Profile-only editor action: **Editor → More actions → Persistent Preview playback test**. Put the playhead inside exactly one active video clip; the current test gate deliberately rejects overlapping/multi-video compositions until multi-stream scheduling is implemented.
 
@@ -394,24 +394,43 @@ The first integrated path is implemented behind a Debug/Profile-only editor acti
 - Backpressure is bounded to one native pull in flight and one not-yet-due decoded frame. Stale/cancelled frames are disposed; only the selected clip is routed through the persistent Preview stream.
 - The panel supports same-session +1 second seek and reports pull-arrival FPS, Preview post-frame publication FPS, received/published frames, PTS delta/gaps, late/dropped/out-of-order frames, pull latency, and lateness.
 - Preview post-frame publication cadence is a Flutter UI presentation proxy, not confirmed physical display scanout FPS. Device validation must compare visible motion and measured cadence, not infer hardware presentation from this counter.
-- Added automated coverage for scheduler/Preview handoff, frame cadence sampling, late-frame dropping, same-session seek, cancellation/stop and EOS. CI has not yet been accepted for this revision.
-- Xiaomi 12 acceptance remains required for continuous visible playback, sustained cadence, drops/lateness, seek, EOS, repeated start/stop, background/foreground, memory/CPU/temperature and stable native release.
-- Keep normal Editor Play disabled until the integrated target-device checklist passes. Phase 3 remains open; Phase 5 has not started.
+- Added automated coverage for scheduler/Preview handoff, frame cadence sampling, late-frame dropping, same-session seek, cancellation/stop and EOS. CI #381 completed successfully, including automated tests and Debug/Profile APK builds.
+- **Xiaomi 12 acceptance: PASSED 41/41, 0 failed, 0 skipped**, covering continuous visible playback, synchronization, seek/stop/restart, sustained cadence/drop/lateness checks, EOS, cancellation, lifecycle/resource release, and device observations.
+- The integrated test path is accepted, but this commit does not unlock or alter the normal Editor Play control. Production UI rollout is a separate decision. Phase 3 remains open; Phase 5 is active.
 ### Phase 4 exit criteria
 - [ ] Deterministic scheduler/state machine and generation/request-gate tests pass.
 - [ ] Rational frame-rate math has long-duration drift and boundary coverage.
-- [ ] Real imported video frames decode and are presented in Preview on Android.
+- [x] Real imported video frames decode and are presented in Preview on Xiaomi 12 for the tested single-active-video path.
 - [ ] Out-of-order decode completion cannot overwrite a newer playhead frame.
-- [ ] Request queues, prefetch, decoder sessions, and memory are explicitly bounded.
+- [x] Request queues, persistent decoder sessions, decoded-frame ownership, and caches are explicitly bounded; directional prefetch is deferred and non-blocking for this closure.
 - [ ] App lifecycle, project switching, cancellation, and disposal are verified.
 - [ ] Playback metrics are available and bounded.
-- [ ] Format, analysis, tests, Debug/Profile APK builds pass.
-- [ ] Physical-device acceptance and README/roadmap evidence are recorded.
+- [x] CI #381 passed format, analysis, tests, Debug APK build, and Profile APK build (user-confirmed closeout).
+- [x] Xiaomi 12 acceptance is recorded as 41/41; README/roadmap/design evidence is synchronized.
 
 Phase 4 does not implement Phase 5 keyframe/effect evaluation, Phase 6 custom native/GPU renderer, Phase 7 full audio mixing/export, or Phase 8 final performance certification.
 
 ## Phase 5 — Animation and effect graph
-Add keyframes, hold/linear/cubic Bezier interpolation, typed effect nodes, dependency ordering, cycle detection, dirty propagation, safe cache keys, and separate preview/export quality.
+**Status: ACTIVE — initial domain foundation committed in one changeset.** This first slice is domain-first: no Timeline UI, GPU effects, or native renderer dependency.
+
+### First implementation slice (2026-12-31)
+- Added lib/domain/animation_effect_model.dart with immutable clip-local AnimationKeyframeTrack and ScalarKeyframe data.
+- Keyframe positions are integer frames local to their owning clip. Evaluation supports Hold, Linear, Ease In, Ease Out, and Ease In-Out; values outside the keyed range hold the nearest endpoint.
+- Added a typed declarative EffectGraph with source, color-adjust, blur, opacity, blend, and output node kinds. Validation checks IDs, input references/arity, finite numeric parameters, selected output, and cycles. Topological order is deterministic and upstream-to-downstream.
+- Integrated animation tracks and effect graphs into TimelineClip and canonical project JSON. Project schema v4 reads v1–v3 with empty defaults for new fields. Legacy untyped effects payloads remain readable until a separately tested migration.
+- Added pure domain tests for interpolation, easing, keyframe validation/serialization, graph validation/order/serialization, and schema-v3 migration. CI is skipped to conserve usage; tests are added but not claimed as run.
+- TimelineClip.evaluateAnimatedValuesAt(timelineFrame) exposes pure clip-local values without mutating project state. Preview rendering and editor controls are not wired yet.
+
+### Phase 5 boundaries and next scope
+1. Keep keyframe data clip-local and frame-based; never use wall-clock doubles as canonical timeline time.
+2. Define typed property/value semantics and transform/property binding before expanding beyond scalar tracks.
+3. Keep effect nodes declarative and serializable. Runtime execution and resource ownership remain separate.
+4. Validate graph edits atomically; reject missing edges, duplicate IDs, invalid arity, non-finite parameters, and cycles.
+5. Add deterministic caching/dirty propagation only after node identity, parameter versions, and upstream dependencies are stable.
+6. Integrate evaluation with Preview through a bounded, cancellable evaluation boundary.
+7. Expose keyframe/effect controls through contextual editing UX and preserve separate Preview/export quality policies.
+
+**Not included in this first slice:** cubic Bezier custom handles, vector/color keyframe types, transitions, audio automation, effect execution, Preview/GPU integration, visual editing UI, undo/redo operations, and export.
 
 ## Phase 6 — Native renderer and GPU resource management
 Prototype Dart/Flutter-to-native boundary, evaluate backend choices, define texture/buffer/surface lifetimes, bounded caches, eviction, memory-pressure/context-loss recovery, CPU reference path, and device benchmarks.
@@ -609,4 +628,7 @@ This accepts the persistent-session diagnostic harness and the exercised decoder
 
 **Accepted:** the Phase 4.7 integrated persistent decoder → scheduler → Preview path for the tested single-active-video scenario on Xiaomi 12. The reported checklist confirms measurement paths and user-observed behavior; no numeric FPS, latency, CPU, RAM or temperature values were supplied, so none are inferred here. Preview publish FPS is not physical panel scanout FPS.
 
-**Still in scope:** Phase 4 is not closed. Continue CI/build closeout, broader source/clip coverage (including multi-video overlap and VFR cases where applicable), and any remaining playback-engine acceptance. Phase 3 remains open by user direction; Phase 5 has not started.
+**Phase 4 closeout:** Phase 4 is complete for the agreed single-active-video Xiaomi 12 gate (41/41), with CI #381 passing tests and Debug/Profile APK builds. Optional VFR coverage, directional prefetch, and multi-video overlap remain visible deferred follow-ups. The user intentionally cancelled later documentation-sync runs #382–#384 to conserve usage; these are not failures. Phase 3 remains open by user direction. Phase 5 is active with the initial domain foundation described above.
+
+
+- 2026-12-31 — Phase 4 complete; Phase 5 begins in one commit: user confirmed CI/build closeout. Xiaomi 12 integrated playback acceptance is 41/41; CI #381 succeeded, including tests and Debug/Profile APK build steps. Documentation-sync runs #382–#384 were intentionally cancelled by the user to conserve usage and are not failures. Phase 4 is complete at the agreed single-active-video boundary; optional VFR coverage, directional prefetch, and multi-video overlap remain deferred. Phase 5 initial domain foundation (typed clip-local animation, scalar interpolation, effect graph DAG, schema v4 and tests) is committed as one changeset with CI skipped intentionally. Phase 3 remains open.

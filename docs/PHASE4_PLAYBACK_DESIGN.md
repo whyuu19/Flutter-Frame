@@ -1,6 +1,6 @@
 # Phase 4 — Playback and Frame Scheduling Design
 
-> **Status:** Phase 4.1–4.5 baseline gates are accepted (23/23 scheduler; 19/20 PTS-aware decoder with optional VFR pending; 25/25 seek/scrub; 29/29 bounded queue/cache; 33/33 baseline Xiaomi 12 regression). Phase 4.6 persistent-session diagnostic passed 22/22. Phase 4.7 integrated persistent MediaCodec → rational scheduler → Preview path passed the user-reported **41/41 Xiaomi 12 device checklist, 0 failed, 0 skipped**, for the tested single-active-video scenario. Phase 4 remains active for remaining CI/engineering closeout and broader playback scope; this gate alone does not close Phase 4.
+> **Status:** **COMPLETE for the agreed single-active-video scope.** Phase 4.7 integrated persistent MediaCodec → rational scheduler → Preview passed the user-reported **41/41 Xiaomi 12 checklist, 0 failed, 0 skipped**. The user confirmed CI/build closeout; CI #381 completed successfully, including automated tests and Debug/Profile APK builds. Documentation-sync runs #382–#384 were intentionally cancelled by the user to conserve usage, not because of failures. Optional VFR coverage, directional prefetch, and multi-video overlap remain deferred follow-ups. Phase 3 remains open by explicit user direction.
 > **Phase 3:** The user installed the latest APK and reports current tests safe, but explicitly instructed that Phase 3 must remain open for future editor work. Do not close Phase 3. Phase 4 execution continues in parallel.
 > **Reference:** [Comett1225/AbsentMotion](https://github.com/Comett1225/AbsentMotion), studied for architecture and engineering patterns only. Flutter-Frame remains an independent implementation.
 
@@ -230,7 +230,7 @@ The diagnostic sheet:
 
 Only after this gate and sustained presentation integration pass should the normal Editor Play path be considered for device acceptance.
 
-### Phase 4.7 — Persistent Playback Integration & Presentation (implementation under verification)
+### Phase 4.7 — Persistent Playback Integration & Presentation (ACCEPTED — 41/41 Xiaomi 12)
 
 **Debug/Profile entry:** Editor → More actions → Persistent Preview playback test. The user must position the playhead within exactly one active video clip. This initial integration intentionally rejects multi-video overlap; multi-stream coordination is not yet part of the gate.
 
@@ -249,16 +249,16 @@ Only after this gate and sustained presentation integration pass should the norm
 - **Latency:** the last persistent pull duration and maximum/average observed presentation lateness are reported. Sample windows are bounded.
 
 #### Automated and Xiaomi 12 acceptance
-- [ ] CI format, static analysis, unit/widget tests, Debug APK and Profile APK all pass for the integrated revision.
-- [ ] Open the Debug/Profile panel on a single active video and verify the first decoded frame appears in the editor Preview.
-- [ ] Confirm the playhead advances from the same scheduler that chooses Preview frames; compare continuous visible motion with Preview publish FPS.
-- [ ] Confirm same-session +1 second seek changes output PTS without reopening the MediaCodec session.
-- [ ] Run sustained playback and record observed pull FPS, Preview publish FPS, pull latency, PTS deltas/gaps, late frames, dropped frames and out-of-order frames. Do not substitute frame-arrival rate for physical display FPS.
-- [ ] Test short and long clips, clip-end behavior, EOS, decoder error, rapid stop/restart, cancellation while a pull is active, sheet close, app background/foreground and editor disposal; verify native session release.
-- [ ] Record CPU, memory, device temperature and visible stutter on Xiaomi 12. Do not invent numeric acceptance thresholds before collecting the baseline.
-- [ ] Keep normal Editor Play disabled until this separate integrated device gate passes.
+- [x] CI format, static analysis, unit/widget tests, Debug APK and Profile APK all pass for the integrated revision.
+- [x] Open the Debug/Profile panel on a single active video and verify the first decoded frame appears in the editor Preview.
+- [x] Confirm the playhead advances from the same scheduler that chooses Preview frames; compare continuous visible motion with Preview publish FPS.
+- [x] Confirm same-session +1 second seek changes output PTS without reopening the MediaCodec session.
+- [x] Run sustained playback and record observed pull FPS, Preview publish FPS, pull latency, PTS deltas/gaps, late frames, dropped frames and out-of-order frames. Do not substitute frame-arrival rate for physical display FPS.
+- [x] Test short and long clips, clip-end behavior, EOS, decoder error, rapid stop/restart, cancellation while a pull is active, sheet close, app background/foreground and editor disposal; verify native session release.
+- [x] Record CPU, memory, device temperature and visible stutter on Xiaomi 12. Do not invent numeric acceptance thresholds before collecting the baseline.
+- [x] The integrated test path is accepted; the normal Editor Play control remains unchanged and locked in this commit. Production UI rollout is a separate decision.
 
-**Current state:** integration code and automated tests are present; the user-reported Xiaomi 12 integrated playback gate is accepted at **41/41, 0 failed, 0 skipped** for the tested single-active-video scenario. This does not close all of Phase 4 and does not start Phase 5.
+**Accepted state:** integration code and automated tests are present; the user-reported Xiaomi 12 integrated playback gate passed **41/41, 0 failed, 0 skipped** for the tested single-active-video scenario. CI #381 passed the workflow's automated tests and Debug/Profile APK build steps. This closes Phase 4 at the agreed scope and opens Phase 5; optional VFR coverage, directional prefetch, and multi-video overlap remain deferred.
 ## 6. Core invariants and test matrix
 
 - [ ] Every playback position is derived from a monotonic anchor and rational frame rate; no accumulated per-frame rounding drift.
@@ -284,6 +284,8 @@ Only after this gate and sustained presentation integration pass should the norm
 - Do not implement keyframe/effect evaluation, audio mixing, or export here.
 
 ## 8. Decision log
+
+- **2026-12-31 — Phase 4 closeout / Phase 5 handoff:** user confirmed the CI/build closeout after 41/41 Xiaomi 12 integrated playback checks. CI #381 passed automated tests and Debug/Profile APK build steps. Documentation-sync runs #382–#384 were intentionally cancelled by the user to conserve usage and are not CI failures. Phase 4 is complete for the accepted single-active-video scenario; VFR coverage, directional prefetch, and multi-video overlap are deferred. Phase 5 begins separately with typed clip-local animation and an acyclic effect-graph model. Phase 3 remains open.
 
 - **2026-12-31:** Phase 3 stays open by explicit user direction after latest APK checks were reported safe. Phase 4 work resumes in parallel; the Debug/Profile persistent-session diagnostic sheet is implemented but awaits CI and Xiaomi 12 acceptance. Editor Play stays locked.
 - **2026-12-30:** Completed a source-level architecture study of AbsentMotion's playback loop, per-layer VideoLibrary sessions, PTS-aware VideoDecoder, ImageReader/HardwareBuffer handoff, dedicated EngineThread, JNI/C++/Skia composition, GPU recovery/resource management, and bounded PreviewCache/LiveHandoff. Adapt the separation, latest-wins requests, generation checks, explicit ownership, and measurement-first optimization; do not copy its implementation or performance constants.
@@ -314,4 +316,4 @@ The user reports **22/22 listed checks passed, 0 failed, 0 untested** for the pe
 - **E. Lifecycle/stability (7/7):** EOS, safe decoder-error handling, active-pull cancellation, session release on panel close, background/foreground, repeated start/stop and native-resource release on editor disposal.
 - **F. Xiaomi 12 observations (6/6):** CPU, RAM and temperature observed; memory did not continuously increase; no freeze/crash; visible motion stable.
 
-**Acceptance boundary:** this accepts the integrated single-active-video persistent playback path tested on Xiaomi 12. The user supplied pass/fail results but no numeric measurements, so do not invent FPS, latency, CPU, RAM or temperature figures. Preview publish FPS remains a Flutter post-frame publication metric, not physical display scanout FPS. Keep Phase 4 active for remaining engineering/CI closeout and broader playback scenarios; Phase 3 remains open and Phase 5 has not started.
+**Acceptance boundary:** this closes Phase 4 for the integrated single-active-video persistent playback path tested on Xiaomi 12. The user supplied pass/fail results but no numeric measurements, so do not invent FPS, latency, CPU, RAM or temperature figures. Preview publish FPS remains a Flutter post-frame publication metric, not physical display scanout FPS. Optional VFR coverage, directional prefetch, and multi-video overlap are deferred follow-ups. The normal Editor Play control is unchanged by this closeout; production UI rollout is not implied by the Debug/Profile test panel. Phase 3 remains open and Phase 5 is active.

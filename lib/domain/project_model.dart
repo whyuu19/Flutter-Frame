@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'animation_effect_model.dart';
+
 /// Canonical timeline positions are integer frames, never floating-point seconds.
 class FrameTime {
   const FrameTime(this.frames) : assert(frames >= 0);
@@ -111,19 +113,37 @@ class AssetReference {
 class TimelineClip {
   const TimelineClip({required this.id, required this.startFrame,
     required this.durationFrames, this.assetId, this.sourceInFrame = 0,
-    this.transform = const TransformData(), this.text, this.effects = const []});
+    this.transform = const TransformData(), this.text, this.effects = const [],
+    this.animationTracks = const [], this.effectGraph = const EffectGraph()});
   final String id;
   final int startFrame, durationFrames, sourceInFrame;
   final String? assetId;
   final String? text;
   final TransformData transform;
+  /// Legacy effect payloads remain readable while existing projects migrate.
   final List<Map<String, Object?>> effects;
+  final List<AnimationKeyframeTrack> animationTracks;
+  final EffectGraph effectGraph;
   int get endFrame => startFrame + durationFrames;
+
+  /// Evaluates enabled clip-local animation tracks at a timeline frame.
+  Map<String, double> evaluateAnimatedValuesAt(int timelineFrame) {
+    final localFrame = timelineFrame - startFrame;
+    if (localFrame < 0 || localFrame >= durationFrames) return const {};
+    final values = <String, double>{};
+    for (final track in animationTracks) {
+      final value = track.evaluateAt(localFrame);
+      if (value != null) values[track.propertyPath] = value;
+    }
+    return Map.unmodifiable(values);
+  }
 
   Map<String, Object?> toJson() => {
     'id': id, 'startFrame': startFrame, 'durationFrames': durationFrames,
     'assetId': assetId, 'sourceInFrame': sourceInFrame, 'text': text,
     'transform': transform.toJson(), 'effects': effects,
+    'animationTracks': animationTracks.map((track) => track.toJson()).toList(),
+    'effectGraph': effectGraph.toJson(),
   };
 
   factory TimelineClip.fromJson(Map<String, dynamic> j) => TimelineClip(
@@ -136,6 +156,13 @@ class TimelineClip {
       j['transform'] as Map? ?? const {})),
     effects: (j['effects'] as List<dynamic>? ?? const [])
       .map((e) => Map<String, Object?>.from(e as Map)).toList(),
+    animationTracks: (j['animationTracks'] as List<dynamic>? ?? const [])
+      .map((value) => AnimationKeyframeTrack.fromJson(
+        Map<String, dynamic>.from(value as Map),
+      )).toList(),
+    effectGraph: EffectGraph.fromJson(Map<String, dynamic>.from(
+      j['effectGraph'] as Map? ?? const {},
+    )),
   );
 }
 
@@ -230,7 +257,7 @@ class EditorProject {
     this.frameRateDenominator = 1, required this.durationFrames,
     this.schemaVersion = currentSchemaVersion, this.tracks = const [],
     this.assets = const []});
-  static const currentSchemaVersion = 3;
+  static const currentSchemaVersion = 4;
 
   final String id, name;
   final int width, height, frameRateNumerator, frameRateDenominator;
@@ -259,8 +286,8 @@ class EditorProject {
 
   factory EditorProject.fromJson(Map<String, dynamic> j) {
     final version = _integer(j, 'schemaVersion');
-    // Schema v1/v2 remain readable. Schema v3 adds primary-video identity
-    // and independent transition records; missing fields default safely.
+    // Schemas v1-v3 remain readable. Schema v4 adds typed clip-local
+    // animation tracks and a declarative effect graph; older projects default empty.
     if (version < 1 || version > currentSchemaVersion) {
       throw FormatException('Unsupported project schema version: $version');
     }
@@ -384,6 +411,24 @@ class EditorProject {
             clip.sourceInFrame + clip.durationFrames > asset!.durationFrames!) {
           errors.add('Clip source range exceeds asset duration.');
         }
+        final animationTrackIds = <String>{};
+        for (final animationTrack in clip.animationTracks) {
+          if (animationTrack.id.trim().isEmpty ||
+              !animationTrackIds.add(animationTrack.id)) {
+            errors.add('Animation track IDs must be non-empty and unique per clip.');
+          }
+          errors.addAll(animationTrack.validate().map(
+            (error) => 'Clip ${clip.id}: $error',
+          ));
+          if (animationTrack.keyframes.any(
+            (keyframe) => keyframe.frame >= clip.durationFrames,
+          )) {
+            errors.add('Clip animation keyframes must stay inside clip duration.');
+          }
+        }
+        errors.addAll(clip.effectGraph.validate().map(
+          (error) => 'Clip ${clip.id}: $error',
+        ));
         final transform = clip.transform;
         final values = [transform.x, transform.y, transform.scaleX,
           transform.scaleY, transform.rotationDegrees, transform.opacity];
