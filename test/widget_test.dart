@@ -244,6 +244,11 @@ void main() {
     expect(find.text('Ready to get started?'), findsOneWidget);
     expect(find.text('Recent projects'), findsOneWidget);
     expect(find.text('Create New Project'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Your next edit starts here'),
+      240,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.text('Your next edit starts here'), findsOneWidget);
   });
 
@@ -257,10 +262,10 @@ void main() {
 
     await tester.tap(find.text('Create New Project'));
     await tester.pumpAndSettle();
-    final projectNameField = tester.widget<TextField>(find.byType(TextField));
+    final projectNameField = tester.widget<TextField>(find.byType(TextField).last);
     expect(projectNameField.autofocus, isFalse);
     expect(projectNameField.focusNode?.hasFocus, isTrue);
-    await tester.enterText(find.byType(TextField), 'Home draft');
+    await tester.enterText(find.byType(TextField).last, 'Home draft');
     await tester.tap(find.text('Create'));
     await tester.pumpAndSettle();
 
@@ -1825,5 +1830,37 @@ void main() {
     );
   });
 
+
+  testWidgets('home search filters saved projects by name and canvas size',
+      (tester) async {
+    final repository = _MemoryProjectStore();
+    await repository.save(const EditorProject(
+      id: 'home-search-project',
+      name: 'Portrait edit',
+      width: 1080,
+      height: 1920,
+      frameRateNumerator: 30,
+      durationFrames: 300,
+    ));
+    await tester.pumpWidget(
+      MaterialApp(home: HomeScreen(repository: repository)),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Portrait edit'), findsOneWidget);
+    await tester.enterText(
+      find.byKey(const ValueKey('home-project-search-field')),
+      '1080x1920',
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Portrait edit'), findsOneWidget);
+
+    await tester.enterText(
+      find.byKey(const ValueKey('home-project-search-field')),
+      'no matching draft',
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('No matching projects'), findsOneWidget);
+  });
 
 }

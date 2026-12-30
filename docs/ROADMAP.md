@@ -1042,3 +1042,5 @@ Not yet implemented: persisted audio settings/project migration, Android audio d
 
 
 - **2026-12-31 — CI #396 analyzer repair:** the Home Screen metric label used an unavailable `Colors.white45` constant. Replaced it with supported `Colors.white54`; no behavior or layout changed. The feature slice remains pending a fresh full CI run and Xiaomi 12 regression.
+
+- **2026-12-31 — CI #397 widget-test repair:** adding searchable Home Screen fields moved the empty-state widget below the initial ListView viewport and introduced a second TextField. Updated the empty-state test to scroll into view and the create-project test to target the dialog's last TextField; added regression coverage for name/canvas-size search. No test assertions were weakened.

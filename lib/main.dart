@@ -393,6 +393,7 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
               const SizedBox(height: 14),
               TextField(
+                key: const ValueKey('home-project-search-field'),
                 onChanged: (value) => setState(() => _searchQuery = value),
                 style: const TextStyle(fontSize: 13, color: Colors.white),
                 decoration: InputDecoration(
