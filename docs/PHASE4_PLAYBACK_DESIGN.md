@@ -1,6 +1,6 @@
 # Phase 4 — Playback and Frame Scheduling Design
 
-> **Status:** Active. Phase 4.1 and Phase 4.2b are accepted at their recorded gates. The user reported 19/20 Phase 4.2b Android checks passed with no bug notes and confirmed CI #165 was green; optional VFR coverage remains pending. Phase 4.3 has random-access seek/scrub Preview integration, but the CI #180 device report is blocking: 21/25 passed, 2 failed on mid/end seek Preview refresh, and 2 remain untested. Continuous playback and Editor Play remain disabled.
+> **Status:** Active. Phase 4.1 and Phase 4.2b are accepted at their recorded gates. The user reported 19/20 Phase 4.2b Android checks passed with no bug notes and confirmed CI #165 was green; optional VFR coverage remains pending. Phase 4.3 has random-access seek/scrub Preview integration, but the CI #180 device report is blocking: 21/25 passed, 2 failed on mid/end seek Preview refresh, and 2 remain untested. Dart/native diagnostic instrumentation has been committed and is awaiting CI #185 and physical-device log review. Continuous playback and Editor Play remain disabled.
 > **Phase 3:** Passed for the current checkpoint, not a final/permanent sign-off. It remains reopenable for evidence-backed regressions or acceptance findings.
 > **Reference:** [Comett1225/AbsentMotion](https://github.com/Comett1225/AbsentMotion), studied for architecture and engineering patterns only. Flutter-Frame remains an independent implementation.
 
@@ -134,6 +134,34 @@ Current implementation:
 the user installed the CI #180 APK and reported **21/25 passed, 2 failed, 2 not tested**. The failures are Preview not refreshing when seeking to the middle and end of a video clip. Repeated forward/back scrubbing and rapid-scrub stale-frame rejection remain untested. No additional notes were supplied. This is a blocking acceptance finding, not a Phase 4.3 pass. The center playhead is intentionally fixed; the intended scrub gesture is to swipe the ruler/track content horizontally beneath it. Source review found that the existing widget coverage proves timeline scrolling but does not yet assert that a changed scroll position produces a new canonical playhead frame, source timestamp request, and presented Preview frame. The native decoder also JPEG-encodes each pre-target output while searching for the nearest PTS; this is an avoidable-work risk to measure, not a confirmed root cause. Keep Editor Play disabled; next isolate the full timeline-scroll → playhead → frame-request → decoded-frame presentation path before changing playback scope.
 
 Source inspection notes: the playhead line is intentionally non-draggable and remains fixed in the Timeline center; horizontal ruler/track scrolling is the scrub interaction. Existing widget coverage verifies that a horizontal swipe changes the Timeline scroll offset, but it does not assert a changed playhead frame, a corresponding `FrameRequest.sourceTimeMicroseconds`, or a newly presented Preview frame. `MediaCodecFrameDecoder` currently JPEG-encodes each decoded frame before the requested PTS while searching for the nearest candidate. That work may amplify late-seek latency on-device, but no device trace currently establishes it as the cause. The next debugging slice must instrument/test the complete scroll → canonical playhead → source-time request → decode result → Preview presentation chain before any continuous-playback work.
+
+### Phase 4.3 diagnostic instrumentation
+
+**Committed; CI #185 pending.** CI #184 passed formatting, static analysis, the complete widget/unit test suite, and Debug/Profile APK packaging after adding a method-channel integration test that verifies Timeline swipes request increasing source timestamps.
+
+The diagnostic trace is split across the handoff:
+- [FlutterFrameTimeline]: synchronized Timeline offset and canonical playhead frame.
+- [FlutterFramePreviewUI]: Preview synchronization for a project/playhead and listener notification after controller state changes.
+- [FlutterFramePreview]: request identity, project/clip/asset IDs, timeline frame, source frame, requested source timestamp, returned decoder PTS, PTS delta, request latency, decoded dimensions/rotation, accepted presentation, stale-result disposal, cancellation, and Dart-side errors.
+- Native Android tag FlutterFrameMedia: request arrival and queue depth, queue wait, requested timestamp, actual MediaCodec PTS and delta, worker/decode duration, returned dimensions/rotation, queue rejection, cancellation, and full decoder exceptions.
+
+No imported file path or media bytes are written to logs. For one physical-device reproduction, clear logcat, open the same project/video, reproduce a seek to the middle and end, then collect the trace from Termux:
+
+```sh
+adb logcat -c
+# Reproduce the two failed seeks in Flutter-Frame.
+adb logcat -d -v time | grep -E 'FlutterFrameMedia|FlutterFrameTimeline|FlutterFramePreview'
+```
+
+Interpretation:
+- No FlutterFrameTimeline frame change means Timeline scroll/playhead mapping did not run.
+- Timeline change without a FlutterFramePreview request means Preview synchronization/controller target evaluation did not issue a decode.
+- Request without native decode_request points to the Dart source resolver/open/method-channel boundary.
+- Native request followed by decode_failed or decode_cancelled identifies native decoding/queue/cancellation behavior.
+- decode_complete with target/actual PTS and low latency, but no frame_accepted, points to Dart validation or request-generation handling.
+- frame_accepted and controller_notified without a visual Preview update isolates the remaining issue to Preview layer selection/rebuild/painting.
+
+These are diagnostic branches, not pre-judged root causes. Keep the Phase 4.3 failure open until the logs identify the failing boundary and a corrected APK passes the on-device checks.
 
 Remaining work:
 - Complete text, shape, and adjustment-layer composition and verify mixed visual-track ordering/transforms.
