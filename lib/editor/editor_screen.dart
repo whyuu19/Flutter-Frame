@@ -59,6 +59,11 @@ class _EditorScreenState extends State<EditorScreen> {
   bool _objectDragChanged = false;
   TransformData? _objectGestureStartTransform;
   TransformData? _transformHandleStart;
+  final GlobalKey _previewSelectedObjectKey = GlobalKey();
+  Offset? _transformHandleStartPointer;
+  Offset? _transformHandleRadialUnit;
+  double _transformHandleStartRadius = 0;
+  bool? _transformHandleIsRotation;
   final Map<int, Offset> _objectPointers = {};
   Map<int, Offset> _objectGestureStartPointers = {};
   double _previewZoom = 1;
@@ -174,13 +179,6 @@ class _EditorScreenState extends State<EditorScreen> {
     final frameAtCenter = _safePlayhead;
     setState(() => _timelineZoom = zoom.clamp(0.5, _maxTimelineZoom).toDouble());
     _scrollTimelineToFrame(frameAtCenter);
-  }
-
-  void _seekTimelineAtContentX(double contentX) {
-    final fraction = ((contentX - _timelineCenterOffset) /
-            _timelineScaleWidth)
-        .clamp(0.0, 1.0);
-    _scrollTimelineToFrame((fraction * _durationFrames).round());
   }
 
   double _rulerMajorStep(double scaleWidth) {
@@ -761,27 +759,77 @@ class _EditorScreenState extends State<EditorScreen> {
 
   void _startTransformHandleDrag(DragStartDetails details) {
     final clip = _findClip(_selectedTrackId, _selectedClipId);
-    if (clip == null) return;
+    final objectContext = _previewSelectedObjectKey.currentContext;
+    final objectRenderBox = objectContext?.findRenderObject();
+    if (clip == null ||
+        objectRenderBox is! RenderBox ||
+        !objectRenderBox.hasSize) {
+      return;
+    }
+
+    final objectCenter = objectRenderBox.localToGlobal(
+      objectRenderBox.size.center(Offset.zero),
+    );
+    final radialVector = details.globalPosition - objectCenter;
+    final radialDistance = radialVector.distance;
+    if (radialDistance < 1) return;
+
     setState(() {
       _activeTool = 'Transform';
       _previewPanMode = false;
     });
     _transformHandleStart = clip.transform;
+    _transformHandleStartPointer = details.globalPosition;
+    _transformHandleRadialUnit = radialVector / radialDistance;
+    _transformHandleStartRadius = radialDistance;
+    _transformHandleIsRotation = null;
     _beginObjectDrag();
   }
 
   void _updateTransformHandleDrag(DragUpdateDetails details) {
     final start = _transformHandleStart;
-    if (start == null) return;
-    final zoom = _previewTransformationController.value
-        .getMaxScaleOnAxis()
-        .clamp(0.1, 10.0);
+    final startPointer = _transformHandleStartPointer;
+    final radialUnit = _transformHandleRadialUnit;
+    if (start == null || startPointer == null || radialUnit == null) return;
+
+    final totalDelta = details.globalPosition - startPointer;
+    if (_transformHandleIsRotation == null && totalDelta.distance >= 6) {
+      // Lock the gesture mode once the user commits to a direction:
+      // horizontal = rotation, diagonal/radial = uniform scale.
+      _transformHandleIsRotation =
+          totalDelta.dx.abs() >= totalDelta.dy.abs() * 1.25;
+    }
+    final isRotation = _transformHandleIsRotation;
+    if (isRotation == null) return;
+
+    if (isRotation) {
+      // Negative horizontal travel rotates counter-clockwise (to the left).
+      _updateSelectedTransform(
+        TransformData(
+          x: start.x,
+          y: start.y,
+          scaleX: start.scaleX,
+          scaleY: start.scaleY,
+          rotationDegrees: start.rotationDegrees + totalDelta.dx * 0.65,
+          opacity: start.opacity,
+        ),
+      );
+      return;
+    }
+
+    final radialDelta =
+        totalDelta.dx * radialUnit.dx + totalDelta.dy * radialUnit.dy;
+    final scaleFactor = (1 + radialDelta / math.max(80, _transformHandleStartRadius))
+        .clamp(0.25, 4.0)
+        .toDouble();
+    final nextScaleX = (start.scaleX * scaleFactor).clamp(0.25, 4.0).toDouble();
+    final nextScaleY = (start.scaleY * scaleFactor).clamp(0.25, 4.0).toDouble();
     _updateSelectedTransform(
       TransformData(
-        x: start.x + details.delta.dx / zoom,
-        y: start.y + details.delta.dy / zoom,
-        scaleX: start.scaleX,
-        scaleY: start.scaleY,
+        x: start.x,
+        y: start.y,
+        scaleX: nextScaleX,
+        scaleY: nextScaleY,
         rotationDegrees: start.rotationDegrees,
         opacity: start.opacity,
       ),
@@ -790,6 +838,10 @@ class _EditorScreenState extends State<EditorScreen> {
 
   void _finishTransformHandleDrag() {
     _transformHandleStart = null;
+    _transformHandleStartPointer = null;
+    _transformHandleRadialUnit = null;
+    _transformHandleStartRadius = 0;
+    _transformHandleIsRotation = null;
     _finishObjectDrag();
   }
 
@@ -1788,6 +1840,7 @@ class _EditorScreenState extends State<EditorScreen> {
                                             onPointerCancel:
                                                 _handleObjectPointerEnd,
                                             child: Container(
+                                              key: _previewSelectedObjectKey,
                                               constraints: const BoxConstraints(
                                                 minWidth: 100,
                                                 maxWidth: 300,
@@ -1829,7 +1882,7 @@ class _EditorScreenState extends State<EditorScreen> {
                                               bottom: -8,
                                               child: Tooltip(
                                                 message:
-                                                    'Tap to activate Transform • Drag to move object',
+                                                    'Drag diagonally to resize • Drag horizontally to rotate',
                                                 child: GestureDetector(
                                                   key: const ValueKey(
                                                     'preview-transform-handle-hitbox',
@@ -2658,6 +2711,7 @@ class _EditorScreenState extends State<EditorScreen> {
             child: NotificationListener<ScrollNotification>(
               onNotification: _handleTimelineScroll,
               child: SingleChildScrollView(
+                key: ValueKey('timeline-track-scroll-${track.id}'),
                 controller: controller,
                 scrollDirection: Axis.horizontal,
                 child: SizedBox(
@@ -2668,11 +2722,8 @@ class _EditorScreenState extends State<EditorScreen> {
                     children: [
                       Positioned.fill(
                         child: GestureDetector(
+                          key: ValueKey('timeline-empty-lane-${track.id}'),
                           behavior: HitTestBehavior.opaque,
-                          onTapDown: (details) =>
-                              _seekTimelineAtContentX(
-                            details.localPosition.dx,
-                          ),
                           onTap: () {
                             if (_selectedTrackId != null ||
                                 _selectedClipId != null) {

@@ -215,9 +215,10 @@ void main() {
     await tester.tap(transformHandle);
     await tester.pump();
     expect(find.text('Transform mode active'), findsOneWidget);
-    await tester.drag(transformHandle, const Offset(20, 14));
-    await tester.pump();
-    expect(find.byTooltip('Open preview tools'), findsOneWidget);
+    expect(
+      find.byTooltip('Drag diagonally to resize • Drag horizontally to rotate'),
+      findsOneWidget,
+    );
 
     await tester.tap(find.byTooltip('Open preview tools'));
     await tester.pumpAndSettle();
@@ -318,6 +319,103 @@ void main() {
     expect(transform.scaleX, greaterThan(1));
     expect(transform.scaleY, greaterThan(1));
     expect(transform.rotationDegrees, isNot(0));
+  });
+
+  testWidgets('Transform handle scales diagonally and rotates horizontally',
+      (tester) async {
+    final repository = _MemoryProjectStore();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: EditorScreen(
+          repository: repository,
+          autoSaveNewProject: true,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 800));
+
+    final projectId = (await repository.listProjectIds()).single;
+    var saved = await repository.load(projectId);
+    expect(saved, isNotNull);
+    var transform = saved!.tracks.first.clips.first.transform;
+
+    final handle =
+        find.byKey(const ValueKey('preview-transform-handle-hitbox'));
+    await tester.drag(handle, const Offset(30, 30));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 800));
+    saved = await repository.load(projectId);
+    expect(saved, isNotNull);
+    transform = saved!.tracks.first.clips.first.transform;
+    expect(transform.scaleX, greaterThan(1));
+    expect(transform.scaleY, greaterThan(1));
+    expect(transform.rotationDegrees, closeTo(0, 0.1));
+
+    final enlargedScale = transform.scaleX;
+    await tester.drag(handle, const Offset(-16, -16));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 800));
+    saved = await repository.load(projectId);
+    expect(saved, isNotNull);
+    transform = saved!.tracks.first.clips.first.transform;
+    expect(transform.scaleX, lessThan(enlargedScale));
+    expect(transform.scaleY, lessThan(enlargedScale));
+
+    final beforeRotationScale = transform.scaleX;
+    await tester.drag(handle, const Offset(-36, 0));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 800));
+    saved = await repository.load(projectId);
+    expect(saved, isNotNull);
+    transform = saved!.tracks.first.clips.first.transform;
+    expect(transform.rotationDegrees, lessThan(0));
+    expect(transform.scaleX, closeTo(beforeRotationScale, 0.001));
+    expect(transform.scaleY, closeTo(beforeRotationScale, 0.001));
+  });
+
+  testWidgets('tapping empty track space deselects without seeking or jumping',
+      (tester) async {
+    final repository = _MemoryProjectStore();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: EditorScreen(
+          repository: repository,
+          autoSaveNewProject: true,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 800));
+
+    final saved = await repository.load(
+      (await repository.listProjectIds()).single,
+    );
+    expect(saved, isNotNull);
+    final textTrack = saved!.tracks.first;
+    final textClip = textTrack.clips.first;
+    final trackScrollKey =
+        ValueKey('timeline-track-scroll-${textTrack.id}');
+    final emptyLaneKey = ValueKey('timeline-empty-lane-${textTrack.id}');
+    final viewport = tester.getRect(find.byKey(trackScrollKey));
+    final clipRect = tester.getRect(
+      find.byKey(ValueKey('timeline-clip-${textClip.id}')),
+    );
+    final rulerScroll = find.descendant(
+      of: find.byKey(const ValueKey('timeline-ruler-scroll')),
+      matching: find.byType(Scrollable),
+    );
+    final scrollState = tester.state<ScrollableState>(rulerScroll);
+    final beforeOffset = scrollState.position.pixels;
+    final emptyTap = Offset(viewport.right - 12, viewport.center.dy);
+    expect(emptyTap.dx, greaterThan(clipRect.right));
+
+    await tester.tapAt(emptyTap);
+    await tester.pumpAndSettle();
+
+    expect(scrollState.position.pixels, closeTo(beforeOffset, 0.1));
+    expect(find.text('SELECT A TRACK OR CLIP'), findsOneWidget);
+    expect(find.byKey(emptyLaneKey), findsOneWidget);
   });
 
   testWidgets('keyframe sits above centered ruler and transport stays centered',
