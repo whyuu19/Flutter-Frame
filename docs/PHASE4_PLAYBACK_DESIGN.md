@@ -1,6 +1,6 @@
 # Phase 4 — Playback and Frame Scheduling Design
 
-> **Status:** Phase 4.1 and Phase 4.2b are accepted at their recorded gates. Phase 4.3 seek/scrub Preview integration is **accepted: 25/25 Android device checks passed**. The first Phase 4.4 bounded decode queue + LRU frame-cache slice is **accepted on-device: 29/29 passed**. A persistent MediaCodec pull-session backend is now implemented as a first bring-up slice; CI and physical-device validation are pending, and it is not yet wired to Preview presentation. Continuous playback and Editor Play remain disabled.
+> **Status:** Phase 4.1 and Phase 4.2b are accepted at their recorded gates. Phase 4.3 seek/scrub Preview integration is **accepted: 25/25 passed**; Phase 4.4 bounded decode queue + LRU frame-cache slice is **accepted: 29/29 passed**; Phase 4.5 Xiaomi 12 editor/device regression is **accepted: 33/33 passed**. The persistent MediaCodec pull-session backend is implemented but has not yet been exercised through a device diagnostic harness or connected to Preview presentation. Sustained frame cadence, throughput, and continuous playback remain unvalidated; Editor Play stays disabled.
 > **Phase 3:** Passed for the current checkpoint, not a final/permanent sign-off. It remains reopenable for evidence-backed regressions or acceptance findings.
 > **Reference:** [Comett1225/AbsentMotion](https://github.com/Comett1225/AbsentMotion), studied for architecture and engineering patterns only. Flutter-Frame remains an independent implementation.
 
@@ -200,11 +200,22 @@ Next engineering gate:
 - The implementation intentionally shares the YUV-to-JPEG encoder with random-access Preview. This preserves a known payload contract for bring-up but still incurs per-frame conversion, allocation, platform-channel transfer, and Flutter image decode. A surface/HardwareBuffer-backed presentation transport may be required if measurements show JPEG cannot sustain the target cadence.
 - **Validation boundary:** Dart fake-channel tests validate API sequencing and lifecycle only. CI must pass native compilation and all Dart tests. Physical-device frame sequence, cancellation responsiveness, session resource cleanup, CPU/memory, latency, and sustained output must be measured after a diagnostic integration is available. Do not unlock Editor Play from this backend-only milestone.
 
-### 4.5 — Android acceptance
+### 4.5 — Xiaomi 12 Android regression acceptance (passed)
 
-### 4.5 — Android acceptance
-- Test imported video playback, pause/resume, exact seek, continuous and rapid scrub, end/loop behavior, multiple video layers, missing/corrupt media, project switch, app background/foreground, repeated editor open/close, and cleanup.
-- Confirm UI responsiveness and memory stability on the actual target Android device.
+**User-reported device acceptance (2026-12-30): 33/33 checklist items passed, 0 failed, 0 untested.** The six groups covered startup/integration, Timeline/Preview, editor interactions, application lifecycle, device stability, and locked playback-state regression.
+
+This acceptance verifies the existing editor and random-access Preview/seek-scrub baseline on the user's Xiaomi 12. It does **not** test the persistent MediaCodec playback-session API, sequential decoder pulls, continuous Preview presentation, sustained FPS, or frame pacing. It is not authorization to unlock Editor Play.
+
+### Separate pending gate — persistent-session diagnostic acceptance
+
+Build a controlled, feature-gated diagnostic harness that:
+- Opens an imported clip through the persistent session start operation, pulls sequential frames, seeks within the same session, and closes it deterministically.
+- Shows actual output PTS, per-frame arrival/decode latency, observed FPS/cadence, EOS, cancellation, and error states.
+- Counts late/dropped frames and records bounded session/resource metrics, without logging private media paths or contents.
+- Exercises open/seek/pull/cancel/close, app lifecycle, project switch, repeated session creation, and cleanup on Xiaomi 12.
+- Benchmarks the existing JPEG-over-MethodChannel transport before deciding whether a texture/Surface/HardwareBuffer-backed transport is needed.
+
+Only after this gate demonstrates sustained decode and presentation should the normal Editor Play path be considered for device acceptance.
 
 ## 6. Core invariants and test matrix
 
