@@ -265,9 +265,12 @@ void main() {
     );
     await tester.pump();
 
-    // The same title is intentionally visible in both the Preview canvas
-    // and the timeline clip label. Count both surfaces while verifying that
-    // split/undo/redo/delete only changes the number of timeline clip labels.
+    // Select the title clip explicitly; the editor now opens with the complete
+    // timeline overview and its primary category toolbar.
+    await tester.tap(find.text('Your title').last);
+    await tester.pumpAndSettle();
+
+    // The same title is visible in Preview and in the timeline clip label.
     expect(find.text('Your title'), findsNWidgets(2));
     await tester.tap(find.byTooltip('Split clip'));
     await tester.pump();
@@ -315,6 +318,14 @@ void main() {
       tester.getRect(find.byKey(const ValueKey('timeline-gesture-surface'))).width,
       closeTo(screenWidth, 0.1),
     );
+
+    await tester.tap(
+      find.descendant(
+        of: find.byKey(const ValueKey('preview-canvas')),
+        matching: find.text('Your title'),
+      ),
+    );
+    await tester.pumpAndSettle();
 
     expect(
       find.byKey(const ValueKey('preview-unified-transform-control')),
@@ -631,7 +642,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(scrollState.position.pixels, closeTo(beforeOffset, 0.1));
-    expect(find.text('SELECT A TRACK OR CLIP'), findsOneWidget);
+    expect(find.byKey(const ValueKey('editor-tool-add text')), findsOneWidget);
     expect(find.byKey(emptyLaneKey), findsOneWidget);
   });
 
@@ -690,7 +701,7 @@ void main() {
     );
     await tester.pump();
 
-    expect(find.text('Edit text'), findsOneWidget);
+    expect(find.byKey(const ValueKey('editor-category-edit')), findsOneWidget);
     final toolbar = find.byKey(const ValueKey('contextual-toolbar'));
     expect(toolbar, findsOneWidget);
     expect(
@@ -704,8 +715,8 @@ void main() {
     await tester.tap(find.text('Add audio track'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Audio'), findsOneWidget);
-    expect(find.byKey(const ValueKey('editor-tool-audio')), findsOneWidget);
+    expect(find.byKey(const ValueKey('editor-tool-volume')), findsOneWidget);
+    expect(find.byKey(const ValueKey('contextual-toolbar-back')), findsOneWidget);
     expect(toolbar, findsOneWidget);
     final toolbarAfter = tester.getRect(toolbar);
     expect(toolbarAfter.top, closeTo(toolbarBefore.top, 0.1));
@@ -734,52 +745,143 @@ void main() {
       findsOneWidget,
     );
   });
-  testWidgets('track rows reorder from the timeline lane after horizontal movement',
-      (tester) async {
-    final repository = _MemoryProjectStore();
-    await tester.pumpWidget(
-      MaterialApp(
-        home: EditorScreen(
-          repository: repository,
-          autoSaveNewProject: true,
+  testWidgets(
+    'category focus pins primary video and shows only its track collection',
+    (tester) async {
+      const project = EditorProject(
+        id: 'category-focused-timeline',
+        name: 'Category focused timeline',
+        width: 1920,
+        height: 1080,
+        frameRateNumerator: 30,
+        durationFrames: 300,
+        tracks: [
+          TimelineTrack(
+            id: 'filter-track',
+            name: 'Filter 1',
+            kind: TrackKind.adjustment,
+            clips: [
+              TimelineClip(id: 'filter-clip', startFrame: 0, durationFrames: 180),
+            ],
+          ),
+          TimelineTrack(
+            id: 'text-track',
+            name: 'Text 1',
+            kind: TrackKind.text,
+            clips: [
+              TimelineClip(
+                id: 'text-clip',
+                startFrame: 0,
+                durationFrames: 180,
+                text: 'Caption test',
+              ),
+            ],
+          ),
+          TimelineTrack(
+            id: 'audio-track',
+            name: 'Audio 1',
+            kind: TrackKind.audio,
+            clips: [
+              TimelineClip(id: 'audio-clip', startFrame: 0, durationFrames: 180),
+            ],
+          ),
+          TimelineTrack(
+            id: 'effects-track',
+            name: 'Effect 1',
+            kind: TrackKind.shape,
+            clips: [
+              TimelineClip(id: 'effects-clip', startFrame: 0, durationFrames: 180),
+            ],
+          ),
+          TimelineTrack(
+            id: 'overlay-track',
+            name: 'Overlay 1',
+            kind: TrackKind.image,
+            clips: [
+              TimelineClip(id: 'overlay-clip', startFrame: 0, durationFrames: 180),
+            ],
+          ),
+          TimelineTrack(
+            id: 'video-track',
+            name: 'Main video',
+            kind: TrackKind.video,
+            clips: [
+              TimelineClip(id: 'video-clip', startFrame: 0, durationFrames: 300),
+            ],
+          ),
+        ],
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: EditorScreen(
+            repository: _MemoryProjectStore(),
+            initialProject: project,
+          ),
         ),
-      ),
-    );
-    await tester.pump();
+      );
+      await tester.pumpAndSettle();
 
-    await tester.drag(
-      find.byKey(const ValueKey('timeline-ruler-scroll')),
-      const Offset(-120, 0),
-    );
-    await tester.pumpAndSettle();
+      // Audio focus keeps the primary video strip at the top, and hides all
+      // unrelated collections rather than moving individual clips to lanes.
+      await tester.tap(
+        find.byKey(const ValueKey('editor-category-audio')),
+      );
+      await tester.pumpAndSettle();
 
-    final handle = find.byWidgetPredicate(
-      (widget) =>
-          widget is GestureDetector &&
-          widget.key is ValueKey<String> &&
-          (widget.key! as ValueKey<String>).value
-              .startsWith('timeline-track-reorder-lane-handle-') &&
-          (widget.key! as ValueKey<String>).value.endsWith('_track_text'),
-    );
-    await tester.drag(handle, const Offset(0, 110));
-    await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('timeline-track-scroll-video-track')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('timeline-track-scroll-audio-track')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('timeline-track-scroll-overlay-track')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const ValueKey('timeline-track-scroll-text-track')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const ValueKey('timeline-track-scroll-effects-track')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const ValueKey('timeline-track-scroll-filter-track')),
+        findsNothing,
+      );
+      expect(find.text('AUDIO TIMELINE'), findsOneWidget);
+      expect(find.byKey(const ValueKey('editor-tool-add audio')), findsOneWidget);
 
-    // Reordering may scroll the list to keep the moved row visible; verify
-    // the persisted canonical order instead of relying on viewport visibility.
-    await tester.pump(const Duration(milliseconds: 800));
-    final projectIds = await repository.listProjectIds();
-    expect(projectIds, hasLength(1));
-    final saved = await repository.load(projectIds.single);
-    expect(saved, isNotNull);
-    expect(saved!.tracks, hasLength(4));
-    final textIndex =
-        saved.tracks.indexWhere((track) => track.name == 'Text • Title');
-    expect(textIndex, greaterThan(0));
-    expect(
-      saved.tracks.any((track) => track.name == 'Shape • Accent'),
-      isTrue,
-    );
-  });
+      // Selecting one audio clip changes only the toolbar to audio clip tools.
+      await tester.tap(
+        find.byKey(const ValueKey('timeline-clip-audio-clip')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('editor-tool-volume')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('contextual-toolbar-back')),
+        findsOneWidget,
+      );
+
+      // Back restores the grouped overview; it does not create or reorder tracks.
+      await tester.tap(
+        find.byKey(const ValueKey('contextual-toolbar-back')),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('timeline-track-scroll-video-track')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('editor-category-audio')),
+        findsOneWidget,
+      );
+    },
+  );
 
   testWidgets('media library opens without importing media', (tester) async {
     final repository = _MemoryProjectStore();
