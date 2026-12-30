@@ -204,6 +204,14 @@ class _EditorScreenState extends State<EditorScreen>
     }
   }
 
+  void _scheduleVisibleLaneSync() {
+    final targetOffset =
+        _rulerScrollController.hasClients ? _rulerScrollController.offset : 0.0;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _syncTimelineScroll(targetOffset);
+    });
+  }
+
   bool _handleTimelineScroll(ScrollNotification notification) {
     if (notification.metrics.axis == Axis.horizontal) {
       final playbackTarget = _playbackScrollNotificationTarget;
@@ -768,6 +776,7 @@ class _EditorScreenState extends State<EditorScreen>
           track == null ? null : _timelineCategoryForTrack(track);
       _activeTool = 'Transform';
     });
+    _scheduleVisibleLaneSync();
   }
 
   void _onTimelinePointerDown(PointerDownEvent event) {
@@ -3324,6 +3333,7 @@ class _EditorScreenState extends State<EditorScreen>
       _selectedClipId = null;
       _activeTool = 'Transform';
     });
+    _scheduleVisibleLaneSync();
   }
 
   void _showAllTimelineTracks() {
@@ -3333,6 +3343,7 @@ class _EditorScreenState extends State<EditorScreen>
       _selectedClipId = null;
       _activeTool = 'Transform';
     });
+    _scheduleVisibleLaneSync();
   }
 
   Widget _buildTimelineTrackList(
