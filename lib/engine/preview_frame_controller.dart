@@ -86,12 +86,20 @@ class PreviewFrameController extends ChangeNotifier {
       // Completed frames remain visible until their replacements are ready.
       _requestGate.invalidate();
     }
+    final previousTargets = _targets;
     _targets = desired;
 
-    final inactiveClipIds = _frames.keys
-        .where((clipId) => !desired.containsKey(clipId))
-        .toList(growable: false);
-    for (final clipId in inactiveClipIds) {
+    // Keep a previous frame only when it still belongs to the same imported
+    // source. A clip ID may survive a source replacement in an edited project.
+    final obsoleteFrameIds = _frames.keys.where((clipId) {
+      final previousTarget = previousTargets[clipId];
+      final nextTarget = desired[clipId];
+      return nextTarget == null ||
+          previousTarget == null ||
+          previousTarget.assetId != nextTarget.assetId ||
+          previousTarget.sourcePath != nextTarget.sourcePath;
+    }).toList(growable: false);
+    for (final clipId in obsoleteFrameIds) {
       _frames.remove(clipId)?.dispose();
       _errors.remove(clipId);
     }
