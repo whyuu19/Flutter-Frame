@@ -1148,11 +1148,11 @@ void main() {
     expect(int.parse(zoomLabel.data!.replaceAll('%', '')), greaterThan(400));
     expect(find.byKey(const ValueKey('timeline-frame-tick-1')), findsOneWidget);
     expect(find.byKey(const ValueKey('timeline-frame-tick-2')), findsOneWidget);
-    final hairlineTick = tester.widget<Container>(
-      find.byKey(const ValueKey('timeline-frame-tick-2')),
-    );
-    expect(hairlineTick.constraints?.maxWidth, isNull);
-    expect(hairlineTick.width, 0.5);
+    final hairlineTickFinder =
+        find.byKey(const ValueKey('timeline-frame-tick-2'));
+    final hairlineTick =
+        tester.widget<Container>(hairlineTickFinder);
+    expect(tester.getSize(hairlineTickFinder).width, 0.5);
     expect(hairlineTick.color, Colors.white);
   });
 
@@ -1209,7 +1209,7 @@ void main() {
     final clip = find.byKey(const ValueKey('timeline-clip-moving-text'));
     final start = tester.getRect(clip).center;
     final gesture = await tester.startGesture(start);
-    await tester.pump(kLongPressTimeout + const Duration(milliseconds: 80));
+    await tester.pump(const Duration(milliseconds: 550));
     await gesture.moveBy(const Offset(0, 35));
     await tester.pump();
     await gesture.up();
