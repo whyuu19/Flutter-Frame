@@ -1029,3 +1029,14 @@ Not yet implemented: persisted audio settings/project migration, Android audio d
 
 
 - **2026-12-31 — Phase 3 CI repair:** Run #394 reached Analyze and stopped on four redundant non-null assertions in Layer Panel. The repair removes those warnings and adds stack-order integrity handling/tests for split and delete. Follow-up Phase 3 scope remains blocked pending green CI and device regression.
+
+
+## 2026-12-31 — Home Screen and contextual Inspector implementation slice
+
+- Home Screen workspace summary counts are derived from saved projects, tracks, and clips; search matches project names and canvas dimensions; project cards show resolution, FPS, track count, and clip count.
+- Project schema v6 adds backward-compatible text typography defaults and persists font family, size, weight, color, alignment, letter spacing, and italic state.
+- Text Preview renders the same style values exposed by the text Inspector.
+- Video/image/shape Inspector exposes opacity changes; audio Inspector exposes persisted track mute state and clearly records that audible output routing still belongs to the production audio pipeline.
+- CI and Xiaomi 12 regression are required before accepting this slice. Phase 3 remains OPEN; Bundle Manager, multi-selection, Copy/Paste Attributes, favorites/recents, and the remaining expanded track tool matrix remain open.
+- **Direction correction:** Timeline magnets are disabled entirely. No clip movement snaps to Playhead, ruler ticks, or neighbouring clips; scrubbing remains exact. Preview centre alignment is independent. This supersedes the earlier soft-magnet proposal.
+

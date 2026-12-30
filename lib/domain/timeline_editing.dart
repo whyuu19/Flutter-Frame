@@ -224,6 +224,13 @@ class TimelineEditing {
       effectGraph: clip.effectGraph,
       visible: clip.visible,
       locked: clip.locked,
+      fontFamily: clip.fontFamily,
+      fontSize: clip.fontSize,
+      fontWeight: clip.fontWeight,
+      textColor: clip.textColor,
+      textAlign: clip.textAlign,
+      letterSpacing: clip.letterSpacing,
+      isItalic: clip.isItalic,
     );
 
     final clips = [...track.clips]
@@ -333,6 +340,12 @@ class TimelineEditing {
     final index = project.tracks.indexWhere((item) => item.id == trackId);
     if (index < 0 || project.tracks[index].locked == locked) return project;
     return _replaceTrack(project, index, _copyTrack(project.tracks[index], locked: locked));
+  }
+  static EditorProject setTrackMuted(EditorProject project, {required String trackId, required bool muted}) {
+    final index = project.tracks.indexWhere((item) => item.id == trackId);
+    if (index < 0 || project.tracks[index].kind != TrackKind.audio ||
+        project.tracks[index].muted == muted) return project;
+    return _replaceTrack(project, index, _copyTrack(project.tracks[index], muted: muted));
   }
   static EditorProject setClipVisibility(EditorProject project, {required String trackId, required String clipId, required bool visible}) {
     final clip = project.tracks.where((item) => item.id == trackId).firstOrNull?.clips.where((item) => item.id == clipId).firstOrNull;
@@ -804,6 +817,42 @@ class TimelineEditing {
       (current) => _copyClip(current, text: text));
   }
 
+  static EditorProject updateClipTextStyle(
+    EditorProject project, {
+    required String trackId,
+    required String clipId,
+    String? fontFamily,
+    double? fontSize,
+    int? fontWeight,
+    int? textColor,
+    String? textAlign,
+    double? letterSpacing,
+    bool? isItalic,
+  }) {
+    final track = project.tracks.where((item) => item.id == trackId).firstOrNull;
+    final clip = track?.clips.where((item) => item.id == clipId).firstOrNull;
+    if (track == null || clip == null || track.kind != TrackKind.text ||
+        track.locked || clip.locked) return project;
+    final safeWeight = fontWeight == null
+        ? null
+        : (fontWeight.clamp(100, 900) ~/ 100) * 100;
+    return _mapClip(
+      project,
+      trackId,
+      clipId,
+      (current) => _copyClip(
+        current,
+        fontFamily: fontFamily,
+        fontSize: fontSize?.clamp(8, 160).toDouble(),
+        fontWeight: safeWeight,
+        textColor: textColor,
+        textAlign: textAlign,
+        letterSpacing: letterSpacing?.clamp(-4, 24).toDouble(),
+        isItalic: isItalic,
+      ),
+    );
+  }
+
   static EditorProject _mapClip(
     EditorProject project,
     String trackId,
@@ -852,6 +901,7 @@ TimelineTrack _copyTrack(
   String? name,
   bool? visible,
   bool? locked,
+  bool? muted,
   List<TimelineClip>? clips,
   List<TimelineTransition>? transitions,
 }) {
@@ -860,7 +910,7 @@ TimelineTrack _copyTrack(
     name: name ?? track.name,
     kind: track.kind,
     visible: visible ?? track.visible,
-    muted: track.muted,
+    muted: muted ?? track.muted,
     locked: locked ?? track.locked,
     isPrimaryVideo: track.isPrimaryVideo,
     clips: clips ?? track.clips,
@@ -877,6 +927,13 @@ TimelineClip _copyClip(
   String? text,
   bool? visible,
   bool? locked,
+  String? fontFamily,
+  double? fontSize,
+  int? fontWeight,
+  int? textColor,
+  String? textAlign,
+  double? letterSpacing,
+  bool? isItalic,
 }) {
   return TimelineClip(
     id: clip.id,
@@ -886,6 +943,13 @@ TimelineClip _copyClip(
     sourceInFrame: sourceInFrame ?? clip.sourceInFrame,
     transform: transform ?? clip.transform,
     text: text ?? clip.text,
+    fontFamily: fontFamily ?? clip.fontFamily,
+    fontSize: fontSize ?? clip.fontSize,
+    fontWeight: fontWeight ?? clip.fontWeight,
+    textColor: textColor ?? clip.textColor,
+    textAlign: textAlign ?? clip.textAlign,
+    letterSpacing: letterSpacing ?? clip.letterSpacing,
+    isItalic: isItalic ?? clip.isItalic,
     effects: clip.effects,
     animationTracks: clip.animationTracks,
     effectGraph: clip.effectGraph,

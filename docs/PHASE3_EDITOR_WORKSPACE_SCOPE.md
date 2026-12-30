@@ -6,16 +6,13 @@
 
 Evolve the CapCut-inspired mobile editing workspace into a more capable editor while preserving the canonical project model and the existing separation between Group Lane organization, visual compositing, media processing, and rendering.
 
-## A. Soft Magnetic Playhead
+## A. Exact, non-magnetic Timeline interaction
 
-- Snapping applies only while deliberately moving a clip horizontally.
-- Either the clip's start edge or end edge can attract to the fixed Timeline Playhead.
-- Use a zoom-aware screen-space threshold; attraction is gentle, reversible, and easy to break away from.
-- Expose a clear Snap On/Off control.
-- Do not snap to ruler ticks or neighbouring clip edges.
-- Playhead scrubbing never snaps; it remains an exact positioning operation.
-- Preserve existing drag hit testing, global pointer tracking, axis lock, overlap checks, and project-duration constraints.
-- A snap cue may be subtle, but do not restore distracting drag guides.
+- Clip movement never snaps to the Playhead, ruler ticks, or neighbouring clip edges.
+- The pointer-derived frame delta remains exact within the integer-frame movement model.
+- Playhead scrubbing never snaps and stays tied to the requested scroll position.
+- Preserve drag hit testing, global pointer tracking, axis lock, same-lane overlap checks, and project-duration constraints.
+- Preview centre alignment is a separate interaction and must not leak into Timeline behavior.
 
 ## B. Visual Stack independent from Group Lane
 
@@ -29,7 +26,16 @@ Group Lane identifies the kind of content and organizes its timeline placement. 
 - Main Video remains the base visual layer by default; any supported override must be deliberate and explicit.
 - Keep visibility and lock state independent for tracks and clips, and separate from selection.
 
-## C. Professional editing tools
+## C. Home Screen and type-aware workspace
+
+- Home Screen displays saved project, track, and clip counts; searchable recent projects; and reliable canvas/FPS metadata.
+- The Inspector adapts to the selected track/clip type rather than showing unrelated controls.
+- Text exposes font family, size, weight, color, alignment, spacing, and italic state; properties are stored in the canonical project and reflected in Preview.
+- Video/image/shape expose transform and opacity controls where supported by the model and Preview.
+- Audio may expose persisted mute state; audible Preview/export routing must not be claimed until the production audio path consumes it.
+- Adjustment/effect controls remain gated until target semantics and engine behavior are implemented.
+
+## D. Professional editing tools
 
 ### Quick Toolbar
 
@@ -57,7 +63,7 @@ Additional workflow features:
 - Favorites and Recent Presets with stable identifiers.
 - Undo/Redo for every supported project mutation, including visual stack order.
 
-## D. Content Bundle Manager
+## E. Content Bundle Manager
 
 Supported bundle families:
 
@@ -92,12 +98,10 @@ Manifest and safety contract:
 ## Acceptance checklist
 
 ### Timeline
-- [ ] Start-edge and end-edge soft snapping to Playhead work independently.
-- [ ] Snap threshold feels consistent across zoom levels and can be toggled.
-- [ ] Attraction is easy to break away from.
-- [ ] No ruler-tick or neighbouring-clip snapping is introduced.
+- [ ] Clip movement has no Playhead, ruler-tick, or neighbouring-clip snapping.
 - [ ] Scrubbing remains exact and non-magnetic.
 - [ ] Existing overlap, duration, drag, trim, and lane behavior remains correct.
+- [ ] Preview centre alignment remains independent from Timeline movement.
 
 ### Visual stack
 - [ ] Front/back and one-step order commands work for visual items.

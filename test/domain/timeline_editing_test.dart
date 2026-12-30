@@ -851,4 +851,98 @@ void main() {
     expect(deletedTrack.validate(), isEmpty);
   });
 
+  test('text styling persists and survives clip splitting', () {
+    final project = EditorProject(
+      id: 'styled-text-project',
+      name: 'Styled text',
+      width: 1920,
+      height: 1080,
+      frameRateNumerator: 30,
+      durationFrames: 120,
+      tracks: const [
+        TimelineTrack(
+          id: 'text-track',
+          name: 'Text',
+          kind: TrackKind.text,
+          clips: [
+            TimelineClip(
+              id: 'text-clip',
+              startFrame: 0,
+              durationFrames: 90,
+              text: 'Typography',
+            ),
+          ],
+        ),
+      ],
+    );
+    final styled = TimelineEditing.updateClipTextStyle(
+      project,
+      trackId: 'text-track',
+      clipId: 'text-clip',
+      fontFamily: 'serif',
+      fontSize: 42,
+      fontWeight: 600,
+      textColor: 0xFFFFD166,
+      textAlign: 'left',
+      letterSpacing: 1.5,
+      isItalic: true,
+    );
+    final clip = styled.tracks.single.clips.single;
+    expect(clip.fontFamily, 'serif');
+    expect(clip.fontSize, 42);
+    expect(clip.fontWeight, 600);
+    expect(clip.textColor, 0xFFFFD166);
+    expect(clip.textAlign, 'left');
+    expect(clip.letterSpacing, 1.5);
+    expect(clip.isItalic, isTrue);
+
+    final restored = EditorProject.decode(styled.encode());
+    final restoredClip = restored.tracks.single.clips.single;
+    expect(restoredClip.fontFamily, 'serif');
+    expect(restoredClip.fontSize, 42);
+    expect(restoredClip.fontWeight, 600);
+    expect(restoredClip.textColor, 0xFFFFD166);
+    expect(restoredClip.textAlign, 'left');
+    expect(restoredClip.letterSpacing, 1.5);
+    expect(restoredClip.isItalic, isTrue);
+    expect(restored.validate(), isEmpty);
+
+    final split = TimelineEditing.splitClip(
+      restored,
+      trackId: 'text-track',
+      clipId: 'text-clip',
+      splitFrame: 45,
+      newClipId: 'text-clip-right',
+    );
+    expect(split, isNotNull);
+    expect(split!.tracks.single.clips.last.fontFamily, 'serif');
+    expect(split.tracks.single.clips.last.textColor, 0xFFFFD166);
+    expect(split.tracks.single.clips.last.isItalic, isTrue);
+  });
+
+  test('track mute is persisted only for audio tracks', () {
+    final audioProject = EditorProject(
+      id: 'audio-project',
+      name: 'Audio',
+      width: 1920,
+      height: 1080,
+      frameRateNumerator: 30,
+      durationFrames: 120,
+      tracks: const [
+        TimelineTrack(id: 'audio-track', name: 'Music', kind: TrackKind.audio),
+      ],
+    );
+    final muted = TimelineEditing.setTrackMuted(
+      audioProject,
+      trackId: 'audio-track',
+      muted: true,
+    );
+    expect(muted.tracks.single.muted, isTrue);
+    expect(EditorProject.decode(muted.encode()).tracks.single.muted, isTrue);
+    expect(
+      TimelineEditing.setTrackMuted(_project(), trackId: 'track', muted: true),
+      same(_project()),
+    );
+  });
+
 }

@@ -51,6 +51,16 @@ class _HomeScreenState extends State<HomeScreen> {
   List<EditorProject> _projects = const [];
   bool _loading = true;
   String? _error;
+  String _searchQuery = '';
+
+  List<EditorProject> get _visibleProjects {
+    final query = _searchQuery.trim().toLowerCase();
+    if (query.isEmpty) return _projects;
+    return _projects.where((project) =>
+      project.name.toLowerCase().contains(query) ||
+      (project.width.toString() + 'x' + project.height.toString()).contains(query)
+    ).toList();
+  }
 
   @override
   void initState() {
@@ -151,6 +161,13 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final totalTracks = _projects.fold<int>(0, (sum, project) => sum + project.tracks.length);
+    final totalClips = _projects.fold<int>(
+      0,
+      (sum, project) => sum + project.tracks.fold<int>(
+        0, (trackSum, track) => trackSum + track.clips.length,
+      ),
+    );
     return Scaffold(
       backgroundColor: const Color(0xFF09090F),
       body: SafeArea(
@@ -365,6 +382,33 @@ class _HomeScreenState extends State<HomeScreen> {
                 ],
               ),
               const SizedBox(height: 14),
+              Row(
+                children: [
+                  Expanded(child: _workspaceMetric('PROJECTS', _projects.length.toString(), Icons.folder_copy_outlined)),
+                  const SizedBox(width: 8),
+                  Expanded(child: _workspaceMetric('TRACKS', totalTracks.toString(), Icons.view_timeline_outlined)),
+                  const SizedBox(width: 8),
+                  Expanded(child: _workspaceMetric('CLIPS', totalClips.toString(), Icons.movie_filter_outlined)),
+                ],
+              ),
+              const SizedBox(height: 14),
+              TextField(
+                onChanged: (value) => setState(() => _searchQuery = value),
+                style: const TextStyle(fontSize: 13, color: Colors.white),
+                decoration: InputDecoration(
+                  hintText: 'Search project name or canvas size',
+                  hintStyle: const TextStyle(color: Colors.white38, fontSize: 12),
+                  prefixIcon: const Icon(Icons.search_rounded, color: Color(0xFFC58AFF)),
+                  filled: true,
+                  fillColor: const Color(0xFF15141D),
+                  contentPadding: const EdgeInsets.symmetric(vertical: 0),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(15),
+                    borderSide: BorderSide.none,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
               if (_loading)
                 const Padding(
                   padding: EdgeInsets.symmetric(vertical: 30),
@@ -387,8 +431,14 @@ class _HomeScreenState extends State<HomeScreen> {
                   subtitle:
                       'Create a project and it will appear here automatically.',
                 )
+              else if (_visibleProjects.isEmpty)
+                _homeNotice(
+                  icon: Icons.search_off_rounded,
+                  title: 'No matching projects',
+                  subtitle: 'Try another name or canvas size.',
+                )
               else
-                ..._projects.take(8).map(_projectCard),
+                ..._visibleProjects.take(12).map(_projectCard),
               const SizedBox(height: 22),
               Container(
                 padding: const EdgeInsets.all(17),
@@ -439,6 +489,27 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  Widget _workspaceMetric(String label, String value, IconData icon) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+      decoration: BoxDecoration(
+        color: const Color(0xFF15141D),
+        borderRadius: BorderRadius.circular(15),
+        border: Border.all(color: Colors.white10),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, size: 17, color: const Color(0xFFC58AFF)),
+          const SizedBox(height: 8),
+          Text(value, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900)),
+          const SizedBox(height: 2),
+          Text(label, style: const TextStyle(color: Colors.white45, fontSize: 8, fontWeight: FontWeight.w800, letterSpacing: 1)),
+        ],
+      ),
+    );
+  }
+
   Widget _homeNotice({
     required IconData icon,
     required String title,
@@ -477,7 +548,12 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _projectCard(EditorProject project) {
     final durationSeconds =
-        project.durationFrames ~/ project.frameRateNumerator;
+        project.durationFrames * project.frameRateDenominator /
+        project.frameRateNumerator;
+    final clipCount = project.tracks.fold<int>(
+      0, (sum, track) => sum + track.clips.length,
+    );
+    final fps = project.frameRateNumerator / project.frameRateDenominator;
     return Padding(
       padding: const EdgeInsets.only(bottom: 11),
       child: Material(
@@ -531,8 +607,14 @@ class _HomeScreenState extends State<HomeScreen> {
                             ' × ' +
                             project.height.toString() +
                             '  •  ' +
-                            durationSeconds.toString() +
-                            ' sec',
+                            durationSeconds.toStringAsFixed(0) +
+                            ' sec  •  ' +
+                            fps.toStringAsFixed(2) +
+                            ' fps  •  ' +
+                            project.tracks.length.toString() +
+                            ' tracks  •  ' +
+                            clipCount.toString() +
+                            ' clips',
                         style: const TextStyle(
                           color: Colors.white54,
                           fontSize: 10,

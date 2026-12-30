@@ -113,13 +113,22 @@ class AssetReference {
 class TimelineClip {
   const TimelineClip({required this.id, required this.startFrame,
     required this.durationFrames, this.assetId, this.sourceInFrame = 0,
-    this.transform = const TransformData(), this.text, this.effects = const [],
+    this.transform = const TransformData(), this.text,
+    this.fontFamily = 'sans-serif', this.fontSize = 28,
+    this.fontWeight = 800, this.textColor = 0xFFFFFFFF,
+    this.textAlign = 'center', this.letterSpacing = 0,
+    this.isItalic = false, this.effects = const [],
     this.animationTracks = const [], this.effectGraph = const EffectGraph(),
     this.visible = true, this.locked = false});
   final String id;
   final int startFrame, durationFrames, sourceInFrame;
   final String? assetId;
   final String? text;
+  /// Platform-safe typography tokens persisted with the canonical clip.
+  final String fontFamily, textAlign;
+  final double fontSize, letterSpacing;
+  final int fontWeight, textColor;
+  final bool isItalic;
   final TransformData transform;
   /// Legacy effect payloads remain readable while existing projects migrate.
   final List<Map<String, Object?>> effects;
@@ -144,6 +153,10 @@ class TimelineClip {
   Map<String, Object?> toJson() => {
     'id': id, 'startFrame': startFrame, 'durationFrames': durationFrames,
     'assetId': assetId, 'sourceInFrame': sourceInFrame, 'text': text,
+    'fontFamily': fontFamily, 'fontSize': fontSize,
+    'fontWeight': fontWeight, 'textColor': textColor,
+    'textAlign': textAlign, 'letterSpacing': letterSpacing,
+    'isItalic': isItalic,
     'transform': transform.toJson(), 'effects': effects,
     'animationTracks': animationTracks.map((track) => track.toJson()).toList(),
     'effectGraph': effectGraph.toJson(),
@@ -157,6 +170,13 @@ class TimelineClip {
     assetId: j['assetId'] as String?,
     sourceInFrame: _integer(j, 'sourceInFrame', fallback: 0),
     text: j['text'] as String?,
+    fontFamily: j['fontFamily'] as String? ?? 'sans-serif',
+    fontSize: _number(j, 'fontSize', 28),
+    fontWeight: _integer(j, 'fontWeight', fallback: 800),
+    textColor: _integer(j, 'textColor', fallback: 0xFFFFFFFF),
+    textAlign: j['textAlign'] as String? ?? 'center',
+    letterSpacing: _number(j, 'letterSpacing', 0),
+    isItalic: j['isItalic'] as bool? ?? false,
     transform: TransformData.fromJson(Map<String, dynamic>.from(
       j['transform'] as Map? ?? const {})),
     effects: (j['effects'] as List<dynamic>? ?? const [])
@@ -268,7 +288,7 @@ class EditorProject {
     this.frameRateDenominator = 1, required this.durationFrames,
     this.schemaVersion = currentSchemaVersion, this.tracks = const [],
     this.assets = const [], this.visualStackOrder = const []});
-  static const currentSchemaVersion = 5;
+  static const currentSchemaVersion = 6;
 
   final String id, name;
   final int width, height, frameRateNumerator, frameRateDenominator;
@@ -328,8 +348,9 @@ class EditorProject {
 
   factory EditorProject.fromJson(Map<String, dynamic> j) {
     final version = _integer(j, 'schemaVersion');
-    // Schemas v1-v3 remain readable. Schema v4 adds typed clip-local
-    // animation tracks and a declarative effect graph; older projects default empty.
+    // Schemas v1-v5 remain readable. Schema v4 added typed animation/effect data,
+    // schema v5 added Visual Stack and schema v6 added optional text typography.
+    // Missing typography fields resolve to stable platform-safe defaults.
     if (version < 1 || version > currentSchemaVersion) {
       throw FormatException('Unsupported project schema version: $version');
     }

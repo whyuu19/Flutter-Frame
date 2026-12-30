@@ -357,3 +357,8 @@ This is a foundation slice, not Phase 3 completion. The Bundle Manager, broader 
 
 
 - **2026-12-31 — Phase 3 CI repair in progress:** the first implementation run failed at `flutter analyze` because the new Layer Panel had four redundant non-null assertions. The repair removes those warnings and hardens Visual Stack persistence when splitting or deleting visual clips/tracks; Bundle Manager and other Phase 3 follow-ups remain paused until CI passes.
+
+
+- **2026-12-31 — Home Screen and contextual Inspector implementation slice:** Home Screen now reports saved-project, track, and clip totals; searches drafts by project name or canvas size; and shows canvas/FPS/track/clip metadata on recent-project cards. Text clips persist font family, size, weight, color, alignment, letter spacing, and italic state in project schema v6; Preview renders the same stored properties. The Inspector adapts with text typography controls, video/image/shape opacity adjustments, and an audio-track mute-state control. Mute is persisted, but audible Preview/export routing remains part of the production audio pipeline. Phase 3 remains open.
+
+- **2026-12-31 — Timeline interaction correction reaffirmed:** remove Timeline magnets entirely. Clip movement does not snap to Playhead, ruler ticks, or neighbouring clips; scrubbing stays exact. Preview centre alignment remains a separate interaction. This supersedes the earlier soft-magnet proposal and stale Snap On/Off UI.

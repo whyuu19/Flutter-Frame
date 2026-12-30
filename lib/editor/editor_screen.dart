@@ -60,7 +60,6 @@ class _EditorScreenState extends State<EditorScreen>
   int _playheadFrame = 72;
   String _activeTool = 'Transform';
   double _timelineZoom = 1;
-  bool _timelineSnapEnabled = true;
   final ScrollController _rulerScrollController = ScrollController();
   final Map<String, ScrollController> _trackScrollControllers = {};
   bool _syncingTimelineScroll = false;
@@ -1178,17 +1177,10 @@ class _EditorScreenState extends State<EditorScreen>
     final clip = _findClip(currentTrackId, currentClipId);
     final track = _findTrack(currentTrackId);
     if (clip == null || track == null || track.locked || clip.locked) return;
-    // Playhead attraction applies only to deliberate horizontal clip movement.
-    var proposedStartFrame = clip.startFrame + deltaFrames;
-    if (_timelineSnapEnabled) {
-      proposedStartFrame = TimelineEditing.snapClipStartToPlayhead(
-        proposedStartFrame: proposedStartFrame,
-        durationFrames: clip.durationFrames,
-        playheadFrame: _safePlayhead,
-        projectDurationFrames: _durationFrames,
-        contentWidth: laneWidth,
-      );
-    }
+    // Timeline movement is intentionally non-magnetic. Keep the exact
+    // pointer-derived frame delta; overlap and composition bounds are enforced
+    // by TimelineEditing.moveClip. Preview centre alignment is independent.
+    final proposedStartFrame = clip.startFrame + deltaFrames;
     final next = TimelineEditing.moveClip(
       _project, trackId: currentTrackId, clipId: currentClipId,
       startFrame: proposedStartFrame,
@@ -2255,12 +2247,37 @@ class _EditorScreenState extends State<EditorScreen>
             if (currentTrack == null || currentClip == null) {
               return const SizedBox.shrink();
             }
+            void updateTextStyle({
+              String? fontFamily,
+              double? fontSize,
+              int? fontWeight,
+              int? textColor,
+              String? textAlign,
+              double? letterSpacing,
+              bool? isItalic,
+            }) {
+              setSheetState(() {
+                _applyEdit(TimelineEditing.updateClipTextStyle(
+                  _project,
+                  trackId: trackId,
+                  clipId: clipId,
+                  fontFamily: fontFamily,
+                  fontSize: fontSize,
+                  fontWeight: fontWeight,
+                  textColor: textColor,
+                  textAlign: textAlign,
+                  letterSpacing: letterSpacing,
+                  isItalic: isItalic,
+                ));
+              });
+            }
             final start = currentClip.startFrame / _fps;
             final end = currentClip.endFrame / _fps;
             return SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
-                child: Column(
+              child: SingleChildScrollView(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
+                  child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -2506,12 +2523,195 @@ class _EditorScreenState extends State<EditorScreen>
                           ),
                       ],
                     ),
+                    if (currentTrack.kind == TrackKind.text) ...[
+                      const SizedBox(height: 18),
+                      const Text('TEXT STYLE', style: TextStyle(
+                        fontSize: 10, color: Colors.white54, letterSpacing: 1.2,
+                        fontWeight: FontWeight.w800)),
+                      const SizedBox(height: 8),
+                      DropdownButtonFormField<String>(
+                        value: currentClip.fontFamily,
+                        decoration: const InputDecoration(
+                          labelText: 'Font family', isDense: true,
+                          border: OutlineInputBorder(),
+                        ),
+                        dropdownColor: const Color(0xFF282633),
+                        items: const [
+                          DropdownMenuItem(value: 'sans-serif', child: Text('Sans')),
+                          DropdownMenuItem(value: 'serif', child: Text('Serif')),
+                          DropdownMenuItem(value: 'monospace', child: Text('Monospace')),
+                          DropdownMenuItem(value: 'cursive', child: Text('Cursive')),
+                          DropdownMenuItem(value: 'sans-serif-condensed', child: Text('Condensed')),
+                        ],
+                        onChanged: (value) {
+                          if (value != null) updateTextStyle(fontFamily: value);
+                        },
+                      ),
+                      const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          const Expanded(child: Text('Font size', style: TextStyle(color: Colors.white70))),
+                          Text('${currentClip.fontSize.toStringAsFixed(0)} px',
+                            style: const TextStyle(color: Colors.white54, fontSize: 11)),
+                        ],
+                      ),
+                      Slider(
+                        value: currentClip.fontSize.clamp(8.0, 96.0).toDouble(),
+                        min: 8, max: 96, divisions: 44,
+                        onChanged: (_) {},
+                        onChangeEnd: (value) => updateTextStyle(fontSize: value),
+                      ),
+                      Row(
+                        children: [
+                          const Expanded(child: Text('Weight', style: TextStyle(color: Colors.white70))),
+                          OutlinedButton(
+                            onPressed: () => updateTextStyle(fontWeight: 400),
+                            child: const Text('Regular'),
+                          ),
+                          const SizedBox(width: 8),
+                          FilledButton.tonal(
+                            onPressed: () => updateTextStyle(fontWeight: 800),
+                            child: const Text('Bold'),
+                          ),
+                        ],
+                      ),
+                      Row(
+                        children: [
+                          const Expanded(child: Text('Italic', style: TextStyle(color: Colors.white70))),
+                          Switch.adaptive(
+                            value: currentClip.isItalic,
+                            onChanged: (value) => updateTextStyle(isItalic: value),
+                            activeColor: _accent,
+                          ),
+                        ],
+                      ),
+                      const Text('Alignment', style: TextStyle(color: Colors.white70, fontSize: 12)),
+                      Wrap(
+                        spacing: 8,
+                        children: [
+                          for (final alignment in const ['left', 'center', 'right'])
+                            ChoiceChip(
+                              label: Text(alignment.toUpperCase()),
+                              selected: currentClip.textAlign == alignment,
+                              onSelected: (_) => updateTextStyle(textAlign: alignment),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      const Text('Text color', style: TextStyle(color: Colors.white70, fontSize: 12)),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 10,
+                        children: [
+                          for (final colorValue in const [
+                            0xFFFFFFFF, 0xFFFFD166, 0xFFFF6B6B,
+                            0xFF7BDFF2, 0xFFB2F7EF, 0xFFCDB4DB,
+                            0xFF111111,
+                          ])
+                            InkWell(
+                              onTap: () => updateTextStyle(textColor: colorValue),
+                              borderRadius: BorderRadius.circular(20),
+                              child: Container(
+                                width: 28, height: 28,
+                                decoration: BoxDecoration(
+                                  color: Color(colorValue),
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                    color: currentClip.textColor == colorValue
+                                      ? _accent : Colors.white38,
+                                    width: currentClip.textColor == colorValue ? 3 : 1,
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          const Expanded(child: Text('Letter spacing', style: TextStyle(color: Colors.white70))),
+                          Text(currentClip.letterSpacing.toStringAsFixed(1),
+                            style: const TextStyle(color: Colors.white54, fontSize: 11)),
+                        ],
+                      ),
+                      Slider(
+                        value: currentClip.letterSpacing.clamp(-4.0, 12.0).toDouble(),
+                        min: -4, max: 12, divisions: 32,
+                        onChanged: (_) {},
+                        onChangeEnd: (value) => updateTextStyle(letterSpacing: value),
+                      ),
+                    ],
+                    if (currentTrack.kind == TrackKind.audio) ...[
+                      const SizedBox(height: 16),
+                      const Text('AUDIO TRACK', style: TextStyle(
+                        fontSize: 10, color: Colors.white54, letterSpacing: 1.2,
+                        fontWeight: FontWeight.w800)),
+                      const SizedBox(height: 8),
+                      FilledButton.tonalIcon(
+                        onPressed: () => setSheetState(() => _applyEdit(
+                          TimelineEditing.setTrackMuted(
+                            _project, trackId: trackId,
+                            muted: !currentTrack.muted,
+                          ),
+                        )),
+                        icon: Icon(currentTrack.muted ? Icons.volume_off : Icons.volume_up),
+                        label: Text(currentTrack.muted ? 'Unmute track' : 'Mute track'),
+                      ),
+                      const SizedBox(height: 5),
+                      const Text(
+                        'Mute state is saved with the track; audible Preview/export routing remains part of the audio pipeline.',
+                        style: TextStyle(color: Colors.white38, fontSize: 10),
+                      ),
+                    ],
+                    if (currentTrack.kind == TrackKind.video ||
+                        currentTrack.kind == TrackKind.image ||
+                        currentTrack.kind == TrackKind.shape) ...[
+                      const SizedBox(height: 16),
+                      Row(
+                        children: [
+                          const Expanded(child: Text('Opacity', style: TextStyle(color: Colors.white70))),
+                          Text('${(currentClip.transform.opacity * 100).round()}%',
+                            style: const TextStyle(color: Colors.white54, fontSize: 11)),
+                          IconButton(
+                            tooltip: 'Reduce opacity',
+                            onPressed: () {
+                              final t = currentClip.transform;
+                              setSheetState(() => _applyEdit(TimelineEditing.updateClipTransform(
+                                _project, trackId: trackId, clipId: clipId,
+                                transform: TransformData(
+                                  x: t.x, y: t.y, scaleX: t.scaleX,
+                                  scaleY: t.scaleY, rotationDegrees: t.rotationDegrees,
+                                  opacity: (t.opacity - 0.1).clamp(0.0, 1.0).toDouble(),
+                                ),
+                              )));
+                            },
+                            icon: const Icon(Icons.remove_circle_outline),
+                          ),
+                          IconButton(
+                            tooltip: 'Increase opacity',
+                            onPressed: () {
+                              final t = currentClip.transform;
+                              setSheetState(() => _applyEdit(TimelineEditing.updateClipTransform(
+                                _project, trackId: trackId, clipId: clipId,
+                                transform: TransformData(
+                                  x: t.x, y: t.y, scaleX: t.scaleX,
+                                  scaleY: t.scaleY, rotationDegrees: t.rotationDegrees,
+                                  opacity: (t.opacity + 0.1).clamp(0.0, 1.0).toDouble(),
+                                ),
+                              )));
+                            },
+                            icon: const Icon(Icons.add_circle_outline),
+                          ),
+                        ],
+                      ),
+                    ],
                     const SizedBox(height: 8),
                     const Text(
                       'Changes are saved automatically.',
                       style: TextStyle(color: Colors.white38, fontSize: 11),
                     ),
                   ],
+                  ),
                 ),
               ),
             );
@@ -2835,13 +3035,23 @@ class _EditorScreenState extends State<EditorScreen>
               ),
               child: Text(
                 clipText!,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  fontSize: 24,
+                textAlign: switch (evaluated.clip.textAlign) {
+                  'left' => TextAlign.left,
+                  'right' => TextAlign.right,
+                  _ => TextAlign.center,
+                },
+                style: TextStyle(
+                  fontFamily: evaluated.clip.fontFamily,
+                  fontSize: evaluated.clip.fontSize,
                   height: 1.08,
-                  fontWeight: FontWeight.w900,
-                  color: Colors.white,
-                  shadows: [
+                  fontWeight: FontWeight.values.firstWhere(
+                    (weight) => weight.value == evaluated.clip.fontWeight,
+                    orElse: () => FontWeight.w800,
+                  ),
+                  fontStyle: evaluated.clip.isItalic ? FontStyle.italic : FontStyle.normal,
+                  letterSpacing: evaluated.clip.letterSpacing,
+                  color: Color(evaluated.clip.textColor),
+                  shadows: const [
                     Shadow(
                       color: Colors.black87,
                       blurRadius: 4,
@@ -4107,20 +4317,14 @@ class _EditorScreenState extends State<EditorScreen>
                               centerOffset,
                             ),
                           ),
-                          Row(children: [
-                            const Expanded(child: Text(
+                          const Row(children: [
+                            Expanded(child: Text(
                               'Swipe to scroll • Long-press clip to move • Drag edges to trim',
                               style: TextStyle(fontSize: 9, color: Colors.white38),
                               maxLines: 1, overflow: TextOverflow.ellipsis,
                             )),
-                            const SizedBox(width: 6),
-                            Text('SNAP', style: TextStyle(color: _timelineSnapEnabled ? _accent : Colors.white54, fontSize: 9, fontWeight: FontWeight.w800)),
-                            Switch.adaptive(
-                              key: const ValueKey('timeline-snap-toggle'), value: _timelineSnapEnabled,
-                              onChanged: (value) => setState(() => _timelineSnapEnabled = value),
-                              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap, activeColor: _accent,
-                            ),
-                            Text(_timelineSnapEnabled ? 'ON' : 'OFF', style: const TextStyle(color: Colors.white60, fontSize: 9)),
+                            SizedBox(width: 6),
+                            Text('FREE MOVE', style: TextStyle(color: Colors.white54, fontSize: 9, fontWeight: FontWeight.w800)),
                           ]),
                         ],
                       ),
