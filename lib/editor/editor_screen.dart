@@ -84,6 +84,8 @@ class _EditorScreenState extends State<EditorScreen>
   bool _previewGridVisible = false;
   bool _previewCenterGuidesVisible = false;
   bool _previewSafeAreaVisible = false;
+  bool _previewSnapXActive = false;
+  bool _previewSnapYActive = false;
   final Map<String, AndroidFrameSource> _previewFrameSources = {};
   late final PreviewFrameController _previewFrameController;
   bool _previewSyncScheduled = false;
@@ -108,6 +110,7 @@ class _EditorScreenState extends State<EditorScreen>
   List<String> _clipDragStartLaneIds = [];
   int _clipDragLastTargetIndex = -1;
   double _clipDragLastDx = 0;
+  int? _timelineSnapFrame;
   final Map<int, Offset> _timelinePointers = {};
   double _pinchStartDistance = 0;
   double _pinchStartZoom = 1;
@@ -875,24 +878,37 @@ class _EditorScreenState extends State<EditorScreen>
         _clipDragStartLaneIndex < 0) {
       return;
     }
-    // Category lanes are now 33px tall; keep vertical lane drag aligned with
-    // the compact row geometry instead of the former 66px spacing.
     const laneExtent = 33.0;
     final laneDelta = (offsetY / laneExtent).round();
     if (laneDelta == 0) return;
-    final targetIndex = (_clipDragStartLaneIndex + laneDelta)
-        .clamp(0, _clipDragStartLaneIds.length)
-        .toInt();
-    if (targetIndex == _clipDragLastTargetIndex) return;
-    _clipDragLastTargetIndex = targetIndex;
+
     final source = _findTrack(sourceTrackId);
     final clip = _findClip(sourceTrackId, clipId);
     if (source == null || clip == null) return;
 
-    final candidates = <String>[
-      for (var i = targetIndex; i < _clipDragStartLaneIds.length; i++)
-        _clipDragStartLaneIds[i],
-    ].where((id) => id != sourceTrackId).toList();
+    final targetIndex = (_clipDragStartLaneIndex + laneDelta)
+        .clamp(0, _clipDragStartLaneIds.length)
+        .toInt();
+    if (targetIndex == _clipDragLastTargetIndex) return;
+
+    // Overlay may contain image and video tracks. Preserve row geometry but
+    // only consider a target lane with the same media kind as the source.
+    final candidateIndices = <int>[];
+    if (laneDelta > 0) {
+      for (var i = targetIndex; i < _clipDragStartLaneIds.length; i++) {
+        candidateIndices.add(i);
+      }
+    } else {
+      for (var i = targetIndex; i >= 0; i--) {
+        candidateIndices.add(i);
+      }
+    }
+    final candidates = candidateIndices
+        .map((index) => _clipDragStartLaneIds[index])
+        .where((id) => id != sourceTrackId)
+        .where((id) => _findTrack(id)?.kind == source.kind)
+        .toList();
+
     final freeTrackId = TimelineEditing.findAvailableTrackId(
       _project,
       candidateTrackIds: candidates,
@@ -915,24 +931,84 @@ class _EditorScreenState extends State<EditorScreen>
               source.kind,
               _project.tracks
                       .where((item) =>
-                          _timelineCategoryForTrack(item) == category)
+                          _timelineCategoryForTrack(item) == category &&
+                          item.kind == source.kind)
                       .length +
                   1,
             )
           : null,
     );
     if (next.encode() == _project.encode()) return;
+
+    _clipDragLastTargetIndex = targetIndex;
     setState(() {
       _project = next;
       _selectedTrackId = targetTrackId;
       _selectedClipId = clipId;
       _clipDragTrackId = targetTrackId;
+      _timelineSnapFrame = null;
       _dragChanged = true;
+      if (freeTrackId == null &&
+          !_clipDragStartLaneIds.contains(newTrackId)) {
+        _clipDragStartLaneIds.add(newTrackId);
+      }
     });
     HapticFeedback.selectionClick();
   }
 
-  void _moveClipDuringDrag(
+  (int startFrame, int? guideFrame) _snapTimelineClipStart({
+    required int proposedStartFrame,
+    required TimelineClip clip,
+    required String trackId,
+    required double scaleWidth,
+  }) {
+    if (scaleWidth <= 0) return (proposedStartFrame, null);
+    final toleranceFrames =
+        math.max(1, (10 * _durationFrames / scaleWidth).ceil()).toInt();
+    final targets = <int>{0, _safePlayhead, _durationFrames};
+
+    for (final track in _project.tracks) {
+      for (final other in track.clips) {
+        if (other.id == clip.id && track.id == trackId) continue;
+        targets
+          ..add(other.startFrame)
+          ..add(other.endFrame);
+      }
+    }
+
+    final minorFrames = (_rulerMajorStep(scaleWidth) / 5 * _fps).round();
+    if (minorFrames > 0) {
+      for (var frame = 0; frame <= _durationFrames; frame += minorFrames) {
+        targets.add(frame);
+      }
+    }
+
+    var bestDistance = toleranceFrames + 1;
+    var snappedStart = proposedStartFrame;
+    int? guideFrame;
+    for (final target in targets) {
+      final startDistance = (proposedStartFrame - target).abs();
+      if (startDistance < bestDistance) {
+        bestDistance = startDistance;
+        snappedStart = target;
+        guideFrame = target;
+      }
+
+      final endAlignedStart = target - clip.durationFrames;
+      final endDistance = (proposedStartFrame - endAlignedStart).abs();
+      if (endDistance < bestDistance) {
+        bestDistance = endDistance;
+        snappedStart = endAlignedStart;
+        guideFrame = target;
+      }
+    }
+    if (bestDistance > toleranceFrames) {
+      return (proposedStartFrame, null);
+    }
+    return (snappedStart.clamp(0, _durationFrames).toInt(), guideFrame);
+  }
+
+  void _moveClipDuringDrag(  void _moveClipDuringDrag(
     String trackId,
     String clipId,
     double deltaDx,
@@ -947,15 +1023,33 @@ class _EditorScreenState extends State<EditorScreen>
     final currentClipId = _clipDragClipId ?? clipId;
     final clip = _findClip(currentTrackId, currentClipId);
     if (clip == null) return;
+    final snapped = _snapTimelineClipStart(
+      proposedStartFrame: clip.startFrame + deltaFrames,
+      clip: clip,
+      trackId: currentTrackId,
+      scaleWidth: laneWidth,
+    );
     final next = TimelineEditing.moveClip(
       _project,
       trackId: currentTrackId,
       clipId: currentClipId,
-      startFrame: clip.startFrame + deltaFrames,
+      startFrame: snapped.startFrame,
     );
-    if (next.encode() != _project.encode()) {
-      setState(() => _project = next);
-      _dragChanged = true;
+    final changed = next.encode() != _project.encode();
+    final movedClip = next.tracks
+        .where((track) => track.id == currentTrackId)
+        .expand((track) => track.clips)
+        .where((item) => item.id == currentClipId)
+        .firstOrNull;
+    final guideFrame = movedClip?.startFrame == snapped.startFrame
+        ? snapped.guideFrame
+        : null;
+    if (changed || _timelineSnapFrame != guideFrame) {
+      setState(() {
+        _project = next;
+        _timelineSnapFrame = guideFrame;
+      });
+      if (changed) _dragChanged = true;
     }
   }
 
@@ -977,6 +1071,9 @@ class _EditorScreenState extends State<EditorScreen>
     _clipDragStartLaneIds = [];
     _clipDragLastTargetIndex = -1;
     _clipDragLastDx = 0;
+    if (_timelineSnapFrame != null && mounted) {
+      setState(() => _timelineSnapFrame = null);
+    }
   }
 
   void _trimClipStartDuringDrag(
@@ -1035,6 +1132,8 @@ class _EditorScreenState extends State<EditorScreen>
     TransformData transform, {
     String? trackId,
     String? clipId,
+    bool? previewSnapX,
+    bool? previewSnapY,
   }) {
     final targetTrackId = trackId ?? _selectedTrackId;
     final targetClipId = clipId ?? _selectedClipId;
@@ -1045,9 +1144,18 @@ class _EditorScreenState extends State<EditorScreen>
       clipId: targetClipId,
       transform: transform,
     );
-    if (next.encode() == _project.encode()) return;
-    setState(() => _project = next);
-    _objectDragChanged = true;
+    final changed = next.encode() != _project.encode();
+    if (!changed &&
+        previewSnapX == null &&
+        previewSnapY == null) {
+      return;
+    }
+    setState(() {
+      _project = next;
+      if (previewSnapX != null) _previewSnapXActive = previewSnapX;
+      if (previewSnapY != null) _previewSnapYActive = previewSnapY;
+    });
+    if (changed) _objectDragChanged = true;
   }
 
   void _handleObjectPointerDown(
@@ -1067,16 +1175,18 @@ class _EditorScreenState extends State<EditorScreen>
       _objectGestureTrackId = trackId;
       _objectGestureClipId = clipId;
       _beginObjectDrag();
-      if (_selectedTrackId != trackId ||
-          _selectedClipId != clipId ||
-          _activeTool != 'Transform') {
-        setState(() {
+      setState(() {
+        _previewSnapXActive = false;
+        _previewSnapYActive = false;
+        if (_selectedTrackId != trackId ||
+            _selectedClipId != clipId ||
+            _activeTool != 'Transform') {
           _selectedTrackId = trackId;
           _selectedClipId = clipId;
           _activeTool = 'Transform';
           _previewPanMode = false;
-        });
-      }
+        }
+      });
     }
     _objectPointers[event.pointer] = event.position;
     _objectGestureStartTransform = clip.transform;
@@ -1142,6 +1252,13 @@ class _EditorScreenState extends State<EditorScreen>
           math.atan2(startVector.dy, startVector.dx);
     }
 
+    // TransformData x/y are offsets from the canvas centre. Snap each axis
+    // independently when the object comes within a 10 logical-pixel radius.
+    final snapThreshold = 10.0 / zoom;
+    final snapX = x.abs() <= snapThreshold;
+    final snapY = y.abs() <= snapThreshold;
+    if (snapX) x = 0;
+    if (snapY) y = 0;
     _updateSelectedTransform(
       TransformData(
         x: x,
@@ -1153,6 +1270,8 @@ class _EditorScreenState extends State<EditorScreen>
       ),
       trackId: targetTrackId,
       clipId: targetClipId,
+      previewSnapX: snapX,
+      previewSnapY: snapY,
     );
   }
 
@@ -1163,6 +1282,12 @@ class _EditorScreenState extends State<EditorScreen>
       _objectGestureStartTransform = null;
       _objectGestureStartPointers.clear();
       _finishObjectDrag();
+      if (mounted && (_previewSnapXActive || _previewSnapYActive)) {
+        setState(() {
+          _previewSnapXActive = false;
+          _previewSnapYActive = false;
+        });
+      }
       _objectGestureTrackId = null;
       _objectGestureClipId = null;
       return;
@@ -2836,19 +2961,49 @@ class _EditorScreenState extends State<EditorScreen>
                                 _previewGeneratedLayer(evaluated),
                             if (_previewGridVisible ||
                                 _previewCenterGuidesVisible ||
-                                _previewSafeAreaVisible)
+                                _previewSafeAreaVisible ||
+                                _previewSnapXActive ||
+                                _previewSnapYActive)
                               Positioned.fill(
                                 child: IgnorePointer(
                                   child: CustomPaint(
-                                    key: const ValueKey(
-                                      'preview-guide-overlay',
-                                    ),
+                                    key: const ValueKey('preview-guide-overlay'),
                                     painter: _PreviewGuidePainter(
                                       showGrid: _previewGridVisible,
-                                      showCenter:
-                                          _previewCenterGuidesVisible,
-                                      showSafeArea:
-                                          _previewSafeAreaVisible,
+                                      showCenter: _previewCenterGuidesVisible,
+                                      showSafeArea: _previewSafeAreaVisible,
+                                      snapX: _previewSnapXActive,
+                                      snapY: _previewSnapYActive,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            if (_previewSnapXActive && _previewSnapYActive)
+                              Positioned(
+                                top: 7,
+                                left: 0,
+                                right: 0,
+                                child: Center(
+                                  child: Container(
+                                    key: const ValueKey(
+                                      'preview-center-snap-indicator',
+                                    ),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 7,
+                                      vertical: 3,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFFE8FCFF),
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
+                                    child: const Text(
+                                      'CENTER',
+                                      style: TextStyle(
+                                        color: Color(0xFF18232A),
+                                        fontSize: 8,
+                                        fontWeight: FontWeight.w900,
+                                        letterSpacing: 0.8,
+                                      ),
                                     ),
                                   ),
                                 ),
@@ -3432,7 +3587,6 @@ class _EditorScreenState extends State<EditorScreen>
       );
       // The separator sits after Main Video and before every category lane.
       if (_isPrimaryVideoTrack(track) &&
-          focus != 'edit' &&
           (hasCategoryLanes || emptyCategory)) {
         rows.add(primaryVideoSeparator());
       }
@@ -3650,13 +3804,32 @@ class _EditorScreenState extends State<EditorScreen>
                                         height: 25,
                                         child: Stack(
                                           children: [
+                                            if (_timelineSnapFrame != null)
+                                              Positioned(
+                                                left: centerOffset +
+                                                    _timelineSnapFrame! /
+                                                        _durationFrames *
+                                                        scaleWidth -
+                                                    0.35,
+                                                top: 0,
+                                                bottom: 0,
+                                                child: IgnorePointer(
+                                                  child: Container(
+                                                    key: const ValueKey(
+                                                      'timeline-ruler-snap-guide',
+                                                    ),
+                                                    width: 0.7,
+                                                    color: const Color(0xFFE8FCFF),
+                                                  ),
+                                                ),
+                                              ),
                                             Positioned.fill(
                                               child: Align(
                                                 alignment:
                                                     Alignment.bottomCenter,
                                                 child: Container(
-                                                  height: 1,
-                                                  color: Colors.white12,
+                                                  height: 0.5,
+                                                  color: Colors.white,
                                                 ),
                                               ),
                                             ),
@@ -3679,7 +3852,7 @@ class _EditorScreenState extends State<EditorScreen>
                                                     key: ValueKey(
                                                       'timeline-frame-tick-${i * frameTickStep}',
                                                     ),
-                                                    width: 1,
+                                                    width: 0.5,
                                                     height: (i *
                                                                     frameTickStep) %
                                                                 _fps ==
@@ -3690,15 +3863,7 @@ class _EditorScreenState extends State<EditorScreen>
                                                                 0
                                                             ? 8
                                                             : 4,
-                                                    color: (i * frameTickStep) %
-                                                                _fps ==
-                                                            0
-                                                        ? Colors.white70
-                                                        : (i * frameTickStep) %
-                                                                    5 ==
-                                                                0
-                                                            ? Colors.white38
-                                                            : const Color(0x2EFFFFFF),
+                                                    color: Colors.white,
                                                   ),
                                                 )
                                             else
@@ -3716,9 +3881,9 @@ class _EditorScreenState extends State<EditorScreen>
                                                   ).toDouble(),
                                                   bottom: 0,
                                                   child: Container(
-                                                    width: 1,
+                                                    width: 0.5,
                                                     height: i % 5 == 0 ? 10 : 5,
-                                                    color: Colors.white24,
+                                                    color: Colors.white,
                                                   ),
                                                 ),
                                             for (var i = 0;
@@ -3739,7 +3904,7 @@ class _EditorScreenState extends State<EditorScreen>
                                                   child: Text(
                                                     '${(i * majorStep).toStringAsFixed(majorStep < 1 ? 2 : 0)}s',
                                                     style: const TextStyle(
-                                                      color: Colors.white38,
+                                                      color: Colors.white,
                                                       fontSize: 9,
                                                     ),
                                                   ),
@@ -3805,8 +3970,8 @@ class _EditorScreenState extends State<EditorScreen>
   ) {
     final category = _timelineCategoryForTrack(track);
     final isPrimaryVideo = _isPrimaryVideoTrack(track);
-    final rowHeight = isPrimaryVideo ? 78.0 : 33.0;
-    final clipVerticalInset = isPrimaryVideo ? 7.0 : 3.0;
+    final rowHeight = isPrimaryVideo ? 47.0 : 33.0;
+    final clipVerticalInset = isPrimaryVideo ? 5.0 : 3.0;
     final trackSelected = track.id == _selectedTrackId;
     final controller = _trackScrollController(track.id);
     return SizedBox(
@@ -3838,7 +4003,7 @@ class _EditorScreenState extends State<EditorScreen>
                         children: [
                           Icon(
                             _timelineCategoryIcon(category),
-                            size: isPrimaryVideo ? 15 : 12,
+                            size: isPrimaryVideo ? 13 : 12,
                             color: trackSelected ? _accent : Colors.white54,
                           ),
                           SizedBox(height: isPrimaryVideo ? 2 : 1),
@@ -3848,7 +4013,7 @@ class _EditorScreenState extends State<EditorScreen>
                             overflow: TextOverflow.ellipsis,
                             textAlign: TextAlign.center,
                             style: TextStyle(
-                              fontSize: 7,
+                              fontSize: isPrimaryVideo ? 6.5 : 7,
                               fontWeight: FontWeight.w800,
                               color: trackSelected ? _accent : Colors.white54,
                             ),
@@ -3945,6 +4110,7 @@ class _EditorScreenState extends State<EditorScreen>
                                     }
                                   },
                                   onLongPressEnd: (_) => _finishClipDrag(),
+                                  onLongPressCancel: _finishClipDrag,
                                   child: Container(
                                     key: ValueKey('timeline-clip-${clip.id}'),
                                     alignment: Alignment.centerLeft,
@@ -4094,6 +4260,25 @@ class _EditorScreenState extends State<EditorScreen>
                           ),
                         );
                       }),
+                      if (_timelineSnapFrame != null)
+                        Positioned(
+                          left: centerOffset +
+                              _timelineSnapFrame! /
+                                  _durationFrames *
+                                  scaleWidth -
+                              0.35,
+                          top: 0,
+                          bottom: 0,
+                          child: IgnorePointer(
+                            child: Container(
+                              key: ValueKey(
+                                'timeline-snap-guide-${track.id}',
+                              ),
+                              width: 0.7,
+                              color: const Color(0xFFE8FCFF),
+                            ),
+                          ),
+                        ),
                       ...track.transitions.map((transition) {
                         final fromClip = track.clips
                             .where((clip) => clip.id == transition.fromClipId)
@@ -4683,11 +4868,15 @@ class _PreviewGuidePainter extends CustomPainter {
     required this.showGrid,
     required this.showCenter,
     required this.showSafeArea,
+    this.snapX = false,
+    this.snapY = false,
   });
 
   final bool showGrid;
   final bool showCenter;
   final bool showSafeArea;
+  final bool snapX;
+  final bool snapY;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -4721,6 +4910,38 @@ class _PreviewGuidePainter extends CustomPainter {
       );
     }
 
+    if (snapX || snapY) {
+      final snapPaint = Paint()
+        ..color = const Color(0xFFE8FCFF)
+        ..strokeWidth = 0.8;
+      final center = Offset(size.width / 2, size.height / 2);
+      if (snapX) {
+        canvas.drawLine(
+          Offset(center.dx, 0),
+          Offset(center.dx, size.height),
+          snapPaint,
+        );
+      }
+      if (snapY) {
+        canvas.drawLine(
+          Offset(0, center.dy),
+          Offset(size.width, center.dy),
+          snapPaint,
+        );
+      }
+      if (snapX && snapY) {
+        final markerPaint = Paint()
+          ..color = const Color(0xFFE8FCFF)
+          ..style = PaintingStyle.fill;
+        canvas.drawCircle(center, 4, markerPaint);
+        markerPaint
+          ..color = const Color(0xFF202124)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1;
+        canvas.drawCircle(center, 6, markerPaint);
+      }
+    }
+
     if (showSafeArea) {
       final safeRect = Rect.fromLTWH(
         size.width * 0.1,
@@ -4736,6 +4957,8 @@ class _PreviewGuidePainter extends CustomPainter {
   bool shouldRepaint(covariant _PreviewGuidePainter oldDelegate) {
     return showGrid != oldDelegate.showGrid ||
         showCenter != oldDelegate.showCenter ||
-        showSafeArea != oldDelegate.showSafeArea;
+        showSafeArea != oldDelegate.showSafeArea ||
+        snapX != oldDelegate.snapX ||
+        snapY != oldDelegate.snapY;
   }
 }
