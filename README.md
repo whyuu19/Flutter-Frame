@@ -84,7 +84,8 @@ The architecture is the foundation underneath the experience:
 
 ## Direction-change log
 
-- **2026-12-30 — Phase 4.2b implementation:** replaced approximate frame extraction with a MediaExtractor/MediaCodec random-access decoder. Report actual decoder output PTS, compare nearest frames around the target, preserve rotation metadata, bound decode work, and propagate native cancellation. CI and physical-device validation are pending; Preview handoff remains Phase 4.3.
+- **2026-12-30 — Phase 4.2b accepted:** the user reported 19/20 Android checks passed with no bug notes; the sole unchecked case was optional VFR coverage when a suitable sample is available. The latest CI was confirmed green by the user.
+- **2026-12-30 — Phase 4.3 started:** introduced `PreviewFrameController` to evaluate active video clips from the canonical playhead frame, convert source frames through the rational project timebase, issue latest-wins cancellable decoder requests, reject stale results, and release obsolete frame resources. Editor Preview now displays decoded video frames, source rotation, imported image layers, and thumbnail fallback during a seek. This first slice supports seek/scrub only; Editor Play remains disabled pending a continuous frame driver.
 
 - **2026-12-30 — Phase transition:** Phase 3 is accepted as **passed for this checkpoint**, not declared final or permanently closed. Phase 4 playback and frame scheduling is now active. A source-level study of AbsentMotion and audit of Flutter-Frame have been recorded in `docs/PHASE4_PLAYBACK_DESIGN.md`; implementation begins with deterministic 4.1 scheduler/contracts, not real decoding.
 
@@ -184,7 +185,7 @@ For every phase:
 6. Update this README and `docs/ROADMAP.md` with evidence and remaining gaps.
 7. Advance only after every exit criterion for the active phase is demonstrated. CI success alone does not replace device acceptance.
 
-Current execution gate: Phase 1 and Phase 2 acceptance are confirmed. Phase 3 passed its current checkpoint (CI #154); it is not final/permanently closed and may be reopened for later regressions or acceptance findings. Phase 4.1 passed CI/build and the user-reported Android checklist 23/23. Phase 4.2a passed CI #161. Phase 4.2b now implements a MediaExtractor/MediaCodec decoder with actual output PTS, nearest-frame selection, bounded decode work, and cooperative native cancellation. CI #164 passed format/analyze/test and was building Debug at last check; a follow-up code/doc cleanup is also being validated. Physical-device validation remains pending. Preview integration remains Phase 4.3, so Play stays disabled.
+Current execution gate: Phase 1 and Phase 2 acceptance are confirmed. Phase 3 passed its current checkpoint (CI #154); it is not final/permanently closed and may be reopened for later regressions or acceptance findings. Phase 4.1 passed CI/build and the user-reported Android checklist 23/23. Phase 4.2a remains documented as the earlier extraction baseline (19/21 device checks reported); its two gaps were orientation coverage and visual frame correspondence. Phase 4.2b is accepted after user-reported 19/20 Android checks with no bug notes and green CI; optional VFR coverage remains pending. Phase 4.3 now connects the MediaCodec provider to Preview for timeline seek/scrub. Continuous playback is not implemented and Editor Play remains disabled.
 
 ## Current phase
 
@@ -200,7 +201,7 @@ Current execution gate: Phase 1 and Phase 2 acceptance are confirmed. Phase 3 pa
 
 **Phase 3 — Editing workspace:** **passed for the current checkpoint; not final/permanently closed.** The accepted workspace includes model-driven timeline editing, track reorder, clip trim, video thumbnails, direct object transforms, Preview zoom/lock, speed UI, and compact app-bar controls. The latest accepted revision has a clean centered CapCut-inspired Preview, fixed persistent track-adaptive bottom toolbar, dedicated centered Keyframe row, separate centered transport controls, and continuous bounded Timeline-height resizing. CI #154 passed formatting, analysis, tests, and Debug/Profile APK builds. Later regression, usability, and device-acceptance findings may reopen Phase 3; this checkpoint is not a final sign-off.
 
-**Phase 4 — Playback and frame scheduling:** **active — 4.1 accepted; 4.2b MediaCodec decoder awaiting validation.** Phase 4.2a passed CI #161 and the user's 19/21 partial device report. Phase 4.2b adds MediaExtractor/MediaCodec decoding, real output PTS, nearest-frame selection, bounded work, and cooperative native cancellation. The current implementation needs its own CI and real-device validation; Preview presentation and Play remain gated on Phase 4.3. See [Phase 4 playback design](docs/PHASE4_PLAYBACK_DESIGN.md).
+**Phase 4 — Playback and frame scheduling:** **active — 4.1–4.2b accepted; 4.3 seek/scrub Preview integration in progress.** Phase 4.2b received 19/20 user-reported Android checks with no bug notes; optional VFR coverage remains pending. Phase 4.3 now presents decoder output and imported image layers in the Preview during seeks/scrubs. Mixed-layer composition, regression coverage, and a continuous playback frame driver remain open; Editor Play stays disabled. See [Phase 4 playback design](docs/PHASE4_PLAYBACK_DESIGN.md).
 
 ## Initial architecture
 
@@ -248,13 +249,13 @@ Flutter-Frame has **9 phases total (Phase 0 through Phase 8)**:
 | 1 | Project model and timebase | Implementation and target-device restart acceptance passed |
 | 2 | Media library and import | Device checklist 7/7 passed, including confirmed force-stop/relaunch persistence |
 | 3 | CapCut-inspired editing workspace | Current checkpoint passed; not final, may reopen |
-| 4 | Playback and frame scheduling | Active — 4.1 accepted; 4.2a Android frame-extraction adapter implemented; CI/device validation pending |
+| 4 | Playback and frame scheduling | Active — 4.1–4.2b accepted; 4.3 seek/scrub Preview integration in progress |
 | 5 | Animation and effect graph | Not started |
 | 6 | Native renderer and GPU resource management | Not started |
 | 7 | Audio and export pipeline | Not started |
 | 8 | Stabilization and performance | Not started |
 
-**Current execution order:** Phase 3 passed its current checkpoint, not final; reopen only for evidence-backed regressions. Phase 4.1 and 4.2a are accepted at their recorded checkpoints. Phase 4.2b has a native MediaCodec decoder implementation; CI #164 passed format/analyze/test and was building Debug at last check, with a follow-up cleanup also being validated. Physical-device validation is pending. The filename-only Preview is still expected because Phase 4.3 owns Preview handoff. See [CI #164](https://github.com/whyuu19/Flutter-Frame/actions/runs/52712599192), [the full roadmap](docs/ROADMAP.md), and [Phase 4 playback design](docs/PHASE4_PLAYBACK_DESIGN.md).
+**Current execution order:** Phase 3 passed its current checkpoint, not final; reopen only for evidence-backed regressions. Phase 4.1–4.2b are accepted at their recorded gates; 4.2b passed 19/20 user-reported Android checks with no bug notes. VFR remains optional pending coverage. Phase 4.3 now presents decoded video and imported images during seek/scrub. The first implementation still requires CI and device acceptance; Editor Play remains disabled until continuous playback is integrated. See [the full roadmap](docs/ROADMAP.md) and [Phase 4 playback design](docs/PHASE4_PLAYBACK_DESIGN.md).
 
 ### Current keyboard responsiveness investigation
 
