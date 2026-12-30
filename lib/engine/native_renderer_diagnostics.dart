@@ -2,9 +2,10 @@ import 'package:flutter/services.dart';
 
 /// Low-frequency diagnostics for the Phase 6 native renderer bring-up.
 ///
-/// This API never transfers frame pixels. The production Preview continues to
-/// use its existing provider until a later Phase 6 slice validates a texture
-/// output adapter and decoded-buffer ownership.
+/// This API never transfers frame pixels. P6.2 adds an opt-in native texture
+/// bring-up controller in [native_renderer_texture.dart]. Production Preview
+/// remains on the JPEG provider until decoder-buffer integration and physical
+/// device acceptance prove that the accelerated route is safe.
 class NativeRendererDiagnostics {
   NativeRendererDiagnostics({MethodChannel? channel})
     : _channel = channel ?? const MethodChannel(channelName);

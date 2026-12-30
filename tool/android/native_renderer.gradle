@@ -1,5 +1,6 @@
 // Applied by tool/bootstrap_android.sh after Flutter generates android/app.
-// Keep the native source of truth under tool/android/cpp/.
+// AHardwareBuffer is part of the Android API 26 NDK surface. Keep the minimum
+// SDK explicit so the native library cannot load missing AHardwareBuffer symbols.
 def nativeRendererCmake = new File(
     rootProject.projectDir,
     "../tool/android/cpp/CMakeLists.txt"
@@ -9,17 +10,18 @@ if (!nativeRendererCmake.isFile()) {
 }
 
 android {
-    externalNativeBuild {
-        cmake {
-            path nativeRendererCmake
-            version "3.22.1"
-        }
-    }
     defaultConfig {
+        minSdkVersion 26
         externalNativeBuild {
             cmake {
                 cppFlags "-std=c++17 -Wall -Wextra -Wpedantic"
             }
+        }
+    }
+    externalNativeBuild {
+        cmake {
+            path nativeRendererCmake
+            version "3.22.1"
         }
     }
 }

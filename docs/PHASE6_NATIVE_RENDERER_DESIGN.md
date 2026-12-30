@@ -1,6 +1,6 @@
 # Phase 6 — Native Renderer and GPU Resource Management
 
-> **Status: P6.1 SOURCE IMPLEMENTED — Android build and device validation pending.** The architecture and implementation gates remain binding. P6.1 adds the CMake/NDK template, JNI opaque-handle registry, serialized Kotlin host, deterministic CPU reference renderer, and diagnostics boundary. No GPU backend, decoded-buffer import, Flutter external texture, production Preview switch, or device acceptance is implemented or claimed.
+> **Status: P6.2–P6.5 SOURCE FOUNDATIONS IMPLEMENTED — P6.6 device acceptance pending.** The implementation adds an opt-in GLES3/EGL backend and Flutter SurfaceProducer output texture, an RGBA8-only HardwareBuffer-to-EGLImage import primitive with acquired native reference and completion wait, memory-class-derived resource budgeting with pin/deferred-release/LRU trim, and SurfaceProducer cleanup/reattach hooks. The importer is not yet connected to MediaCodec/ImageReader or scene sampling. Production Preview stays on JPEG; no physical-device acceptance is claimed.
 > **Authorized sequencing exception (2026-12-31):** the user explicitly deferred Phase 5 manual device testing and authorized Phase 6 work to proceed. Phase 5 remains ACTIVE and unaccepted; this is not a claim that Phase 5 is complete.
 > **Reference snapshot:** `Comett1225/AbsentMotion` main at `fc2979a24146d6b07f7b7c732e9f03b813ad5c77`, inspected read-only on 2026-12-31.
 
@@ -277,11 +277,11 @@ Use structured logs with session/generation/frame IDs. Do not log imported file 
 |---|---|---|
 | P6.0 — design (this commit) | Contracts, ownership rules, transport plan, backend gates, failure model, acceptance plan | README/roadmap synced; no native implementation claim |
 | P6.1 — native host | **Implemented at source level:** tracked CMake/NDK template, JNI lifecycle wrapper, opaque handle registry, deterministic CPU reference renderer, serialized Kotlin host, diagnostics channel + Dart wrapper, host CMake tests | Host CMake tests pass 1/1 suite; Android Debug/Profile Gradle/NDK builds and device lifecycle checks pending; JPEG Preview unchanged |
-| P6.2 — first GPU backend | Backend interface + first selected backend; Flutter output texture; resize/attach/detach and deterministic scene render | Golden scene matches CPU reference within declared tolerance; stale-frame and surface lifecycle tests pass |
-| P6.3 — decoded-buffer import | HardwareBuffer/ImageReader or equivalent import, PTS/color/crop propagation, fences and explicit producer/consumer ownership | Repeated import/release under playback; no use-after-release; bounded in-flight buffers |
-| P6.4 — resource manager | Runtime budgets, pinned-resource tracking, cache/eviction, memory-pressure trim | Budget/eviction tests; memory callbacks never evict in-flight resources |
-| P6.5 — recovery/fallback | Device self-check, backend health record, bounded retry, context/surface recreation, JPEG compatibility route | Simulated and physical failures recover or report unsupported state without crash loops |
-| P6.6 — device acceptance | Xiaomi 12 plus lower-memory device benchmarks and lifecycle stress | Repeated visual, playback, memory, surface, and recovery checks; limitations recorded |
+| P6.2 — first GPU backend | **Source implemented:** OpenGL ES 3/EGL render owner, TextureRegistry.SurfaceProducer, opt-in Flutter Texture widget/controller, output sizing, surface attach/cleanup/recreate, deterministic GPU clear-frame diagnostic and EGL fence wait with bounded glFinish fallback | Android Debug/Profile builds and real-device visual/surface lifecycle checks still required; the diagnostic clear frame is not full scene composition or a CPU/GPU golden match |
+| P6.3 — decoded-buffer import | **Importer primitive implemented:** RGBA8 HardwareBuffer validation, EGLImage/GL texture import, explicit AHardwareBuffer_acquire/release, GPU completion wait and opaque resource ID | Not yet wired to MediaCodec/ImageReader, PTS/crop/rotation/color propagation, or scene sampling; supported-format/driver matrix and repeated playback import stress remain pending |
+| P6.4 — resource manager | **Source implemented:** memory-class/low-RAM-derived initial budget, resource byte accounting, LRU eviction, pin/unpin, deferred release, cache metrics and memory-pressure trim that preserves pinned entries | Host C++ tests cover eviction, pinned protection, deferred release, and hard budget rejection; real GPU allocation accounting and device memory-pressure behavior remain pending |
+| P6.5 — recovery/fallback | **Source implemented:** SurfaceProducer availability/cleanup callbacks, serialized EGL detach/reattach, context-generation increments, observable native failure diagnostics, event-driven retry on a later surface callback, and untouched JPEG production path | No retry loop is used; actual driver/context-loss recovery, failure injection and automatic UI fallback behavior need device validation |
+| P6.6 — device acceptance | **Automated source/CI gate added; physical acceptance remains OPEN:** native resource-manager tests and NDK-backed Debug/Profile packaging run in the consolidated CI | Xiaomi 12 plus lower-memory device visual, decoder/import, lifecycle, memory and recovery checks still must pass before Phase 6 can be marked complete |
 
 Each slice should be vertically testable, but user-requested commit consolidation takes priority where it does not compromise reviewability or correctness.
 
@@ -313,7 +313,7 @@ Do not invent a minimum FPS, latency, memory ceiling, or temperature threshold b
 - Exact Flutter external-texture API depends on the SDK generated by `flutter create`; verify its lifecycle and surface callbacks before implementing the adapter.
 - Skia versus direct GLES/Vulkan remains a measured engineering choice; the contract must not expose a backend-specific API.
 - HardwareBuffer import support varies by Android version, format, color metadata, and GPU driver; keep a bounded copy/compatibility path.
-- CMake 3.22.1 is declared by the Android native-build template; the generated Flutter `ndkVersion`, NDK installation, supported ABI set, and full Gradle integration still require verification by the Android CI build.
+- CMake 3.22.1 is declared by the Android native-build template. The importer uses Android AHardwareBuffer NDK APIs and the native Gradle template therefore enforces minSdk 26; verify this platform floor and the generated Flutter ndkVersion/ABI integration in CI.
 - Phase 5 typed effect graph is currently declarative data. Phase 6 must not treat it as an executable GPU graph until node schemas, property bindings, and evaluator contracts are finalized.
 - Full export rendering is intentionally deferred to Phase 7.
 
@@ -351,4 +351,31 @@ Do not invent a minimum FPS, latency, memory ceiling, or temperature threshold b
 - JNI C++ source passed a host JDK JNI-header syntax check with warnings treated as errors.
 - Kotlin renderer templates and MainActivity passed a local `kotlinc` syntax check using minimal Android/Flutter API stubs. This checks Kotlin syntax and call shapes only; it is not an Android Gradle build.
 
-The next implementation slice is P6.2 only after the Android build is reproducible: select the first backend based on target-device evidence, then add the Flutter output texture adapter without disturbing the JPEG fallback.
+This was the P6.1 closeout note. CI run #386 subsequently completed successfully, including the original CMake suite, Flutter analyze/test, and Android Debug/Profile builds. The consolidated P6.2–P6.6 implementation record below supersedes this next-slice plan; the physical-device gates remain outstanding.
+
+## 19. P6.2–P6.6 implementation record — 2026-12-31
+
+### Delivered in the consolidated source changeset
+
+- tool/android/cpp/gles_renderer.*: OpenGL ES 3/EGL context and window-surface owner, deterministic diagnostic clear-frame render, GPU completion wait via EGL_KHR_fence_sync where available and bounded glFinish fallback otherwise.
+- tool/android/NativeRendererHost.kt: dedicated HandlerThread owns EGL/JNI work; Flutter SurfaceProducer lifecycle callbacks drive detach/reattach; the host exposes an opt-in output texture and diagnostic controls without changing the editor's JPEG provider.
+- lib/engine/native_renderer_texture.dart: Dart MethodChannel controller plus a Flutter Texture widget for the native texture. This is a bring-up surface, not yet wired into the editor's production Preview widget.
+- tool/android/cpp/native_renderer_jni.cpp: generation-aware lifecycle state, opaque imported-resource IDs, an RGBA8-only AHardwareBuffer-to-EGLImage-to-GL_TEXTURE_2D importer, explicit native buffer reference acquisition, and a resource release callback that drops texture/EGLImage/buffer ownership.
+- tool/android/cpp/gpu_resource_manager.h: memory budget enforcement, LRU eviction, pin/unpin, deferred release, trim, and accounting counters. Kotlin derives an initial budget from Android memory class and low-RAM status; it is a starting policy, not a measured performance limit.
+- tool/android/cpp/tests/gpu_resource_manager_test.cpp: tests eviction order, pinned-resource protection, deferred release and over-budget rejection. CMake runs this beside the CPU reference suite.
+- tool/android/native_renderer.gradle: configures CMake and enforces minSdk 26 for the NDK HardwareBuffer APIs. MainActivity forwards memory pressure to Flutter's texture registry and the native resource manager.
+
+### Explicit limits (do not mark these as passed)
+
+- The HardwareBuffer importer is a native primitive. The current MediaCodec playback sessions still emit JPEG; there is no ImageReader/MediaCodec Surface decoder connected to this importer yet.
+- Imported GL textures are registered and lifetime-managed, but the GPU diagnostic currently clears a test color. It does not yet sample imported media or composite actual project layers, transforms, alpha, animation or Phase 5 effects.
+- RGBA8 is the only accepted imported format. Unsupported format/extension/budget returns a rejected resource so the existing JPEG route remains available. No zero-copy performance claim is made.
+- EGL fence completion is used when the extension is available. A glFinish fallback is deliberately slower and bounded; actual behavior must be measured on target GPUs.
+- SurfaceProducer recreation is event-driven and serialized; this source work is not proof of recovery from every driver/context-loss mode.
+- P6.6 remains **OPEN** until the Xiaomi 12 and at least one lower-memory Android device pass the visual, playback/import, surface lifecycle, memory trim, disposal and recovery checklist.
+
+### Validation to run for this changeset
+
+- bash tool/test_native_renderer.sh now runs two host CTest executables: the CPU reference renderer and GPU resource manager tests.
+- GitHub Actions must confirm CMake tests, Flutter format/analyze/test, Android NDK build, and Debug/Profile APK packaging for this full tree.
+- Physical-device checks are intentionally separate; CI success alone cannot accept P6.6.

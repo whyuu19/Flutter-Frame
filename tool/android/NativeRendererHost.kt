@@ -1,29 +1,160 @@
 package com.flutterframe.flutter_frame
 
+import android.app.Activity
+import android.app.ActivityManager
+import android.hardware.HardwareBuffer
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.Looper
+import io.flutter.view.TextureRegistry
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Serial owner for the native engine lifecycle. The engine is created lazily
- * by diagnostics so the existing MediaCodec/JPEG Preview path stays untouched.
+ * Serial owner for native renderer, EGL context, GPU resources and imported
+ * HardwareBuffers. The editor's production JPEG Preview remains independent.
  */
-internal class NativeRendererHost : AutoCloseable {
+internal class NativeRendererHost(
+    activity: Activity,
+    textureRegistry: TextureRegistry
+) : AutoCloseable {
     companion object {
         private const val THREAD_NAME = "FlutterFrameNativeRenderer"
         private const val TEST_WIDTH = 96
         private const val TEST_HEIGHT = 64
         private const val TEST_BACKGROUND = 0xff101820.toInt()
+        private const val MAX_OUTPUT_DIMENSION = 4096
     }
 
     private val renderThread = HandlerThread(THREAD_NAME).apply { start() }
     private val renderHandler = Handler(renderThread.looper)
     private val mainHandler = Handler(Looper.getMainLooper())
     private val closed = AtomicBoolean(false)
+    private val textureReleased = AtomicBoolean(false)
+    private val surfaceProducer = textureRegistry.createSurfaceProducer(
+        TextureRegistry.SurfaceLifecycle.resetInBackground
+    )
+    private val gpuBudgetBytes: Long = calculateGpuBudget(activity)
 
     // Accessed only on renderThread.
     private var nativeHandle: Long = 0L
+    private var lastFrameIndex = 0L
+    private var surfaceAttached = false
+
+    init {
+        surfaceProducer.setCallback(object : TextureRegistry.SurfaceProducer.Callback {
+            override fun onSurfaceAvailable() {
+                attachCurrentSurface()
+            }
+
+            override fun onSurfaceCleanup() {
+                dispatchNoResult {
+                    val handle = nativeHandle
+                    if (handle > 0L) NativeRendererJni.nativeDetachSurface(handle)
+                    surfaceAttached = false
+                }
+            }
+        })
+    }
+
+    private fun calculateGpuBudget(activity: Activity): Long {
+        val manager = activity.getSystemService(Activity.ACTIVITY_SERVICE) as ActivityManager
+        val memoryClassBytes = manager.memoryClass.toLong() * 1024L * 1024L
+        val divisor = if (manager.isLowRamDevice) 32L else 16L
+        return (memoryClassBytes / divisor).coerceAtLeast(1L)
+    }
+
+    fun createOutputTexture(
+        width: Int,
+        height: Int,
+        callback: (Result<Map<String, Any>>) -> Unit
+    ) {
+        validateOutputSize(width, height)
+        check(!textureReleased.get()) { "Flutter output texture has already been released." }
+        surfaceProducer.setSize(width, height)
+        val surface = surfaceProducer.surface
+        dispatch(callback) {
+            val handle = ensureEngine()
+            if (!NativeRendererJni.nativeAttachSurface(handle, surface)) {
+                surfaceAttached = false
+                error("OpenGL ES 3 could not attach the Flutter output surface.")
+            }
+            surfaceAttached = true
+            if (!NativeRendererJni.nativeRenderGpuFrame(handle, lastFrameIndex)) {
+                surfaceAttached = false
+                NativeRendererJni.nativeDetachSurface(handle)
+                error("Initial OpenGL ES test frame could not be presented.")
+            }
+            mapOf(
+                "ok" to true,
+                "textureId" to surfaceProducer.id(),
+                "width" to width,
+                "height" to height,
+                "backend" to "opengles3"
+            )
+        }
+    }
+
+    fun resizeOutputTexture(
+        width: Int,
+        height: Int,
+        callback: (Result<Map<String, Any>>) -> Unit
+    ) {
+        validateOutputSize(width, height)
+        check(!textureReleased.get()) { "Flutter output texture has already been released." }
+        surfaceProducer.setSize(width, height)
+        val surface = surfaceProducer.surface
+        dispatch(callback) {
+            val handle = ensureEngine()
+            if (!NativeRendererJni.nativeAttachSurface(handle, surface)) {
+                surfaceAttached = false
+                error("OpenGL ES surface resize/recreation failed.")
+            }
+            surfaceAttached = true
+            if (!NativeRendererJni.nativeRenderGpuFrame(handle, lastFrameIndex)) {
+                surfaceAttached = false
+                NativeRendererJni.nativeDetachSurface(handle)
+                error("OpenGL ES could not redraw after surface resize.")
+            }
+            mapOf("ok" to true, "textureId" to surfaceProducer.id(),
+                "width" to width, "height" to height)
+        }
+    }
+
+    fun renderGpuTestFrame(
+        frameIndex: Long,
+        callback: (Result<Map<String, Any>>) -> Unit
+    ) {
+        require(frameIndex >= 0L) { "Frame index must be non-negative." }
+        dispatch(callback) {
+            val handle = ensureEngine()
+            check(surfaceAttached) { "Flutter output surface is not currently available." }
+            if (!NativeRendererJni.nativeRenderGpuFrame(handle, frameIndex)) {
+                surfaceAttached = false
+                NativeRendererJni.nativeDetachSurface(handle)
+                error("OpenGL ES frame rendering or GPU fence completion failed; JPEG Preview remains available.")
+            }
+            lastFrameIndex = frameIndex
+            mapOf("ok" to true, "frameIndex" to frameIndex,
+                "backend" to "opengles3", "presented" to true)
+        }
+    }
+
+    fun releaseOutputTexture(callback: (Result<Map<String, Any>>) -> Unit) {
+        if (textureReleased.compareAndSet(false, true)) {
+            surfaceProducer.setCallback(null)
+        }
+        dispatch(callback) {
+            val handle = nativeHandle
+            if (handle > 0L && surfaceAttached) {
+                NativeRendererJni.nativeDetachSurface(handle)
+                surfaceAttached = false
+            }
+            // Queue the Flutter texture release on the platform thread after
+            // native EGL detach has completed.
+            mainHandler.post { surfaceProducer.release() }
+            mapOf("ok" to true, "released" to true)
+        }
+    }
 
     fun runCpuReferenceSelfTest(callback: (Result<Map<String, Any>>) -> Unit) {
         dispatch(callback) {
@@ -43,16 +174,12 @@ internal class NativeRendererHost : AutoCloseable {
             check(nextFrame != 0L && nextFrame != first) {
                 "Frame identity did not affect reference output."
             }
-
-            val nativeDiagnostics = NativeRendererJni.nativeGetDiagnostics(handle)
-                ?: error("Native engine handle became invalid during diagnostics.")
             mapOf(
                 "ok" to true,
                 "backend" to "cpu-reference",
                 "deterministic" to true,
                 "frameIdentityChangesOutput" to true,
-                "checksum" to java.lang.Long.toUnsignedString(first),
-                "diagnosticsJson" to nativeDiagnostics
+                "checksum" to java.lang.Long.toUnsignedString(first)
             )
         }
     }
@@ -60,16 +187,88 @@ internal class NativeRendererHost : AutoCloseable {
     fun getDiagnostics(callback: (Result<Map<String, Any>>) -> Unit) {
         dispatch(callback) {
             val handle = ensureEngine()
-            val version = NativeRendererJni.nativeRendererVersion()
             val diagnostics = NativeRendererJni.nativeGetDiagnostics(handle)
                 ?: error("Native engine diagnostics are unavailable for this handle.")
             mapOf(
                 "ok" to true,
-                "version" to version,
-                "backend" to "cpu-reference",
-                "gpuEnabled" to false,
+                "version" to NativeRendererJni.nativeRendererVersion(),
+                "textureId" to surfaceProducer.id(),
+                "gpuBudgetBytes" to gpuBudgetBytes,
                 "diagnosticsJson" to diagnostics
             )
+        }
+    }
+
+    /**
+     * The caller must keep the Image/HardwareBuffer owner alive until this
+     * callback completes. JNI then acquires its own AHardwareBuffer reference.
+     */
+    fun importHardwareBuffer(
+        hardwareBuffer: HardwareBuffer,
+        callback: (Result<Long>) -> Unit
+    ) {
+        dispatchValue(callback) {
+            val handle = ensureEngine()
+            check(surfaceAttached) { "A GPU surface must be attached before buffer import." }
+            val resourceId = NativeRendererJni.nativeImportHardwareBuffer(handle, hardwareBuffer)
+            check(resourceId > 0L) {
+                "HardwareBuffer import is unsupported for this buffer format/driver or GPU budget."
+            }
+            resourceId
+        }
+    }
+
+    fun releaseGpuResource(resourceId: Long, callback: (Result<Boolean>) -> Unit) {
+        dispatchValue(callback) {
+            val handle = ensureEngine()
+            NativeRendererJni.nativeReleaseGpuResource(handle, resourceId)
+        }
+    }
+
+    fun pinGpuResource(resourceId: Long, callback: (Result<Boolean>) -> Unit) {
+        dispatchValue(callback) {
+            NativeRendererJni.nativePinGpuResource(ensureEngine(), resourceId)
+        }
+    }
+
+    fun unpinGpuResource(resourceId: Long, callback: (Result<Boolean>) -> Unit) {
+        dispatchValue(callback) {
+            NativeRendererJni.nativeUnpinGpuResource(ensureEngine(), resourceId)
+        }
+    }
+
+    fun trimGpuResources(callback: (Result<Map<String, Any>>) -> Unit) {
+        dispatch(callback) {
+            val handle = ensureEngine()
+            check(NativeRendererJni.nativeTrimGpuResources(handle)) {
+                "GPU resource trimming could not complete."
+            }
+            mapOf("ok" to true, "trimmed" to true)
+        }
+    }
+
+    fun onMemoryTrim(level: Int) {
+        if (level >= 10) {
+            dispatchNoResult {
+                val handle = nativeHandle
+                if (handle > 0L) NativeRendererJni.nativeTrimGpuResources(handle)
+            }
+        }
+    }
+
+    private fun attachCurrentSurface() {
+        if (closed.get() || textureReleased.get()) return
+        val surface = runCatching { surfaceProducer.surface }.getOrNull() ?: return
+        dispatchNoResult {
+            val handle = ensureEngine()
+            if (NativeRendererJni.nativeAttachSurface(handle, surface)) {
+                surfaceAttached = true
+                if (!NativeRendererJni.nativeRenderGpuFrame(handle, lastFrameIndex)) {
+                    surfaceAttached = false
+                }
+            } else {
+                surfaceAttached = false
+            }
         }
     }
 
@@ -78,7 +277,16 @@ internal class NativeRendererHost : AutoCloseable {
         val created = NativeRendererJni.nativeCreateEngine()
         check(created > 0L) { "Native renderer could not allocate an engine handle." }
         nativeHandle = created
+        check(NativeRendererJni.nativeSetGpuBudget(created, gpuBudgetBytes)) {
+            "Native renderer could not configure its GPU resource budget."
+        }
         return created
+    }
+
+    private fun validateOutputSize(width: Int, height: Int) {
+        require(width in 1..MAX_OUTPUT_DIMENSION && height in 1..MAX_OUTPUT_DIMENSION) {
+            "Native output dimensions must be within 1..$MAX_OUTPUT_DIMENSION."
+        }
     }
 
     private fun dispatch(
@@ -93,12 +301,34 @@ internal class NativeRendererHost : AutoCloseable {
             if (closed.get()) {
                 deliver(callback, Result.failure(IllegalStateException("Native renderer host is closed.")))
             } else {
-                val outcome = runCatching(operation)
-                deliver(callback, outcome)
+                deliver(callback, runCatching(operation))
             }
         }
-        if (!accepted) {
-            deliver(callback, Result.failure(IllegalStateException("Native render thread is unavailable.")))
+        if (!accepted) deliver(callback,
+            Result.failure(IllegalStateException("Native render thread is unavailable.")))
+    }
+
+    private fun <T> dispatchValue(callback: (Result<T>) -> Unit, operation: () -> T) {
+        if (closed.get()) {
+            deliverValue(callback, Result.failure(IllegalStateException("Native renderer host is closed.")))
+            return
+        }
+        val accepted = renderHandler.post {
+            val outcome = if (closed.get()) {
+                Result.failure(IllegalStateException("Native renderer host is closed."))
+            } else {
+                runCatching(operation)
+            }
+            deliverValue(callback, outcome)
+        }
+        if (!accepted) deliverValue(callback,
+            Result.failure(IllegalStateException("Native render thread is unavailable.")))
+    }
+
+    private fun dispatchNoResult(operation: () -> Unit) {
+        if (closed.get()) return
+        renderHandler.post {
+            if (!closed.get()) runCatching(operation)
         }
     }
 
@@ -109,16 +339,28 @@ internal class NativeRendererHost : AutoCloseable {
         mainHandler.post { callback(outcome) }
     }
 
+    private fun <T> deliverValue(callback: (Result<T>) -> Unit, outcome: Result<T>) {
+        mainHandler.post { callback(outcome) }
+    }
+
     override fun close() {
         if (!closed.compareAndSet(false, true)) return
+        if (textureReleased.compareAndSet(false, true)) {
+            surfaceProducer.setCallback(null)
+        }
         val accepted = renderHandler.post {
             val handle = nativeHandle
             nativeHandle = 0L
             if (handle > 0L) {
+                runCatching { NativeRendererJni.nativeDetachSurface(handle) }
                 runCatching { NativeRendererJni.nativeDestroyEngine(handle) }
             }
+            mainHandler.post { surfaceProducer.release() }
             renderThread.quitSafely()
         }
-        if (!accepted) renderThread.quitSafely()
+        if (!accepted) {
+            mainHandler.post { surfaceProducer.release() }
+            renderThread.quitSafely()
+        }
     }
 }
