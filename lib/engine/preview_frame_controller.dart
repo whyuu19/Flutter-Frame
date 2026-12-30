@@ -24,7 +24,7 @@ class PreviewFrameController extends ChangeNotifier {
   final FrameProvider _frameProvider;
   final int maxRetainedFrameBytes;
   final FrameRequestGate _requestGate = FrameRequestGate();
-  final FrameDecodeQueue _decodeQueue = FrameDecodeQueue(maxPendingRequests: 2);
+  final FrameDecodeQueue _decodeQueue = FrameDecodeQueue(maxPendingRequests: 8);
   final PlaybackMetrics _metrics = PlaybackMetrics();
   final LinkedHashMap<String, FrameResult> _frames =
       LinkedHashMap<String, FrameResult>();
