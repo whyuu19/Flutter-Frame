@@ -865,20 +865,9 @@ void main() {
 
       final mainVideoLane =
           find.byKey(const ValueKey('timeline-track-scroll-video-track'));
-      final categoryTrackList = find.descendant(
-        of: find.byKey(const ValueKey('timeline-category-track-list')),
-        matching: find.byWidgetPredicate(
-          (widget) =>
-              widget is Scrollable &&
-              widget.axisDirection == AxisDirection.down,
-        ),
-      ).first;
-      await tester.scrollUntilVisible(
-        mainVideoLane,
-        70,
-        scrollable: categoryTrackList,
-      );
-      await tester.pumpAndSettle();
+      // The category lane column mounts all lines, including the main-video
+      // base below the viewport, so its geometry can be checked without
+      // injecting a drag gesture that could target a nested horizontal lane.
       expect(mainVideoLane, findsOneWidget);
       expect(
         find.byKey(
