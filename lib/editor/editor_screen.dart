@@ -1858,7 +1858,7 @@ class _EditorScreenState extends State<EditorScreen> {
                                         clipBehavior: Clip.none,
                                         children: [
                                           Padding(
-                                            padding: const EdgeInsets.all(16),
+                                            padding: const EdgeInsets.all(40),
                                             child: Listener(
                                               key: const ValueKey(
                                                 'preview-selected-object',
@@ -1912,8 +1912,8 @@ class _EditorScreenState extends State<EditorScreen> {
                                           ),
                                           if (selectedClip != null)
                                             Positioned(
-                                              right: 12,
-                                              bottom: 12,
+                                              right: 36,
+                                              bottom: 36,
                                               child: Tooltip(
                                                 message:
                                                     'Drag diagonally to resize • Drag horizontally to rotate',
@@ -1932,8 +1932,10 @@ class _EditorScreenState extends State<EditorScreen> {
                                                   onPointerCancel:
                                                       _cancelTransformHandleDrag,
                                                   child: SizedBox(
-                                                    width: 32,
-                                                    height: 32,
+                                                    width: 56,
+                                                    height: 56,
+                                                    child: Transform.translate(
+                                                      offset: const Offset(24, 24),
                                                       child: Center(
                                                         child: Container(
                                                         key: const ValueKey(
@@ -1960,6 +1962,7 @@ class _EditorScreenState extends State<EditorScreen> {
                                                           Icons.open_in_full_rounded,
                                                           size: 10,
                                                           color: Colors.white,
+                                                        ),
                                                         ),
                                                       ),
                                                     ),

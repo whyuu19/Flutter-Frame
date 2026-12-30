@@ -210,8 +210,20 @@ void main() {
     expect(transformControl.width, lessThan(16));
     expect(transformControl.right, greaterThan(selectedObject.right));
     expect(transformControl.bottom, greaterThan(selectedObject.bottom));
+    expect(transformControl.center.dx, closeTo(selectedObject.right, 0.1));
+    expect(transformControl.center.dy, closeTo(selectedObject.bottom, 0.1));
     final transformHandle =
         find.byKey(const ValueKey('preview-transform-handle-hitbox'));
+    final transformHandleRect = tester.getRect(transformHandle);
+    expect(selectedObject.contains(transformHandleRect.center), isTrue);
+    expect(
+      selectedObject.right - transformHandleRect.center.dx,
+      closeTo(24, 0.1),
+    );
+    expect(
+      selectedObject.bottom - transformHandleRect.center.dy,
+      closeTo(24, 0.1),
+    );
     await tester.tap(transformHandle);
     await tester.pump();
     expect(find.text('Transform mode active'), findsOneWidget);
