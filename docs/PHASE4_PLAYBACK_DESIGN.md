@@ -1,6 +1,6 @@
 # Phase 4 — Playback and Frame Scheduling Design
 
-> **Status:** Active. Phase 4.1 scheduler/contracts passed CI/build validation and the user-reported Android checklist 23/23. Phase 4.2a passed CI #161 and received a partial 19/21 device report. Phase 4.2b now implements MediaExtractor/MediaCodec decoding, actual output PTS reporting, nearest-frame selection, bounded decode work, and cooperative native cancellation; this revision still requires CI and physical-device validation. Preview handoff remains Phase 4.3.
+> **Status:** Active. Phase 4.1 and Phase 4.2b are accepted at their recorded gates. The user reported 19/20 Phase 4.2b Android checks passed with no bug notes and confirmed the latest CI was green; optional VFR coverage remains pending. Phase 4.3 has started with random-access seek/scrub Preview integration. Continuous playback and Editor Play remain disabled.
 > **Phase 3:** Passed for the current checkpoint, not a final/permanent sign-off. It remains reopenable for evidence-backed regressions or acceptance findings.
 > **Reference:** [Comett1225/AbsentMotion](https://github.com/Comett1225/AbsentMotion), studied for architecture and engineering patterns only. Flutter-Frame remains an independent implementation.
 
@@ -63,10 +63,11 @@ Audited source files on 2026-12-30:
 - `lib/domain/project_model.dart`: `FrameTime` and rational frame-rate fields already provide an integer-frame timebase. `EditorProject.evaluateAtFrame` resolves visible active clips in deterministic track/clip order and maps timeline frame to source frame using `sourceInFrame + frame - startFrame`.
 - `AssetReference` already stores imported URI, kind, duration, dimensions, MIME type, frame rate, codec, and audio metadata. `TimelineClip` stores timeline start/duration and source in-point.
 - `lib/data/media_import_service.dart`: source media is copied to app-private project storage; metadata and thumbnails are recorded in the project model. This gives the later decoder a stable app-owned path to open.
-- `lib/editor/editor_screen.dart`: `_playheadFrame` is currently UI-owned. The transport Play button is disabled and explicitly says playback is not implemented. Timeline scroll currently maps its center offset directly to the playhead. There is no playback controller, monotonic clock, frame scheduler, frame-provider contract, decoder session, cancellation gate, frame metrics, or decoded-frame Preview integration in the repository.
-- `pubspec.yaml`: there is no video playback/decoding dependency. Phase 4.2 must choose a platform decoder strategy after checking Android API support and frame access needs, rather than quietly coupling the domain scheduler to a package.
+- `lib/editor/editor_screen.dart`: the existing Timeline scroll maps to `_playheadFrame`; Editor Play remains disabled. The editor schedules `PreviewFrameController` synchronization after layout updates.
+- `lib/engine/preview_frame_controller.dart`: evaluates active video clips, maps source frames through rational project FPS, owns latest-wins requests, rejects stale completions, keeps the last valid frame during a replacement seek, and releases frames when source/layer identity changes.
+- `lib/engine/android_frame_provider.dart` and `tool/android/MediaCodecFrameDecoder.kt`: provide actual output PTS, JPEG bytes, and source rotation metadata. Preview currently displays decoded video frames and still-image layers, with stored video thumbnails as transient fallbacks.
 
-**Consequence:** Phase 4.1 should establish the deterministic Dart control plane and test its invariants. It must not pretend that fake/test frames are real video playback. Phase 4.2 will implement the Android frame-provider adapter; Phase 4.3 will connect it to composition evaluation and the live Preview.
+**Consequence:** the deterministic 4.1 control plane and 4.2 Android decoder are connected for seek/scrub Preview. This is not continuous playback: a monotonic frame callback driver and sustained-load decoder coordination remain necessary before Editor Play can be enabled.
 
 ## 4. Architecture proposed for Flutter-Frame
 
@@ -91,7 +92,7 @@ These are independent contracts, not an assumption that Flutter-Frame should rep
 - No UI Play enablement and no real decoding in this sub-phase.
 
 ### 4.2 — Android frame provider
-**Active. 4.2a baseline passed CI #161 and has a partial 19/21 device report; 4.2b MediaCodec implementation is committed and awaiting CI and physical-device validation.**
+**Accepted for this checkpoint.** The user reported 19/20 Phase 4.2b Android checks passed with no bug notes and confirmed the latest CI run was green. Optional VFR coverage remains pending until a suitable sample is available; it is not a failure.
 
 #### 4.2a — MediaMetadataRetriever extraction baseline
 - `tool/android/AndroidFrameBridge.kt` is installed into the generated Android host by `tool/bootstrap_android.sh`; `MainActivity` exposes it through `com.flutterframe/media_frames`.
@@ -117,14 +118,23 @@ These are independent contracts, not an assumption that Flutter-Frame should rep
 - `tool/bootstrap_android.sh` installs the new decoder template into the generated Android host used by CI and local builds.
 - Added Dart contract coverage for actual PTS reporting, rotation metadata, and cancellation while a native request is in flight.
 
-**Validation gate:** CI #164 passed format, analysis, and unit tests; Debug APK packaging was in progress at the last status check. This follow-up triggers another CI run. Physical-device decoding remains pending. This implementation is a random-access frame extraction baseline, not realtime playback. Test PTS selection, portrait/landscape rotation, codec behavior, cancellation, memory, and repeated open/close on real imported media before accepting 4.2b. Preview integration remains Phase 4.3.
+**Validation evidence:** the user confirmed the latest CI run was green and reported **19/20 device checks passed** with no bug notes. The one unchecked test—VFR when a suitable source is available—remains optional/pending. The decoder is accepted as a random-access frame provider, not as a realtime playback loop.
 
 ### 4.3 — Playback-to-Preview integration
-- Drive the editor playhead from `PlaybackScheduler`, not independent widget timers.
-- Resolve active clips through `EditorProject.evaluateAtFrame`; issue one current frame request per active video clip.
-- Submit decoded frame results to a composition/preview boundary; keep still images/text/shapes in the same layer ordering.
-- Keep last valid Preview frame during transient decode delay; never show future/out-of-order frames.
-- Connect play/pause/seek and timeline scrub without disturbing Phase 3 layout and gestures.
+**Active — first seek/scrub integration slice implemented; CI and device acceptance pending.**
+
+Current implementation:
+- `PreviewFrameController` evaluates active video clips from `EditorProject.evaluateAtFrame` at the canonical integer timeline playhead.
+- It maps source frames to microseconds with rational project FPS, then submits requests to the MediaCodec provider.
+- Latest-wins request identity, cancellation, generation checks, stale-result disposal, previous-frame retention during decode, and source-aware frame cleanup protect seeks and project/source changes.
+- Editor Preview displays decoded JPEG video frames with source rotation metadata and imported still-image layers. Stored video thumbnails provide a transient fallback while a new frame is decoded.
+- Timeline scrub/playhead changes drive this random-access Preview. No continuous playback clock or frame callback driver is connected yet; Editor Play stays disabled.
+
+Remaining work:
+- Complete text, shape, and adjustment-layer composition and verify mixed visual-track ordering/transforms.
+- Add widget/integration tests for actual Preview updates, rapid scrubs, multiple video layers, source replacement, project switching, and stale-result rejection.
+- Add a monotonic frame callback driver that ticks `PlaybackScheduler`; only then connect Play/Pause and sustained frame updates.
+- Device-validate orientation, source-frame correspondence, rapid seeks, background/foreground, repeated editor lifecycle, unsupported/missing files, and memory cleanup.
 
 ### 4.4 — Prefetch, memory, and observability
 - Add a small bounded directional prefetch policy only after measured decode latency is known.
