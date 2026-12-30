@@ -2155,8 +2155,11 @@ class _EditorScreenState extends State<EditorScreen>
     final selectedTrackRendersGeneratedVisual =
         selectedTrack?.kind == TrackKind.text ||
             selectedTrack?.kind == TrackKind.shape;
+    final selectedGeneratedVisualIsActive = selectedClip != null &&
+        selectedTrackRendersGeneratedVisual &&
+        evaluatedLayers.any((entry) => entry.clip.id == selectedClip.id);
     final showSelectedPreviewObject = selectedClip != null &&
-        (selectedMediaIsActive || selectedTrackRendersGeneratedVisual);
+        (selectedMediaIsActive || selectedGeneratedVisualIsActive);
     final showEmptyPreviewPrompt = selectedTrack == null &&
         selectedClip == null &&
         !hasActiveVisualMedia;
