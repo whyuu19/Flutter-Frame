@@ -1,6 +1,6 @@
 # Phase 4 — Playback and Frame Scheduling Design
 
-> **Status:** Phase 4.1 and Phase 4.2b are accepted at their recorded gates. Phase 4.3 seek/scrub Preview integration is **accepted for this checkpoint: 25/25 Android device checks passed, 0 failed, 0 untested**. Continuous playback and Editor Play remain disabled pending a monotonic frame driver and sustained playback acceptance.
+> **Status:** Phase 4.1 and Phase 4.2b are accepted at their recorded gates. Phase 4.3 seek/scrub Preview integration is **accepted: 25/25 Android device checks passed**. The first Phase 4.4 bounded decode queue + LRU frame-cache slice is also **accepted on-device: 29/29 checks passed, 0 failed, 0 untested**. Continuous playback and Editor Play remain disabled pending a persistent decoder session, sustained decoder-to-Preview presentation, and separate playback acceptance.
 > **Phase 3:** Passed for the current checkpoint, not a final/permanent sign-off. It remains reopenable for evidence-backed regressions or acceptance findings.
 > **Reference:** [Comett1225/AbsentMotion](https://github.com/Comett1225/AbsentMotion), studied for architecture and engineering patterns only. Flutter-Frame remains an independent implementation.
 
@@ -187,6 +187,9 @@ Next engineering gate:
 - `PreviewFrameController` now routes random-access seek/scrub work through the queue. Its retained-frame map is LRU ordered and bounded by a configurable estimated-byte budget (32 MiB by default, based on the current provider's maximum 1280×1280 output estimate). Evicted frames are disposed immediately.
 - Diagnostics include queue active/pending/peak depth, started/completed/replaced/capacity-dropped/cancelled-before-start counts, bounded decode-latency samples, current/peak resident-frame estimates, and eviction counts.
 - Automated tests exercise serialized execution, prioritization under bounded capacity, cancellation/coalescing, disposal, stale result disposal, retained-frame lifetime, and memory-budget eviction.
+
+**Target-device acceptance (2026-12-30):** user-reported **29/29 passed, 0 failed, 0 untested**. Coverage included queue behavior under forward/reverse/rapid scrubbing, latest-result handling, multi-clip navigation, memory/cache stability and eviction, lifecycle/cancellation, Split/Delete/Undo/Redo, timeline zoom, audio/video Preview synchronization, and locked Play-state. This accepts the bounded queue/cache first implementation slice only.
+
 - **Not yet implemented:** the queue currently receives visible Preview requests only; directional prefetch remains gated on real device latency measurements. Android still performs a fresh random-access MediaCodec operation per request, not a persistent decoder session. Queueing alone therefore does not establish a sustained frame cadence. Presentation-lateness/continuous-drop metrics must be added with the actual playback stream, not inferred from seek/scrub samples.
 
 ### 4.5 — Android acceptance
