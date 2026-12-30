@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import 'frame_pipeline.dart';
@@ -149,6 +150,15 @@ class AndroidFrameProvider implements FrameProvider {
     }
 
     final stopwatch = Stopwatch()..start();
+    if (kDebugMode) {
+      debugPrint(
+        '[FlutterFramePreview] request '
+        'project=${request.projectId} clip=${request.clipId} '
+        'asset=${request.assetId} timeline_frame=${request.timelineFrame} '
+        'source_frame=${request.sourceFrame} target_us=$sourceTimeUs '
+        'generation=${request.sessionGeneration} sequence=${request.sequence}',
+      );
+    }
     final source = await sourceResolver.resolve(request.assetId);
     if (_disposed || ticket.cancellation.isCancelled) return null;
     if (source == null || source.path.trim().isEmpty) {
@@ -192,12 +202,32 @@ class AndroidFrameProvider implements FrameProvider {
         'maxHeight': maxHeight,
         'jpegQuality': jpegQuality,
       });
+    } catch (error) {
+      stopwatch.stop();
+      if (kDebugMode) {
+        debugPrint(
+          '[FlutterFramePreview] decode_error '
+          'request=$requestId target_us=$sourceTimeUs '
+          'elapsed_ms=${stopwatch.elapsedMilliseconds} error=$error',
+        );
+      }
+      rethrow;
     } finally {
       removeCancellationListener();
     }
     stopwatch.stop();
 
-    if (_disposed || ticket.cancellation.isCancelled || response == null) return null;
+    if (_disposed || ticket.cancellation.isCancelled || response == null) {
+      if (kDebugMode) {
+        debugPrint(
+          '[FlutterFramePreview] decode_cancelled '
+          'request=$requestId target_us=$sourceTimeUs '
+          'elapsed_ms=${stopwatch.elapsedMilliseconds} '
+          'disposed=$_disposed response_null=${response == null}',
+        );
+      }
+      return null;
+    }
     final rawBytes = response['bytes'];
     if (rawBytes is! Uint8List) {
       throw const FormatException(
@@ -222,6 +252,17 @@ class AndroidFrameProvider implements FrameProvider {
       height: _integer(response['height'], 'height'),
       rotationDegrees: _integer(response['rotationDegrees'] ?? 0, 'rotationDegrees'),
     );
+    if (kDebugMode) {
+      debugPrint(
+        '[FlutterFramePreview] decoded '
+        'request=$requestId target_us=$sourceTimeUs '
+        'actual_pts_us=${frame.presentationTimeMicroseconds} '
+        'delta_us=${frame.presentationTimeMicroseconds - sourceTimeUs} '
+        'elapsed_ms=${stopwatch.elapsedMilliseconds} '
+        'size=${frame.width}x${frame.height} '
+        'rotation=${frame.rotationDegrees}',
+      );
+    }
     if (ticket.cancellation.isCancelled) {
       frame.dispose();
       return null;
