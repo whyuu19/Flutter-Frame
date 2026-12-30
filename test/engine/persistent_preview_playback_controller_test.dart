@@ -31,8 +31,8 @@ class _FakePlaybackSource implements PersistentPlaybackFrameSource {
   int? endAfterIndex;
   Completer<AndroidPlaybackFrameResult?>? blockedPull;
   bool blockSeek = false;
-  Completer<void>? seekStarted;
-  Completer<void>? seekGate;
+  final Completer<void> seekStarted = Completer<void>();
+  final Completer<void> seekGate = Completer<void>();
 
   @override
   Future<void> openPlaybackSession({
@@ -87,15 +87,13 @@ class _FakePlaybackSource implements PersistentPlaybackFrameSource {
   }) async {
     calls.add('seek');
     if (blockSeek) {
-      seekStarted = Completer<void>();
-      seekGate = Completer<void>();
-      seekStarted!.complete();
-      await seekGate!.future;
+      if (!seekStarted.isCompleted) seekStarted.complete();
+      await seekGate.future;
     }
   }
 
   void releaseSeek() {
-    seekGate!.complete();
+    seekGate.complete();
     blockSeek = false;
   }
 
@@ -221,7 +219,7 @@ void main() {
       );
       source.blockSeek = true;
       final seek = controller.seekToFrame(3);
-      await source.seekStarted!.future;
+      await source.seekStarted.future;
       final stop = controller.stop();
       await Future<void>.delayed(Duration.zero);
       expect(source.closed, isFalse);
