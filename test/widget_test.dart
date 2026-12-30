@@ -747,7 +747,9 @@ void main() {
     final handle = find.byWidgetPredicate(
       (widget) =>
           widget is ReorderableDelayedDragStartListener &&
-          widget.index == 0,
+          widget.key is ValueKey<String> &&
+          (widget.key! as ValueKey<String>).value
+              .startsWith('timeline-track-reorder-lane-handle-'),
     );
     final gesture = await tester.startGesture(tester.getCenter(handle));
     await tester.pump(const Duration(milliseconds: 650));
@@ -1024,7 +1026,7 @@ void main() {
 
 
   testWidgets(
-    'inactive video selection stays blank and empty prompt appears only after deselection',
+    'inactive video selection and empty projects keep the Preview canvas blank',
     (tester) async {
       const project = EditorProject(
         id: 'preview-inactive-selection',
@@ -1062,13 +1064,6 @@ void main() {
       expect(
         find.descendant(
           of: canvas,
-          matching: find.byKey(const ValueKey('preview-selected-object')),
-        ),
-        findsNothing,
-      );
-      expect(
-        find.descendant(
-          of: canvas,
           matching: find.text('YOUR NEXT FRAME STARTS HERE'),
         ),
         findsNothing,
@@ -1081,7 +1076,7 @@ void main() {
       expect(
         find.descendant(
           of: canvas,
-          matching: find.byKey(const ValueKey('preview-selected-object')),
+          matching: find.text('Future Footage'),
         ),
         findsNothing,
       );
@@ -1096,73 +1091,6 @@ void main() {
       expect(
         find.descendant(
           of: canvas,
-          matching: find.text('YOUR NEXT FRAME STARTS HERE'),
-        ),
-        findsOneWidget,
-      );
-    },
-  );
-
-  testWidgets(
-    'deselecting an active image clip does not cover its Preview with the empty prompt',
-    (tester) async {
-      const project = EditorProject(
-        id: 'preview-active-image',
-        name: 'Preview active image',
-        width: 1920,
-        height: 1080,
-        frameRateNumerator: 30,
-        durationFrames: 300,
-        assets: [
-          AssetReference(
-            id: 'active-image',
-            uri: '/tmp/flutter_frame_missing_image.png',
-            kind: TrackKind.image,
-            displayName: 'active-image.png',
-            durationFrames: 300,
-          ),
-        ],
-        tracks: [
-          TimelineTrack(
-            id: 'active-image-track',
-            name: 'Active Image',
-            kind: TrackKind.image,
-            clips: [
-              TimelineClip(
-                id: 'active-image-clip',
-                startFrame: 0,
-                durationFrames: 150,
-                assetId: 'active-image',
-              ),
-            ],
-          ),
-        ],
-      );
-      await tester.pumpWidget(
-        MaterialApp(
-          home: EditorScreen(
-            repository: _MemoryProjectStore(),
-            initialProject: project,
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      final laneViewport = tester.getRect(
-        find.byKey(const ValueKey('timeline-track-scroll-active-image-track')),
-      );
-      final clipRect = tester.getRect(
-        find.byKey(const ValueKey('timeline-clip-active-image-clip')),
-      );
-      final emptyPoint = clipRect.left > laneViewport.left + 18
-          ? Offset(laneViewport.left + 8, laneViewport.center.dy)
-          : Offset(laneViewport.right - 8, laneViewport.center.dy);
-      await tester.tapAt(emptyPoint);
-      await tester.pumpAndSettle();
-
-      expect(
-        find.descendant(
-          of: find.byKey(const ValueKey('preview-canvas')),
           matching: find.text('YOUR NEXT FRAME STARTS HERE'),
         ),
         findsNothing,
@@ -1213,6 +1141,174 @@ void main() {
     expect(restored, isNotNull);
     expect(restored!.tracks.any((item) => item.id == track.id), isTrue);
   });
+
+
+
+  testWidgets(
+    'active text and shape layers remain in Preview after selection is cleared',
+    (tester) async {
+      const project = EditorProject(
+        id: 'preview-generated-layers',
+        name: 'Generated layer composition',
+        width: 1920,
+        height: 1080,
+        frameRateNumerator: 30,
+        durationFrames: 300,
+        tracks: [
+          TimelineTrack(
+            id: 'caption-track',
+            name: 'Caption',
+            kind: TrackKind.text,
+            clips: [
+              TimelineClip(
+                id: 'caption-clip',
+                startFrame: 0,
+                durationFrames: 240,
+                text: 'Ini adalah aku',
+              ),
+            ],
+          ),
+          TimelineTrack(
+            id: 'shape-track',
+            name: 'Accent',
+            kind: TrackKind.shape,
+            clips: [
+              TimelineClip(
+                id: 'shape-clip',
+                startFrame: 0,
+                durationFrames: 240,
+              ),
+            ],
+          ),
+          TimelineTrack(
+            id: 'audio-track',
+            name: 'Audio',
+            kind: TrackKind.audio,
+            clips: [
+              TimelineClip(
+                id: 'audio-clip',
+                startFrame: 0,
+                durationFrames: 240,
+              ),
+            ],
+          ),
+          TimelineTrack(
+            id: 'adjustment-track',
+            name: 'Adjustment',
+            kind: TrackKind.adjustment,
+            clips: [
+              TimelineClip(
+                id: 'adjustment-clip',
+                startFrame: 0,
+                durationFrames: 240,
+              ),
+            ],
+          ),
+        ],
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: EditorScreen(
+            repository: _MemoryProjectStore(),
+            initialProject: project,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final canvas = find.byKey(const ValueKey('preview-canvas'));
+      expect(
+        find.descendant(of: canvas, matching: find.text('Ini adalah aku')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: canvas,
+          matching: find.byKey(
+            const ValueKey('preview-shape-content-shape-clip'),
+          ),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: canvas, matching: find.text('Audio')),
+        findsNothing,
+      );
+      expect(
+        find.descendant(of: canvas, matching: find.text('Adjustment')),
+        findsNothing,
+      );
+
+      final lane = tester.getRect(
+        find.byKey(const ValueKey('timeline-track-scroll-caption-track')),
+      );
+      await tester.tapAt(Offset(lane.left + 8, lane.center.dy));
+      await tester.pumpAndSettle();
+
+      // Selection outlines and handles disappear, but evaluated visual layers
+      // remain visible until their timeline ranges end.
+      expect(
+        find.descendant(of: canvas, matching: find.text('Ini adalah aku')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: canvas,
+          matching: find.byKey(
+            const ValueKey('preview-unified-transform-control'),
+          ),
+        ),
+        findsNothing,
+      );
+    },
+  );
+
+  testWidgets(
+    'an inactive text clip is not rendered at an earlier playhead position',
+    (tester) async {
+      const project = EditorProject(
+        id: 'preview-text-outside-range',
+        name: 'Text outside range',
+        width: 1920,
+        height: 1080,
+        frameRateNumerator: 30,
+        durationFrames: 300,
+        tracks: [
+          TimelineTrack(
+            id: 'future-caption-track',
+            name: 'Future Caption',
+            kind: TrackKind.text,
+            clips: [
+              TimelineClip(
+                id: 'future-caption',
+                startFrame: 150,
+                durationFrames: 100,
+                text: 'Too early',
+              ),
+            ],
+          ),
+        ],
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: EditorScreen(
+            repository: _MemoryProjectStore(),
+            initialProject: project,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('preview-canvas')),
+          matching: find.text('Too early'),
+        ),
+        findsNothing,
+      );
+    },
+  );
 
 
 }

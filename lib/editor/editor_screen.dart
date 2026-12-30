@@ -282,6 +282,7 @@ class _EditorScreenState extends State<EditorScreen>
               id: id + '_clip_text',
               startFrame: 0,
               durationFrames: 165,
+              text: 'Your title',
             ),
           ],
         ),
@@ -961,7 +962,7 @@ class _EditorScreenState extends State<EditorScreen>
       return;
     }
     final controller = TextEditingController(
-      text: clip.text ?? 'YOUR NEXT FRAME STARTS HERE',
+      text: clip.text ?? 'Your title',
     );
     final value = await showDialog<String>(
       context: context,
@@ -1969,6 +1970,138 @@ class _EditorScreenState extends State<EditorScreen>
       ),
     );
   }
+  Widget _previewGeneratedLayer(EvaluatedClip evaluated) {
+    final kind = evaluated.track.kind;
+    final isText = kind == TrackKind.text;
+    if (!isText && kind != TrackKind.shape) {
+      return const SizedBox.shrink();
+    }
+
+    final clipText = evaluated.clip.text?.trim();
+    // An empty text clip has no visual content. Never substitute a track name
+    // or an editor empty-state prompt into the composition.
+    if (isText && (clipText == null || clipText.isEmpty)) {
+      return const SizedBox.shrink();
+    }
+
+    final isSelected = evaluated.track.id == _selectedTrackId &&
+        evaluated.clip.id == _selectedClipId;
+    final transform = evaluated.clip.transform;
+    final borderRadius = BorderRadius.circular(isText ? 8 : 16);
+    final Widget content = isText
+        ? ConstrainedBox(
+            constraints: const BoxConstraints(
+              minWidth: 100,
+              maxWidth: 340,
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: 14,
+                vertical: 12,
+              ),
+              child: Text(
+                clipText!,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontSize: 24,
+                  height: 1.08,
+                  fontWeight: FontWeight.w900,
+                  color: Colors.white,
+                  shadows: [
+                    Shadow(
+                      color: Colors.black87,
+                      blurRadius: 4,
+                      offset: Offset(1, 1),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          )
+        : SizedBox(
+            key: ValueKey('preview-shape-content-${evaluated.clip.id}'),
+            width: 220,
+            height: 120,
+            child: Center(
+              child: clipText == null || clipText.isEmpty
+                  ? const SizedBox.shrink()
+                  : Text(
+                      clipText,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+            ),
+          );
+
+    return Positioned.fill(
+      child: Center(
+        child: Transform.translate(
+          offset: Offset(transform.x, transform.y),
+          child: Transform.rotate(
+            angle: transform.rotationDegrees * math.pi / 180,
+            child: Transform.scale(
+              scaleX: transform.scaleX,
+              scaleY: transform.scaleY,
+              child: Opacity(
+                opacity: transform.opacity.clamp(0.0, 1.0).toDouble(),
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.all(40),
+                      child: IgnorePointer(
+                        ignoring: !isSelected,
+                        child: Listener(
+                          key: isSelected
+                              ? const ValueKey('preview-selected-object')
+                              : ValueKey(
+                                  'preview-generated-${evaluated.clip.id}',
+                                ),
+                          behavior: HitTestBehavior.opaque,
+                          onPointerDown: _handleObjectPointerDown,
+                          onPointerMove: _handleObjectPointerMove,
+                          onPointerUp: _handleObjectPointerEnd,
+                          onPointerCancel: _handleObjectPointerEnd,
+                          child: Container(
+                            key: isSelected ? _previewSelectedObjectKey : null,
+                            width: isText ? null : 220,
+                            decoration: BoxDecoration(
+                              color: isText
+                                  ? Colors.transparent
+                                  : _trackColor(kind).withValues(alpha: 0.82),
+                              borderRadius: borderRadius,
+                              border: isSelected
+                                  ? Border.all(
+                                      color: Colors.white,
+                                      width: 1.2,
+                                    )
+                                  : null,
+                            ),
+                            child: content,
+                          ),
+                        ),
+                      ),
+                    ),
+                    if (isSelected)
+                      Positioned(
+                        right: 8,
+                        bottom: 8,
+                        child: _previewTransformHandleControl(),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
@@ -2140,37 +2273,7 @@ class _EditorScreenState extends State<EditorScreen>
   }
 
   Widget _preview() {
-    final selectedTrack = _findTrack(_selectedTrackId);
-    final selectedClip = _findClip(_selectedTrackId, _selectedClipId);
-    final transform = selectedClip?.transform ?? const TransformData();
     final evaluatedLayers = _project.evaluateAtFrame(_safePlayhead);
-    final hasActiveVisualMedia = evaluatedLayers.any(
-      (entry) =>
-          entry.track.kind == TrackKind.video ||
-          entry.track.kind == TrackKind.image,
-    );
-    final selectedTrackRendersGeneratedVisual =
-        selectedTrack?.kind == TrackKind.text ||
-            selectedTrack?.kind == TrackKind.shape;
-    final selectedGeneratedVisualIsActive = selectedClip != null &&
-        selectedTrackRendersGeneratedVisual &&
-        evaluatedLayers.any((entry) => entry.clip.id == selectedClip.id);
-    // Media clips render their own selected surface in _previewMediaLayer;
-    // only generated text/shape objects use the fallback selected-object layer.
-    final showSelectedPreviewObject = selectedGeneratedVisualIsActive;
-    final showEmptyPreviewPrompt = selectedTrack == null &&
-        selectedClip == null &&
-        !hasActiveVisualMedia;
-    final previewText = selectedClip == null
-        ? 'YOUR NEXT FRAME STARTS HERE'
-        : selectedTrack?.kind == TrackKind.text
-            ? (selectedClip.text?.isNotEmpty == true
-                ? selectedClip.text!
-                : 'YOUR NEXT\\nFRAME STARTS HERE')
-            : selectedTrack?.name ?? 'Preview object';
-    final objectColor = selectedTrack == null
-        ? _accent
-        : _trackColor(selectedTrack.kind);
 
     return Container(
       key: const ValueKey('preview-workspace'),
@@ -2215,10 +2318,15 @@ class _EditorScreenState extends State<EditorScreen>
                         ),
                         child: Stack(
                           children: [
-                            for (final evaluated in evaluatedLayers)
+                            // The first timeline row is the top-most visual
+                            // layer. Paint bottom rows first, then work upward.
+                            for (final evaluated in evaluatedLayers.reversed)
                               if (evaluated.track.kind == TrackKind.video ||
                                   evaluated.track.kind == TrackKind.image)
-                                _previewMediaLayer(evaluated),
+                                _previewMediaLayer(evaluated)
+                              else if (evaluated.track.kind == TrackKind.text ||
+                                  evaluated.track.kind == TrackKind.shape)
+                                _previewGeneratedLayer(evaluated),
                             if (_previewGridVisible ||
                                 _previewCenterGuidesVisible ||
                                 _previewSafeAreaVisible)
@@ -2238,140 +2346,6 @@ class _EditorScreenState extends State<EditorScreen>
                                   ),
                                 ),
                               ),
-                            Center(
-                              child: !showSelectedPreviewObject &&
-                                      !showEmptyPreviewPrompt
-                                  ? const SizedBox.shrink()
-                                  : Transform.translate(
-                                offset: Offset(transform.x, transform.y),
-                                child: Transform.rotate(
-                                  angle: transform.rotationDegrees *
-                                      math.pi /
-                                      180,
-                                  child: Transform.scale(
-                                    scaleX: transform.scaleX,
-                                    scaleY: transform.scaleY,
-                                    child: Opacity(
-                                      opacity: transform.opacity
-                                          .clamp(0.0, 1.0)
-                                          .toDouble(),
-                                      child: Stack(
-                                        clipBehavior: Clip.none,
-                                        children: [
-                                          Padding(
-                                            padding: const EdgeInsets.all(40),
-                                            child: Listener(
-                                              key: const ValueKey(
-                                                'preview-selected-object',
-                                              ),
-                                              behavior: HitTestBehavior.opaque,
-                                              onPointerDown:
-                                                  _handleObjectPointerDown,
-                                              onPointerMove:
-                                                  _handleObjectPointerMove,
-                                              onPointerUp:
-                                                  _handleObjectPointerEnd,
-                                              onPointerCancel:
-                                                  _handleObjectPointerEnd,
-                                              child: Container(
-                                                key: _previewSelectedObjectKey,
-                                                constraints: const BoxConstraints(
-                                                  minWidth: 100,
-                                                  maxWidth: 300,
-                                                ),
-                                                padding:
-                                                    const EdgeInsets.symmetric(
-                                                  horizontal: 14,
-                                                  vertical: 12,
-                                                ),
-                                                decoration: BoxDecoration(
-                                                  color: selectedTrack?.kind ==
-                                                          TrackKind.text
-                                                      ? Colors.transparent
-                                                      : objectColor.withValues(
-                                                          alpha: 0.72,
-                                                        ),
-                                                  borderRadius:
-                                                      BorderRadius.circular(8),
-                                                  border: Border.all(
-                                                    color: Colors.white,
-                                                    width: 1.2,
-                                                  ),
-                                                ),
-                                                child: Text(
-                                                  previewText,
-                                                  textAlign: TextAlign.center,
-                                                  style: const TextStyle(
-                                                    fontSize: 20,
-                                                    height: 1.08,
-                                                    fontWeight: FontWeight.w900,
-                                                    color: Colors.white,
-                                                  ),
-                                                ),
-                                              ),
-                                            ),
-                                          ),
-                                          if (selectedClip != null)
-                                            Positioned(
-                                              right: 8,
-                                              bottom: 8,
-                                              child: Tooltip(
-                                                message:
-                                                    'Drag outward or inward to resize • Move around the center to rotate',
-                                                child: Listener(
-                                                  key: const ValueKey(
-                                                    'preview-transform-handle-hitbox',
-                                                  ),
-                                                  behavior:
-                                                      HitTestBehavior.opaque,
-                                                  onPointerDown:
-                                                      _startTransformHandleDrag,
-                                                  onPointerMove:
-                                                      _updateTransformHandleDrag,
-                                                  onPointerUp:
-                                                      _finishTransformHandleDrag,
-                                                  onPointerCancel:
-                                                      _cancelTransformHandleDrag,
-                                                  child: SizedBox(
-                                                    width: 56,
-                                                    height: 56,
-                                                    child: Center(
-                                                      child: Container(
-                                                        key: const ValueKey(
-                                                          'preview-unified-transform-control',
-                                                        ),
-                                                        width: 36,
-                                                        height: 36,
-                                                        decoration:
-                                                            BoxDecoration(
-                                                          color: Colors.black
-                                                              .withValues(
-                                                            alpha: 0.62,
-                                                          ),
-                                                          border: Border.all(
-                                                            color: Colors.white,
-                                                            width: 1.2,
-                                                          ),
-                                                          shape: BoxShape.circle,
-                                                        ),
-                                                        child: const Icon(
-                                                          Icons.open_in_full_rounded,
-                                                          size: 22,
-                                                          color: Colors.white,
-                                                        ),
-                                                      ),
-                                                    ),
-                                                  ),
-                                                ),
-                                              ),
-                                            ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
                           ],
                         ),
                       ),
@@ -3157,35 +3131,41 @@ class _EditorScreenState extends State<EditorScreen>
                 : const SizedBox.shrink(),
           ),
           Expanded(
-            child: NotificationListener<ScrollNotification>(
-              onNotification: _handleTimelineScroll,
-              child: SingleChildScrollView(
-                key: ValueKey('timeline-track-scroll-${track.id}'),
-                controller: controller,
-                scrollDirection: Axis.horizontal,
-                child: SizedBox(
-                  width: contentWidth,
-                  height: 54,
-                  child: Stack(
+            child: Stack(
+              children: [
+                NotificationListener<ScrollNotification>(
+                  onNotification: _handleTimelineScroll,
+                  child: SingleChildScrollView(
+                    key: ValueKey('timeline-track-scroll-${track.id}'),
+                    controller: controller,
+                    scrollDirection: Axis.horizontal,
+                    child: SizedBox(
+                      width: contentWidth,
+                      height: 54,
+                      child: Stack(
                     clipBehavior: Clip.none,
                     children: [
                       Positioned.fill(
-                        child: GestureDetector(
-                          key: ValueKey('timeline-empty-lane-${track.id}'),
-                          behavior: HitTestBehavior.opaque,
-                          onTap: () {
-                            if (_selectedTrackId != null ||
-                                _selectedClipId != null) {
-                              setState(() {
-                                _selectedTrackId = null;
-                                _selectedClipId = null;
-                              });
-                            }
-                          },
-                          child: Container(
-                            decoration: const BoxDecoration(
-                              border: Border(
-                                bottom: BorderSide(color: Colors.white10),
+                        child: ReorderableDelayedDragStartListener(
+                          key: ValueKey('timeline-empty-lane-reorder-${track.id}'),
+                          index: index,
+                          child: GestureDetector(
+                            key: ValueKey('timeline-empty-lane-${track.id}'),
+                            behavior: HitTestBehavior.opaque,
+                            onTap: () {
+                              if (_selectedTrackId != null ||
+                                  _selectedClipId != null) {
+                                setState(() {
+                                  _selectedTrackId = null;
+                                  _selectedClipId = null;
+                                });
+                              }
+                            },
+                            child: Container(
+                              decoration: const BoxDecoration(
+                                border: Border(
+                                  bottom: BorderSide(color: Colors.white10),
+                                ),
                               ),
                             ),
                           ),
@@ -3381,10 +3361,33 @@ class _EditorScreenState extends State<EditorScreen>
                           ),
                         );
                       }),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
-              ),
+                Positioned(
+                  left: 2,
+                  top: 0,
+                  bottom: 0,
+                  child: ReorderableDelayedDragStartListener(
+                    key: ValueKey('timeline-track-reorder-lane-handle-${track.id}'),
+                    index: index,
+                    child: Tooltip(
+                      message: 'Long-press and drag to reorder track',
+                      child: SizedBox(
+                        width: 22,
+                        child: Center(
+                          child: Icon(
+                            Icons.drag_indicator_rounded,
+                            size: 15,
+                            color: trackSelected ? _accent : Colors.white38,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         ],

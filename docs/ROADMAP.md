@@ -221,26 +221,31 @@ All timeline edits must continue to mutate the shared project model. Placeholder
 
 ## Phase 3 targeted repair checkpoint — REOPENED (2026-12-30)
 
-The earlier Phase 3 checkpoint remains accepted as historical progress; this is a scoped reopen, not a phase reset. Do not discard prior UI/editor work or replace it with unrelated redesign.
+The earlier Phase 3 checkpoint remains accepted as historical progress; this is a scoped reopen, not a phase reset. Preserve prior editor interactions and Phase 4 seek/scrub behavior.
 
 ### Repair scope
-- **Preview selection semantics:** tapping a track header selects the track only, not its first clip. The canvas must not display a track/file name as a fake visual object. Selecting a temporal video/image clip whose time range does not include the playhead must leave the canvas empty rather than showing a stale filename/object placeholder.
-- **Preview empty state:** show “YOUR NEXT FRAME STARTS HERE” only when nothing is selected and no active visual video/image layer exists at the playhead. Never paint this prompt over an active media layer when selection is cleared.
-- **Track reorder gesture:** restore an explicit, discoverable long-press vertical drag handle for track order. This must coexist with horizontal timeline scrolling and the existing long-press horizontal clip-move gesture; one gesture must not silently replace the other.
-- **Delete Track:** add a selected-track action with confirmation. Remove the track and its timeline clips from the project, but retain imported media references in Project Assets so source files are not deleted and can be reused. Preserve Undo/Redo.
+- **Blank Preview:** an empty project, empty track, deselected timeline, or playhead outside all visual clips leaves the canvas blank/black. Do not paint “YOUR NEXT FRAME STARTS HERE”, track names, or file names as fake visual content.
+- **Selection-independent composition:** render all active visual clips returned by `evaluateAtFrame`, whether or not selected. Video and image use their media frame/image source. Text clips render their `clip.text` content throughout their active timeline range; selection adds only the outline and transform handle. Shape clips render their shape visual throughout their active range. A clip outside its active range is not rendered.
+- **Layer order and track kinds:** the topmost timeline row is composited above lower visual rows. Audio and adjustment tracks do not create standalone text/name placeholders; audio remains non-visual in Preview, while adjustment behavior is deferred to the effect/renderer phases. Hidden tracks remain excluded.
+- **Track reorder from timeline:** vertical reorder must be available in the timeline lane itself, not only the header. Provide a visible lane drag grip that stays reachable after horizontal scrolling and support delayed vertical drag from empty lane space. Preserve horizontal lane/ruler scrolling, long-press horizontal clip movement, and trim-edge gestures.
+- **Delete Track:** selected-track action with confirmation. Remove the track and its timeline clips, retain imported media references in Project Assets, and support Undo/Redo.
 
 ### Repair acceptance gate
-- [ ] Header tap selects a track-only state and exposes Rename Track / Delete Track.
-- [ ] Inactive selected video/image clips do not render filenames or generic text placeholders in Preview.
-- [ ] Deselecting a track with an active visual media layer does not cover that media with the empty-state prompt.
-- [ ] With no selection and no active visual media layer, the empty-state prompt remains visible.
-- [ ] Vertical track reordering works from the visible handle after horizontal timeline movement.
-- [ ] Horizontal swipes still scroll the ruler and all track rows together; long-press horizontal clip movement and edge trimming still work.
-- [ ] Deleting a track requires confirmation, removes its clips, preserves the asset library, and can be undone/redone.
-- [ ] Existing Phase 3 editor interactions and Phase 4 seek/scrub regression tests remain green.
-- [ ] Build Debug/Profile APKs and complete Xiaomi 12 device regression before closing the reopen checkpoint.
+- [ ] Empty project Preview is black/blank; no generic “next frame” prompt appears over the canvas.
+- [ ] Empty track header selection does not create a Preview object or track-name label.
+- [ ] Active text stays visible after selection is cleared and disappears only when its clip range ends or its track is hidden.
+- [ ] Active shape stays visible after selection is cleared.
+- [ ] Video/image continue to render; a deselected text/shape layer composes above lower visual tracks according to track order.
+- [ ] Audio and adjustment tracks do not paint fake labels/placeholders into Preview.
+- [ ] A video/image/text/shape clip outside the playhead range is not rendered merely because its track/header is selected.
+- [ ] Track rows can be vertically reordered using a grip inside the timeline lane after horizontal timeline movement.
+- [ ] Vertical reorder from an empty lane area works; horizontal swipes still scroll ruler and lanes together.
+- [ ] Long-press horizontal clip movement and edge trimming remain functional.
+- [ ] Deleting a track requires confirmation, preserves Project Assets, and can be undone/redone.
+- [ ] Existing editor, Preview seek/scrub, and lifecycle regression tests remain green.
+- [ ] Build Debug/Profile APKs and complete Xiaomi 12 device regression before closing this repair checkpoint.
 
-Phase 4 persistent-session diagnostic integration is paused until this targeted repair checkpoint passes CI and device acceptance.
+Phase 4 persistent-session diagnostic integration remains paused until this targeted Phase 3 repair checkpoint passes CI and device acceptance.
 
 ## Phase 4 — Playback and frame scheduling
 **Status: ACTIVE — 4.1–4.3 seek/scrub Preview integration accepted at their recorded gates; continuous playback remains deferred.** AbsentMotion's architecture study and the Flutter-Frame source audit are recorded in [docs/PHASE4_PLAYBACK_DESIGN.md](PHASE4_PLAYBACK_DESIGN.md). Phase 3 passed the current checkpoint, not final; it remains reopenable if later playback integration exposes an editing regression.

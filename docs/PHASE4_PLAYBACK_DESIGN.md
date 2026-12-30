@@ -1,7 +1,7 @@
 # Phase 4 — Playback and Frame Scheduling Design
 
 > **Status:** Phase 4.1 and Phase 4.2b are accepted at their recorded gates. Phase 4.3 seek/scrub Preview integration is **accepted: 25/25 passed**; Phase 4.4 bounded decode queue + LRU frame-cache slice is **accepted: 29/29 passed**; Phase 4.5 Xiaomi 12 editor/device regression is **accepted: 33/33 passed**. The persistent MediaCodec pull-session backend is implemented but has not yet been exercised through a device diagnostic harness or connected to Preview presentation. Sustained frame cadence, throughput, and continuous playback remain unvalidated; Editor Play stays disabled.
-> **Phase 3:** Passed for the current checkpoint, not a final/permanent sign-off. It remains reopenable for evidence-backed regressions or acceptance findings.
+> **Phase 3:** Earlier checkpoint accepted historically; targeted Preview composition and timeline-lane reorder repairs are currently reopened. Phase 4 diagnostic integration is paused until the repair gate passes.
 > **Reference:** [Comett1225/AbsentMotion](https://github.com/Comett1225/AbsentMotion), studied for architecture and engineering patterns only. Flutter-Frame remains an independent implementation.
 
 ## 1. Purpose and boundaries
