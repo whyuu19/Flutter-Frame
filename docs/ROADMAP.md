@@ -1,6 +1,8 @@
 > Status: Phase 1 restart acceptance and Phase 2's user-reported 7/7 device checklist are confirmed passed. Phase 3's earlier checkpoint passed, but Phase 3 is now **reopened for targeted Preview/track UX repairs** (inactive Preview empty states, vertical track reorder, and Delete Track). Phase 4.1 passed CI/build and device acceptance 23/23. Phase 4.2b is accepted: user-reported Android validation 19/20 with no bug notes and CI #165 green; optional VFR coverage remains pending, not failed. Phase 4.3 seek/scrub Preview integration is **accepted: 25/25 passed** and Phase 4.4 bounded queue/cache is **accepted: 29/29 passed**. Phase 4.5 Xiaomi 12 editor/device regression is **accepted: 33/33 passed**. Hold the persistent-session diagnostic harness until the Phase 3 repair checkpoint clears CI and device regression.
 > Last updated: 2026-12-30
 
+> **Phase 3 UX repair scope (2026-12-30):** add project name/resolution/FPS setup; replace the stock editor overflow popup; enable direct Preview object selection/transforms; support moving a single split clip into its own track; remove duplicate track drag affordances; clarify Android multi-file import without broad storage permission. Acceptance remains open pending CI and Xiaomi 12 regression.
+
 ## Overall phase tracker
 
 There are **9 phases in total: Phase 0–Phase 8**. Completion is based on demonstrated exit criteria, not merely the presence of starter code.

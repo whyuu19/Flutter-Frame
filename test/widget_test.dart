@@ -229,6 +229,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('FLUTTER FRAME'), findsOneWidget);
+    expect(find.text('Ready to get started?'), findsOneWidget);
     expect(find.text('Recent projects'), findsOneWidget);
     expect(find.text('Create New Project'), findsOneWidget);
     expect(find.text('Your next edit starts here'), findsOneWidget);

@@ -97,8 +97,9 @@ class FileSystemMediaImportService implements MediaImportService {
       TrackKind.audio => FileType.audio,
       _ => throw ArgumentError('Only video, image, and audio can be imported.'),
     };
-    // file_picker v13 uses pickFiles() for multi-selection. The old
-    // allowMultiple/withData arguments were removed in v13.
+    // file_picker v13 returns a list from pickFiles(); multi-select is
+    // enabled by default and allowMultiple is no longer a parameter.
+    // Android uses the system document picker, not broad storage access.
     final pickedFiles = await _picker(type: fileType);
     if (pickedFiles.isEmpty) return const [];
 

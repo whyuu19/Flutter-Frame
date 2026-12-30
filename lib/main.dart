@@ -6,7 +6,7 @@ import 'package:path_provider/path_provider.dart';
 import 'data/project_repository.dart';
 import 'domain/project_model.dart';
 import 'editor/editor_screen.dart';
-import 'widgets/project_name_dialog.dart';
+import 'widgets/project_setup_dialog.dart';
 
 export 'editor/editor_screen.dart';
 
@@ -117,16 +117,17 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _createProject() async {
     final store = _repository;
     if (store == null) return;
-    final name = await showProjectNameDialog(
+    final setup = await showProjectSetupDialog(
       context: context,
       title: 'Create a project',
     );
-    if (name == null || name.trim().isEmpty || !mounted) return;
+    if (setup == null || !mounted) return;
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
         builder: (_) => EditorScreen(
           repository: store,
-          initialProjectName: name.trim(),
+          initialProjectName: setup.name,
+          initialProjectSettings: setup,
           autoSaveNewProject: true,
         ),
       ),
@@ -286,7 +287,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         ),
                         const SizedBox(height: 18),
                         const Text(
-                          'Bring your\\nideas to life.',
+                          'Ready to get started?',
                           style: TextStyle(
                             fontSize: 34,
                             height: 1.02,

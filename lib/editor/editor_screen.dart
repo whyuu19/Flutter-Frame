@@ -16,7 +16,7 @@ import '../engine/android_frame_provider.dart';
 import '../engine/playback_frame_driver.dart';
 import '../engine/playback_scheduler.dart';
 import '../engine/preview_frame_controller.dart';
-import '../widgets/project_name_dialog.dart';
+import '../widgets/project_setup_dialog.dart';
 
 class EditorScreen extends StatefulWidget {
   const EditorScreen({
@@ -24,6 +24,7 @@ class EditorScreen extends StatefulWidget {
     this.repository,
     this.initialProject,
     this.initialProjectName,
+    this.initialProjectSettings,
     this.autoSaveNewProject = false,
     this.mediaImporter,
   });
@@ -31,6 +32,7 @@ class EditorScreen extends StatefulWidget {
   final ProjectStore? repository;
   final EditorProject? initialProject;
   final String? initialProjectName;
+  final ProjectSetupData? initialProjectSettings;
   final bool autoSaveNewProject;
   final MediaImportService? mediaImporter;
 
@@ -251,10 +253,14 @@ class _EditorScreenState extends State<EditorScreen>
         _playbackTicker.stop();
       }
     });
+    final initialSettings = widget.initialProjectSettings;
     _project = widget.initialProject ??
         _starterProject(
           id: 'project_' + DateTime.now().microsecondsSinceEpoch.toString(),
           name: widget.initialProjectName ?? 'Untitled composition',
+          width: initialSettings?.width ?? 1920,
+          height: initialSettings?.height ?? 1080,
+          frameRate: initialSettings?.frameRate ?? 30,
         );
     _previewFrameController = PreviewFrameController(
       frameProvider: AndroidFrameProvider(
@@ -266,14 +272,20 @@ class _EditorScreenState extends State<EditorScreen>
     _initializeStorage();
   }
 
-  EditorProject _starterProject({required String id, required String name}) {
-    const fps = 30;
-    const duration = 450;
+  EditorProject _starterProject({
+    required String id,
+    required String name,
+    required int width,
+    required int height,
+    required int frameRate,
+  }) {
+    final fps = frameRate;
+    final duration = fps * 15;
     return EditorProject(
       id: id,
       name: name,
-      width: 1920,
-      height: 1080,
+      width: width,
+      height: height,
       frameRateNumerator: fps,
       durationFrames: duration,
       tracks: [
@@ -285,7 +297,7 @@ class _EditorScreenState extends State<EditorScreen>
             TimelineClip(
               id: id + '_clip_text',
               startFrame: 0,
-              durationFrames: 165,
+              durationFrames: fps * 5 + fps ~/ 2,
               text: 'Your title',
             ),
           ],
@@ -297,8 +309,8 @@ class _EditorScreenState extends State<EditorScreen>
           clips: [
             TimelineClip(
               id: id + '_clip_shape',
-              startFrame: 36,
-              durationFrames: 210,
+              startFrame: fps + fps ~/ 5,
+              durationFrames: fps * 7,
             ),
           ],
         ),
@@ -475,17 +487,190 @@ class _EditorScreenState extends State<EditorScreen>
     if (mounted) setState(() => _storageBusy = false);
   }
 
+  Future<void> _showEditorActions() async {
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: false,
+      builder: (sheetContext) => SafeArea(
+        top: false,
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(18, 10, 18, 22),
+          decoration: const BoxDecoration(
+            color: Color(0xFF1D1A27),
+            borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
+            border: Border(top: BorderSide(color: Colors.white12)),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 38,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: Colors.white30,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+              ),
+              const SizedBox(height: 18),
+              Row(
+                children: [
+                  Container(
+                    width: 42,
+                    height: 42,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF9D5BEA).withValues(alpha: 0.18),
+                      borderRadius: BorderRadius.circular(13),
+                    ),
+                    child: const Icon(Icons.folder_special_outlined,
+                        color: Color(0xFFD6B2FF)),
+                  ),
+                  const SizedBox(width: 12),
+                  const Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('PROJECT SPACE',
+                            style: TextStyle(
+                                fontWeight: FontWeight.w900,
+                                letterSpacing: 1.2,
+                                fontSize: 11)),
+                        SizedBox(height: 3),
+                        Text('Manage your creative work',
+                            style: TextStyle(
+                                color: Colors.white54, fontSize: 11)),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Close project menu',
+                    onPressed: () => Navigator.pop(sheetContext),
+                    icon: const Icon(Icons.close_rounded, size: 19),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              _editorActionTile(
+                context: sheetContext,
+                value: 'open',
+                icon: Icons.folder_open_rounded,
+                title: 'Open project',
+                subtitle: 'Continue an existing edit',
+              ),
+              _editorActionTile(
+                context: sheetContext,
+                value: 'media',
+                icon: Icons.perm_media_outlined,
+                title: 'Media library',
+                subtitle: 'Browse imported videos, photos and audio',
+              ),
+              _editorActionTile(
+                context: sheetContext,
+                value: 'save',
+                icon: Icons.save_outlined,
+                title: 'Save project',
+                subtitle: 'Save the current editing session',
+              ),
+              _editorActionTile(
+                context: sheetContext,
+                value: 'new',
+                icon: Icons.add_box_outlined,
+                title: 'New project',
+                subtitle: 'Start with a fresh canvas and frame rate',
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (!mounted || action == null) return;
+    switch (action) {
+      case 'open':
+        if (_storageReady && !_storageBusy) _openProject();
+        break;
+      case 'media':
+        _showMediaLibrary();
+        break;
+      case 'save':
+        if (_storageReady && !_storageBusy) _saveProject();
+        break;
+      case 'new':
+        if (_storageReady && !_storageBusy) _newProject();
+        break;
+    }
+  }
+
+  Widget _editorActionTile({
+    required BuildContext context,
+    required String value,
+    required IconData icon,
+    required String title,
+    required String subtitle,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 7),
+      child: Material(
+        color: Colors.white.withValues(alpha: 0.045),
+        borderRadius: BorderRadius.circular(15),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(15),
+          onTap: () => Navigator.pop(context, value),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 12),
+            child: Row(
+              children: [
+                Container(
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFAE79E8).withValues(alpha: 0.15),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Icon(icon,
+                      color: const Color(0xFFD0A4FF), size: 19),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(title,
+                          style: const TextStyle(
+                              fontSize: 13, fontWeight: FontWeight.w800)),
+                      const SizedBox(height: 2),
+                      Text(subtitle,
+                          style: const TextStyle(
+                              color: Colors.white54, fontSize: 10)),
+                    ],
+                  ),
+                ),
+                const Icon(Icons.chevron_right_rounded,
+                    color: Colors.white38, size: 20),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Future<void> _newProject() async {
     _pausePlayback();
-    final name = await showProjectNameDialog(
+    final setup = await showProjectSetupDialog(
       context: context,
-      title: 'New composition',
+      title: 'New project',
+      initialWidth: _project.width,
+      initialHeight: _project.height,
+      initialFrameRate: _fps,
     );
-    if (name == null || name.trim().isEmpty || !mounted) return;
+    if (setup == null || !mounted) return;
     await _saveProject();
     final next = _starterProject(
       id: 'project_' + DateTime.now().microsecondsSinceEpoch.toString(),
-      name: name.trim(),
+      name: setup.name,
+      width: setup.width,
+      height: setup.height,
+      frameRate: setup.frameRate,
     );
     setState(() {
       _project = next;
@@ -1257,7 +1442,7 @@ class _EditorScreenState extends State<EditorScreen>
                         ],
                       ),
                       const Text(
-                        'Import files from your device. Imported media is copied into this app\'s private project storage.',
+                        'Select several files in one picker session. Imports are copied into this project; Flutter Frame does not need all-files storage access.',
                         style: TextStyle(color: Colors.white54, fontSize: 11),
                       ),
                       const SizedBox(height: 12),
@@ -2232,30 +2417,11 @@ class _EditorScreenState extends State<EditorScreen>
             onPressed: _redoStack.isEmpty ? null : _redo,
             icon: const Icon(Icons.redo_rounded, size: 18),
           ),
-          PopupMenuButton<String>(
+          IconButton(
             tooltip: 'More editor actions',
-            onSelected: (action) {
-              switch (action) {
-                case 'open':
-                  if (_storageReady && !_storageBusy) _openProject();
-                  break;
-                case 'media':
-                  _showMediaLibrary();
-                  break;
-                case 'save':
-                  if (_storageReady && !_storageBusy) _saveProject();
-                  break;
-                case 'new':
-                  if (_storageReady && !_storageBusy) _newProject();
-                  break;
-              }
-            },
-            itemBuilder: (context) => const [
-              PopupMenuItem(value: 'open', child: Text('Open project')),
-              PopupMenuItem(value: 'media', child: Text('Media library')),
-              PopupMenuItem(value: 'save', child: Text('Save project')),
-              PopupMenuItem(value: 'new', child: Text('New project')),
-            ],
+            visualDensity: VisualDensity.compact,
+            onPressed: _showEditorActions,
+            icon: const Icon(Icons.more_vert_rounded, size: 21),
           ),
           Padding(
             padding: const EdgeInsets.only(left: 2, right: 6),
