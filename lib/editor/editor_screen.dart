@@ -100,7 +100,14 @@ class _EditorScreenState extends State<EditorScreen>
   EditorProject? _dragBefore;
   bool _dragChanged = false;
   double _dragFrameRemainder = 0;
-  double _clipLongPressLastDx = 0;
+  String? _clipDragAxis;
+  String? _clipDragTrackId;
+  String? _clipDragClipId;
+  String? _clipDragCategory;
+  int _clipDragStartLaneIndex = -1;
+  List<String> _clipDragStartLaneIds = [];
+  int _clipDragLastTargetIndex = -1;
+  double _clipDragLastDx = 0;
   final Map<int, Offset> _timelinePointers = {};
   double _pinchStartDistance = 0;
   double _pinchStartZoom = 1;
@@ -163,9 +170,12 @@ class _EditorScreenState extends State<EditorScreen>
       });
     }
     _syncingTimelineScroll = true;
+    final visibleTrackIds =
+        _timelineTracksForDisplay.map((track) => track.id).toSet();
     final controllers = <ScrollController>[
       _rulerScrollController,
-      ..._trackScrollControllers.values,
+      for (final entry in _trackScrollControllers.entries)
+        if (visibleTrackIds.contains(entry.key)) entry.value,
     ];
     for (final controller in controllers) {
       if (!controller.hasClients) continue;
@@ -314,8 +324,9 @@ class _EditorScreenState extends State<EditorScreen>
         ),
         TimelineTrack(
           id: id + '_track_video',
-          name: 'Footage',
+          name: 'Main video',
           kind: TrackKind.video,
+          isPrimaryVideo: true,
           clips: [
             TimelineClip(
               id: id + '_clip_video',
@@ -2452,7 +2463,7 @@ class _EditorScreenState extends State<EditorScreen>
                   },
                   child: SizedBox(
                     width: double.infinity,
-                    height: 24,
+                    height: 12,
                     child: ColoredBox(
                       color: _panel,
                       child: Center(
@@ -2490,7 +2501,19 @@ class _EditorScreenState extends State<EditorScreen>
   }
 
   Widget _preview() {
-    final evaluatedLayers = _project.evaluateAtFrame(_safePlayhead);
+    final evaluatedLayers = _project.evaluateAtFrame(_safePlayhead).toList()
+      ..sort((a, b) {
+        int layerRank(EvaluatedClip item) {
+          if (_isPrimaryVideoTrack(item.track)) return 0;
+          if (item.track.kind == TrackKind.video ||
+              item.track.kind == TrackKind.image) return 1;
+          if (item.track.kind == TrackKind.adjustment) return 2;
+          if (item.track.kind == TrackKind.shape) return 3;
+          if (item.track.kind == TrackKind.text) return 4;
+          return 5;
+        }
+        return layerRank(a).compareTo(layerRank(b));
+      });
 
     return Container(
       key: const ValueKey('preview-workspace'),
@@ -2535,9 +2558,9 @@ class _EditorScreenState extends State<EditorScreen>
                         ),
                         child: Stack(
                           children: [
-                            // The first timeline row is the top-most visual
-                            // layer. Paint bottom rows first, then work upward.
-                            for (final evaluated in evaluatedLayers.reversed)
+                            // Main video is the base layer; overlays and
+                            // generated content are painted above it.
+                            for (final evaluated in evaluatedLayers)
                               if (evaluated.track.kind == TrackKind.video ||
                                   evaluated.track.kind == TrackKind.image)
                                 _previewMediaLayer(evaluated)
@@ -2906,8 +2929,13 @@ class _EditorScreenState extends State<EditorScreen>
   }
 
   String? get _primaryVideoTrackId {
-    // A project may begin with an empty video placeholder. Once a real video
-    // asset is placed, that populated track becomes the primary video row.
+    for (final track in _project.tracks) {
+      if (track.kind == TrackKind.video && track.isPrimaryVideo) {
+        return track.id;
+      }
+    }
+    // Backward-compatible fallback for projects saved before primary-video
+    // identity was stored explicitly.
     for (final track in _project.tracks) {
       if (track.kind == TrackKind.video &&
           track.clips.any((clip) => clip.assetId != null)) {
@@ -2920,10 +2948,13 @@ class _EditorScreenState extends State<EditorScreen>
     return null;
   }
 
+  bool _isPrimaryVideoTrack(TimelineTrack track) =>
+      track.kind == TrackKind.video && track.id == _primaryVideoTrackId;
+
   String _timelineCategoryForTrack(TimelineTrack track) {
     switch (track.kind) {
       case TrackKind.video:
-        return track.id == _primaryVideoTrackId ? 'edit' : 'overlay';
+        return _isPrimaryVideoTrack(track) ? 'edit' : 'overlay';
       case TrackKind.image:
         return 'overlay';
       case TrackKind.audio:
@@ -2955,7 +2986,7 @@ class _EditorScreenState extends State<EditorScreen>
 
   IconData _timelineCategoryIcon(String category) {
     return switch (category) {
-      'edit' => Icons.content_cut_rounded,
+      'edit' => Icons.movie_outlined,
       'overlay' => Icons.layers_outlined,
       'audio' => Icons.music_note_rounded,
       'text' => Icons.title_rounded,
@@ -2968,13 +2999,13 @@ class _EditorScreenState extends State<EditorScreen>
 
   List<TimelineTrack> get _orderedTimelineTracks {
     const order = <String>[
-      'edit',
       'overlay',
       'audio',
       'text',
       'effects',
       'captions',
       'filter',
+      'edit',
     ];
     final hasPopulatedVideo = _project.tracks.any(
       (track) =>
@@ -3006,14 +3037,14 @@ class _EditorScreenState extends State<EditorScreen>
     final ordered = _orderedTimelineTracks;
     final focus = _focusedTimelineCategory;
     if (focus == null || focus == 'edit') return ordered;
-    final primary = ordered
-        .where((track) => _timelineCategoryForTrack(track) == 'edit')
-        .take(1);
     final focused = ordered.where(
       (track) => _timelineCategoryForTrack(track) == focus,
     );
+    final primary = ordered
+        .where((track) => _timelineCategoryForTrack(track) == 'edit')
+        .take(1);
     final result = <TimelineTrack>[];
-    for (final track in [...primary, ...focused]) {
+    for (final track in [...focused, ...primary]) {
       if (!result.any((item) => item.id == track.id)) result.add(track);
     }
     return result;
@@ -3073,7 +3104,7 @@ class _EditorScreenState extends State<EditorScreen>
         if (emptyCategory && index == tracks.length) {
           final label = _timelineCategoryLabel(focus);
           return SizedBox(
-            height: 54,
+            height: 66,
             child: Align(
               alignment: Alignment.centerLeft,
               child: Padding(
@@ -3142,7 +3173,7 @@ class _EditorScreenState extends State<EditorScreen>
             width: double.infinity,
             height: double.infinity,
             color: _panel,
-            padding: const EdgeInsets.fromLTRB(8, 6, 8, 8),
+            padding: const EdgeInsets.fromLTRB(8, 2, 8, 4),
             child: Column(
               children: [
                 Row(
@@ -3459,10 +3490,12 @@ class _EditorScreenState extends State<EditorScreen>
     double centerOffset,
   ) {
     final category = _timelineCategoryForTrack(track);
+    final isPrimaryVideo = _isPrimaryVideoTrack(track);
+    final rowHeight = isPrimaryVideo ? 78.0 : 66.0;
     final trackSelected = track.id == _selectedTrackId;
     final controller = _trackScrollController(track.id);
     return SizedBox(
-      height: 54,
+      height: rowHeight,
       child: Row(
         children: [
           SizedBox(
@@ -3495,7 +3528,7 @@ class _EditorScreenState extends State<EditorScreen>
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            track.name.toUpperCase(),
+                            (isPrimaryVideo ? 'MAIN VIDEO' : track.name).toUpperCase(),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             textAlign: TextAlign.center,
@@ -3522,7 +3555,7 @@ class _EditorScreenState extends State<EditorScreen>
                     scrollDirection: Axis.horizontal,
                     child: SizedBox(
                       width: contentWidth,
-                      height: 54,
+                      height: rowHeight,
                       child: Stack(
                     clipBehavior: Clip.none,
                     children: [
