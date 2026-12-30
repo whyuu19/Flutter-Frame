@@ -87,6 +87,28 @@ class _BlockingDecodeChannel extends _FakeChannel {
   }
 }
 
+class _BlockingPlaybackChannel extends _FakeChannel {
+  final Completer<void> playbackFrameStarted = Completer<void>();
+  final Completer<Map<Object?, Object?>?> playbackFrameCompleter =
+      Completer<Map<Object?, Object?>?>();
+
+  @override
+  Future<Map<Object?, Object?>?> invokeMapMethod(
+    String method, [
+    Map<String, Object?>? arguments,
+  ]) {
+    if (method == 'nextPlaybackFrame') {
+      methods.add(method);
+      this.arguments.add(arguments);
+      if (!playbackFrameStarted.isCompleted) {
+        playbackFrameStarted.complete();
+      }
+      return playbackFrameCompleter.future;
+    }
+    return super.invokeMapMethod(method, arguments);
+  }
+}
+
 FrameTicket _ticket(
   FrameRequestGate gate, {
   required String clipId,
@@ -215,6 +237,36 @@ void main() {
 
       expect(channel.methods, contains('closePlaybackSession'));
       expect(channel.methods.last, 'closeAsset');
+    });
+
+    test('cancels an in-flight persistent playback frame request', () async {
+      final channel = _BlockingPlaybackChannel();
+      final provider = AndroidFrameProvider(
+        sourceResolver: const MapAndroidFrameSourceResolver({
+          'asset-1': AndroidFrameSource(path: '/app/media/source.mp4'),
+        }),
+        channel: channel,
+      );
+      await provider.openPlaybackSession(
+        assetId: 'asset-1',
+        sessionId: 'preview-clip-1',
+      );
+      final cancellation = FrameCancellation();
+
+      final pending = provider.nextPlaybackFrame(
+        sessionId: 'preview-clip-1',
+        requestId: 'playback-cancel-1',
+        cancellation: cancellation,
+      );
+      await channel.playbackFrameStarted.future;
+      cancellation.cancel();
+
+      expect(channel.methods, contains('cancelFrame'));
+      channel.playbackFrameCompleter.complete(null);
+      expect(await pending, isNull);
+
+      await provider.closePlaybackSession('preview-clip-1');
+      await provider.dispose();
     });
 
     test('returns null without platform work when ticket is cancelled', () async {
