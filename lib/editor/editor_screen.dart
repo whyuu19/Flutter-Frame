@@ -110,7 +110,6 @@ class _EditorScreenState extends State<EditorScreen>
   List<String> _clipDragStartLaneIds = [];
   int _clipDragLastTargetIndex = -1;
   double _clipDragLastDx = 0;
-  int? _timelineSnapFrame;
   final Map<int, Offset> _timelinePointers = {};
   final Map<int, Offset> _timelinePointerOrigins = {};
   double _pinchStartDistance = 0;
@@ -164,12 +163,60 @@ class _EditorScreenState extends State<EditorScreen>
     );
   }
 
+  static const double _timelinePlayheadSnapRadius = 6.0;
+
+  int? _nearestTimelineClipBoundary(int frame, double scaleWidth) {
+    if (scaleWidth <= 0 || _project.tracks.isEmpty) return null;
+    final toleranceFrames = math.max(
+      1,
+      (_timelinePlayheadSnapRadius * _durationFrames / scaleWidth).ceil(),
+    ).toInt();
+    var nearestFrame = 0;
+    var nearestDistance = toleranceFrames + 1;
+    for (final track in _project.tracks) {
+      for (final clip in track.clips) {
+        final startDistance = (clip.startFrame - frame).abs();
+        if (startDistance < nearestDistance) {
+          nearestDistance = startDistance;
+          nearestFrame = clip.startFrame;
+        }
+        final endDistance = (clip.endFrame - frame).abs();
+        if (endDistance < nearestDistance) {
+          nearestDistance = endDistance;
+          nearestFrame = clip.endFrame;
+        }
+      }
+    }
+    return nearestDistance <= toleranceFrames ? nearestFrame : null;
+  }
+
   void _syncTimelineScroll(double offset, {bool fromPlayback = false}) {
     if (_syncingTimelineScroll) return;
+    final scaleWidth = _timelineScaleWidth;
+    var resolvedOffset = offset.clamp(0.0, scaleWidth).toDouble();
+    var frame = (resolvedOffset / scaleWidth * _durationFrames)
+        .round()
+        .clamp(0, _durationFrames)
+        .toInt();
+
+    // Clip movement itself stays free of magnets. The snap belongs to the
+    // fixed playhead while the user scrubs the Timeline.
+    final canSnapPlayhead = !fromPlayback &&
+        _timelinePointers.isNotEmpty &&
+        _clipDragTrackId == null &&
+        _dragBefore == null;
+    if (canSnapPlayhead) {
+      final boundary = _nearestTimelineClipBoundary(frame, scaleWidth);
+      if (boundary != null) {
+        frame = boundary;
+        resolvedOffset = boundary / _durationFrames * scaleWidth;
+      }
+    }
+
     if (fromPlayback) {
-      _playbackScrollNotificationTarget = offset;
+      _playbackScrollNotificationTarget = resolvedOffset;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (_playbackScrollNotificationTarget == offset) {
+        if (_playbackScrollNotificationTarget == resolvedOffset) {
           _playbackScrollNotificationTarget = null;
         }
       });
@@ -184,7 +231,7 @@ class _EditorScreenState extends State<EditorScreen>
     ];
     for (final controller in controllers) {
       if (!controller.hasClients) continue;
-      final target = offset
+      final target = resolvedOffset
           .clamp(0.0, controller.position.maxScrollExtent)
           .toDouble();
       if ((controller.offset - target).abs() > 0.5) {
@@ -192,17 +239,10 @@ class _EditorScreenState extends State<EditorScreen>
       }
     }
     _syncingTimelineScroll = false;
-    final scaleWidth = _timelineScaleWidth;
-    final frame = (offset.clamp(0.0, scaleWidth) /
-            scaleWidth *
-            _durationFrames)
-        .round()
-        .clamp(0, _durationFrames)
-        .toInt();
     if (mounted && frame != _safePlayhead) {
       debugPrint(
         '[FlutterFrameTimeline] scroll '
-        'offset_px=${offset.toStringAsFixed(1)} playhead_frame=$frame '
+        'offset_px=${resolvedOffset.toStringAsFixed(1)} playhead_frame=$frame '
         'previous_frame=$_safePlayhead',
       );
       setState(() => _playheadFrame = frame);
@@ -786,8 +826,8 @@ class _EditorScreenState extends State<EditorScreen>
 
   void _onTimelinePointerDown(PointerDownEvent event) {
     _pausePlayback();
-    _timelinePointers[event.pointer] = event.localPosition;
-    _timelinePointerOrigins[event.pointer] = event.localPosition;
+    _timelinePointers[event.pointer] = event.position;
+    _timelinePointerOrigins[event.pointer] = event.position;
     if (_timelinePointers.length != 2) return;
 
     final points = _timelinePointers.values.take(2).toList();
@@ -807,7 +847,7 @@ class _EditorScreenState extends State<EditorScreen>
 
   void _onTimelinePointerMove(PointerMoveEvent event) {
     if (!_timelinePointers.containsKey(event.pointer)) return;
-    _timelinePointers[event.pointer] = event.localPosition;
+    _timelinePointers[event.pointer] = event.position;
 
     // The timeline-level Listener owns the pointer stream after a long press.
     // This keeps clip movement alive when the pointer leaves the narrow
@@ -818,8 +858,9 @@ class _EditorScreenState extends State<EditorScreen>
         _clipDragClipId != null) {
       final origin = _timelinePointerOrigins[event.pointer];
       if (origin != null) {
-        final offset = event.localPosition - origin;
-        if (_clipDragAxis == null && offset.distance >= 12) {
+        final offset = event.position - origin;
+        // Long-press already arms movement; avoid the old 12px dead zone.
+        if (_clipDragAxis == null && offset.distance >= 2) {
           _clipDragAxis =
               offset.dy.abs() > offset.dx.abs() ? 'vertical' : 'horizontal';
         }
@@ -990,7 +1031,6 @@ class _EditorScreenState extends State<EditorScreen>
       _selectedTrackId = targetTrackId;
       _selectedClipId = clipId;
       _clipDragTrackId = targetTrackId;
-      _timelineSnapFrame = null;
       _dragChanged = true;
       if (freeTrackId == null &&
           !_clipDragStartLaneIds.contains(newTrackId)) {
@@ -998,86 +1038,6 @@ class _EditorScreenState extends State<EditorScreen>
       }
     });
     HapticFeedback.selectionClick();
-  }
-
-  ({int startFrame, int? guideFrame}) _snapTimelineClipStart({
-    required int proposedStartFrame,
-    required TimelineClip clip,
-    required String trackId,
-    required double scaleWidth,
-  }) {
-    if (scaleWidth <= 0) {
-      return (startFrame: proposedStartFrame, guideFrame: null);
-    }
-    final toleranceFrames =
-        math.max(1, (10 * _durationFrames / scaleWidth).ceil()).toInt();
-
-    // The fixed center playhead is the primary alignment target. Check it
-    // before ruler ticks and neighboring clip edges so a nearby tick cannot
-    // steal a drag that is intentionally being lined up with the center line.
-    final playheadFrame = _safePlayhead;
-    final playheadStartDistance =
-        (proposedStartFrame - playheadFrame).abs();
-    final playheadEndStart = playheadFrame - clip.durationFrames;
-    final playheadEndDistance =
-        (proposedStartFrame - playheadEndStart).abs();
-    if (playheadStartDistance <= toleranceFrames ||
-        playheadEndDistance <= toleranceFrames) {
-      final snappedStart = playheadEndDistance < playheadStartDistance
-          ? playheadEndStart
-          : playheadFrame;
-      final safeStart = snappedStart.clamp(0, _durationFrames).toInt();
-      return (
-        startFrame: safeStart,
-        guideFrame: safeStart == snappedStart ? playheadFrame : null,
-      );
-    }
-
-    final targets = <int>{0, _durationFrames};
-
-    for (final track in _project.tracks) {
-      for (final other in track.clips) {
-        if (other.id == clip.id && track.id == trackId) continue;
-        targets
-          ..add(other.startFrame)
-          ..add(other.endFrame);
-      }
-    }
-
-    final minorFrames = (_rulerMajorStep(scaleWidth) / 5 * _fps).round();
-    if (minorFrames > 0) {
-      for (var frame = 0; frame <= _durationFrames; frame += minorFrames) {
-        targets.add(frame);
-      }
-    }
-
-    var bestDistance = toleranceFrames + 1;
-    var snappedStart = proposedStartFrame;
-    int? guideFrame;
-    for (final target in targets) {
-      final startDistance = (proposedStartFrame - target).abs();
-      if (startDistance < bestDistance) {
-        bestDistance = startDistance;
-        snappedStart = target;
-        guideFrame = target;
-      }
-
-      final endAlignedStart = target - clip.durationFrames;
-      final endDistance = (proposedStartFrame - endAlignedStart).abs();
-      if (endDistance < bestDistance) {
-        bestDistance = endDistance;
-        snappedStart = endAlignedStart;
-        guideFrame = target;
-      }
-    }
-    if (bestDistance > toleranceFrames) {
-      return (startFrame: proposedStartFrame, guideFrame: null);
-    }
-    final safeStart = snappedStart.clamp(0, _durationFrames).toInt();
-    return (
-      startFrame: safeStart,
-      guideFrame: safeStart == snappedStart ? guideFrame : null,
-    );
   }
 
   void _moveClipDuringDrag(
@@ -1095,34 +1055,18 @@ class _EditorScreenState extends State<EditorScreen>
     final currentClipId = _clipDragClipId ?? clipId;
     final clip = _findClip(currentTrackId, currentClipId);
     if (clip == null) return;
-    final snapped = _snapTimelineClipStart(
-      proposedStartFrame: clip.startFrame + deltaFrames,
-      clip: clip,
-      trackId: currentTrackId,
-      scaleWidth: laneWidth,
-    );
+
+    // Horizontal clip drag follows the pointer. Keep project-duration and
+    // same-lane overlap safety in TimelineEditing, not in visual snap targets.
     final next = TimelineEditing.moveClip(
       _project,
       trackId: currentTrackId,
       clipId: currentClipId,
-      startFrame: snapped.startFrame,
+      startFrame: clip.startFrame + deltaFrames,
     );
-    final changed = next.encode() != _project.encode();
-    final movedClip = next.tracks
-        .where((track) => track.id == currentTrackId)
-        .expand((track) => track.clips)
-        .where((item) => item.id == currentClipId)
-        .firstOrNull;
-    final guideFrame = movedClip?.startFrame == snapped.startFrame
-        ? snapped.guideFrame
-        : null;
-    if (changed || _timelineSnapFrame != guideFrame) {
-      setState(() {
-        _project = next;
-        _timelineSnapFrame = guideFrame;
-      });
-      if (changed) _dragChanged = true;
-    }
+    if (next.encode() == _project.encode()) return;
+    setState(() => _project = next);
+    _dragChanged = true;
   }
 
   void _finishClipDrag() {
@@ -1143,9 +1087,6 @@ class _EditorScreenState extends State<EditorScreen>
     _clipDragStartLaneIds = [];
     _clipDragLastTargetIndex = -1;
     _clipDragLastDx = 0;
-    if (_timelineSnapFrame != null && mounted) {
-      setState(() => _timelineSnapFrame = null);
-    }
   }
 
   void _finishClipDragAndFocus() {
@@ -3888,25 +3829,6 @@ class _EditorScreenState extends State<EditorScreen>
                                         height: 25,
                                         child: Stack(
                                           children: [
-                                            if (_timelineSnapFrame != null)
-                                              Positioned(
-                                                left: centerOffset +
-                                                    _timelineSnapFrame! /
-                                                        _durationFrames *
-                                                        scaleWidth -
-                                                    0.35,
-                                                top: 0,
-                                                bottom: 0,
-                                                child: IgnorePointer(
-                                                  child: Container(
-                                                    key: const ValueKey(
-                                                      'timeline-ruler-snap-guide',
-                                                    ),
-                                                    width: 0.7,
-                                                    color: const Color(0xFFE8FCFF),
-                                                  ),
-                                                ),
-                                              ),
                                             Positioned.fill(
                                               child: Align(
                                                 alignment:
@@ -4329,25 +4251,6 @@ class _EditorScreenState extends State<EditorScreen>
                           ),
                         );
                       }),
-                      if (_timelineSnapFrame != null)
-                        Positioned(
-                          left: centerOffset +
-                              _timelineSnapFrame! /
-                                  _durationFrames *
-                                  scaleWidth -
-                              0.35,
-                          top: 0,
-                          bottom: 0,
-                          child: IgnorePointer(
-                            child: Container(
-                              key: ValueKey(
-                                'timeline-snap-guide-${track.id}',
-                              ),
-                              width: 0.7,
-                              color: const Color(0xFFE8FCFF),
-                            ),
-                          ),
-                        ),
                       ...track.transitions.map((transition) {
                         final fromClip = track.clips
                             .where((clip) => clip.id == transition.fromClipId)
