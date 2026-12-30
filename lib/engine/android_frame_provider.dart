@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -110,23 +109,27 @@ class AndroidPlaybackFrameResult {
 
 /// Contract for the persistent sequential decoder used by integrated playback.
 abstract interface class PersistentPlaybackFrameSource {
+  @override
   Future<void> openPlaybackSession({
     required String assetId,
     required String sessionId,
     int startTimeMicroseconds = 0,
   });
 
+  @override
   Future<AndroidPlaybackFrameResult?> nextPlaybackFrame({
     required String sessionId,
     required String requestId,
     required FrameCancellation cancellation,
   });
 
+  @override
   Future<void> seekPlaybackSession({
     required String sessionId,
     required int timeMicroseconds,
   });
 
+  @override
   Future<void> closePlaybackSession(String sessionId);
 }
 
