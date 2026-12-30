@@ -161,6 +161,7 @@ class FrameDecodeQueue {
     work.discarded = true;
     work.removeCancellationListener?.call();
     work.removeCancellationListener = null;
+    work.ticket.cancellation.cancel();
     try {
       work.onDiscarded?.call();
     } catch (_) {
