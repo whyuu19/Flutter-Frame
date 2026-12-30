@@ -39,8 +39,11 @@ class PreviewFrameController extends ChangeNotifier {
 
   /// Frame currently rendered for a clip, preferring the persistent stream
   /// while that clip is owned by the integrated playback controller.
-  DecodedVideoFrame? displayedFrameForClip(String clipId) =>
-      _persistentFrames[clipId] ?? _frames[clipId]?.frame;
+  DecodedVideoFrame? displayedFrameForClip(String clipId) {
+    final persistent = _persistentFrames[clipId];
+    if (persistent != null) return persistent;
+    return frameForClip(clipId)?.frame;
+  }
 
   bool isPersistentPlaybackClip(String clipId) =>
       _persistentPlaybackClipIds.contains(clipId);
@@ -76,6 +79,7 @@ class PreviewFrameController extends ChangeNotifier {
     final previous = _persistentFrames[clipId];
     _persistentFrames[clipId] = frame;
     previous?.dispose();
+    _refreshResidentFrameMetrics();
     notifyListeners();
   }
 
@@ -298,15 +302,24 @@ class PreviewFrameController extends ChangeNotifier {
   }
 
   void _refreshResidentFrameMetrics() {
-    final bytes = _frames.values.fold<int>(
+    final randomAccessBytes = _frames.values.fold<int>(
       0,
       (total, result) => total + result.frame.estimatedBytes,
     );
+    final persistentBytes = _persistentFrames.values.fold<int>(
+      0,
+      (total, frame) => total + frame.estimatedBytes,
+    );
+    final bytes = randomAccessBytes + persistentBytes;
     _metrics.setResidentFrameBytes(bytes);
   }
 
   void _evictFramesToBudget({required String protectedClipId}) {
-    var residentBytes = _frames.values.fold<int>(
+    final persistentBytes = _persistentFrames.values.fold<int>(
+      0,
+      (total, frame) => total + frame.estimatedBytes,
+    );
+    var residentBytes = persistentBytes + _frames.values.fold<int>(
       0,
       (total, result) => total + result.frame.estimatedBytes,
     );
