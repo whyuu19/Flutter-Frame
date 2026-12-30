@@ -1,4 +1,4 @@
-> Status: Phase 1 restart acceptance and Phase 2's user-reported 7/7 device checklist are confirmed passed. Phase 3 remains **OPEN by explicit user direction** and its backlog must be preserved. Phase 4 is **COMPLETE for the agreed single-active-video playback scope**: the user reported 41/41 Xiaomi 12 integrated playback checks passed, CI #381 completed successfully including tests and Debug/Profile APK builds, and the user confirmed closeout. CI runs #382–#384 were intentionally cancelled by the user to conserve usage and are not failures. Optional VFR coverage, directional prefetch, and multi-video overlap are deferred follow-ups. Phase 5 is **ACTIVE — manual device acceptance deferred by user**: the first one-commit domain foundation adds typed clip-local keyframes, deterministic scalar interpolation, a validated effect-graph DAG, schema-v4 persistence, and tests; those tests were added but not run in that commit, and manual APK testing is now explicitly deferred. Phase 5 is not accepted or complete. Phase 6 is **DESIGN READY** after a user-authorized sequencing exception; this commit adds the native-renderer/GPU design only, not native implementation.
+> Status: Phase 1 restart acceptance and Phase 2's user-reported 7/7 device checklist are confirmed passed. Phase 3 remains **OPEN by explicit user direction** and its backlog must be preserved. Phase 4 is **COMPLETE for the agreed single-active-video playback scope**: the user reported 41/41 Xiaomi 12 integrated playback checks passed, CI #381 completed successfully including tests and Debug/Profile APK builds, and the user confirmed closeout. CI runs #382–#384 were intentionally cancelled by the user to conserve usage and are not failures. Optional VFR coverage, directional prefetch, and multi-video overlap are deferred follow-ups. Phase 5 is **ACTIVE — manual device acceptance deferred by user**: the first one-commit domain foundation adds typed clip-local keyframes, deterministic scalar interpolation, a validated effect-graph DAG, schema-v4 persistence, and tests; those tests were added but not run in that commit, and manual APK testing is now explicitly deferred. Phase 5 is not accepted or complete. Phase 6 is **ACTIVE — P6.1 source implementation committed** after a user-authorized sequencing exception. The CMake/NDK template, JNI opaque-handle lifecycle, serialized Kotlin host, CPU reference renderer, and diagnostics boundary are implemented. Host CMake tests passed 1/1 suite; Android Debug/Profile Gradle builds and physical-device validation remain pending. The JPEG Preview path is unchanged; no GPU backend or external texture is enabled.
 > Last updated: 2026-12-31
 
 > **Phase 3 UX repair scope (2026-12-30):** add project name/resolution/FPS setup; replace the stock editor overflow popup; enable direct Preview object selection/transforms; support moving a single split clip into its own track; remove duplicate track drag affordances; clarify Android multi-file import without broad storage permission. Acceptance remains open pending CI and Xiaomi 12 regression.
@@ -19,12 +19,11 @@ There are **9 phases in total: Phase 0–Phase 8**. Completion is based on demon
 | 3 | Editing workspace | **OPEN by user direction — latest APK installed and current checks reported safe; retain backlog and do not close Phase 3** |
 | 4 | Playback and frame scheduling | **COMPLETE — 41/41 Xiaomi 12 integrated single-video acceptance; CI #381 tests + Debug/Profile APK builds passed; documented follow-ups deferred** |
 | 5 | Animation and effect graph | **ACTIVE — initial typed domain foundation committed; manual device acceptance deferred by user; not accepted/complete** |
-| 6 | Native renderer and GPU resource management | **DESIGN READY — technical design committed; native implementation not started** |
+| 6 | Native renderer and GPU resource management | **ACTIVE — P6.1 native host and CPU reference implementation committed; Android NDK build/device validation pending** |
 | 7 | Audio and export pipeline | **Not started** |
 | 8 | Stabilization and performance | **Not started** |
 
-Execution order: Phase 1 and Phase 2 acceptance remain confirmed. Phase 3 stays intentionally OPEN for later editor refinements. Phase 4 is complete for the accepted single-active-video path: Phase 4.7 passed the 41/41 Xiaomi 12 integrated checklist, and CI #381 passed tests plus Debug/Profile APK builds. Optional VFR coverage, directional prefetch, and multi-video overlap are deferred follow-ups, not hidden acceptance claims. Phase 5 remains ACTIVE with a typed deterministic domain foundation; the user deferred manual device testing, so do not claim Phase 5 acceptance or completion. By explicit user direction, Phase 6 design work is allowed to proceed while Phase 5 manual testing is deferred; this scoped exception does not waive Phase 6's own tests or device gates. Do not close Phase 3.
-
+Execution order: Phase 1 and Phase 2 acceptance remain confirmed. Phase 3 stays OPEN by explicit direction. Phase 4 is complete for the accepted single-active-video Xiaomi 12 scope (41/41 device checks; CI #381 tests and Debug/Profile packaging passed), with VFR, directional prefetch, and multi-video overlap deferred. Phase 5 remains ACTIVE and unaccepted because manual device testing was deferred. Phase 6 is ACTIVE at P6.1: native host/JNI/CPU reference source is committed and host CMake tests pass; Android Gradle/NDK Debug/Profile builds and physical-device lifecycle validation remain pending. No later-phase acceptance is implied.
 ## Product north star
 - **Workspace/UX:** CapCut-inspired mobile editing workflow.
 - **Engine:** independently implemented AbsentMotion-inspired architecture: deterministic frame scheduling, scene evaluation, effect dependency graph, GPU resource lifecycle, caching, and separate preview/export policies.
@@ -458,16 +457,16 @@ The design is based on the current code, not on an assumed native renderer:
 
 | Area | Current implementation | Phase 6 implication |
 |---|---|---|
-| Android host | `tool/bootstrap_android.sh` generates the Android host and copies tracked Kotlin templates from `tool/android/`; generated `android/` files are not the source of truth | Keep native/Kotlin templates tracked under `tool/android/` and make bootstrap + CI reproduce the host |
+| Android host | `tool/bootstrap_android.sh` generates the Android host, copies the frame-provider and renderer Kotlin templates, and applies `tool/android/native_renderer.gradle` to enable the tracked CMake target | Keep generated `android/` files out of source control; bootstrap and CI must reproduce the JNI/native build |
 | Platform bridge | `tool/android/MainActivity.kt` registers `AndroidFrameBridge` using a MethodChannel | Extend the control plane without putting pixel payloads on MethodChannel |
 | Video decode | `MediaCodecPlaybackSession` configures a decoder without a render Surface and encodes each output to JPEG | Preserve this path as compatibility fallback while adding an accelerated frame transport |
 | Dart frame ownership | `AndroidEncodedVideoFrame` owns JPEG bytes after the platform-channel response and exposes explicit disposal | Define a separate native/GPU resource handle contract; do not pretend JPEG bytes are GPU textures |
 | Decode scheduling | Android bridge uses one worker, a bounded queue, and bounded playback sessions; the persistent playback controller keeps one pull in flight and at most one pending frame | Keep decode scheduling bounded and independent of the render queue |
 | Stale work protection | Frame requests carry project/session generation and sequence identity with cooperative cancellation | Carry generation/revision identity across the native boundary too |
 | Project model | Integer frame positions and rational frame-rate numerator/denominator are canonical; clips already carry transform, animation tracks, and a declarative effect graph | Native rendering consumes evaluated snapshots; it must not become a second project database |
-| Native renderer | No C++ renderer, JNI renderer binding, GPU resource manager, or Flutter external-texture output currently exists | Phase 6 begins with contracts and a separately testable native bring-up |
+| Native renderer | P6.1 adds a C++ CPU reference renderer, JNI opaque-handle registry, serialized Kotlin lifecycle host, and feature-gated diagnostics; no GPU resource manager or Flutter external-texture output exists | Keep CPU reference rendering separate from production Preview; P6.2 introduces a GPU backend and Flutter texture only after its build/device gates |
 
-The current persistent MediaCodec session is deliberately a pull API and its output remains JPEG. It is not zero-copy and it does not establish GPU rendering throughput. See `tool/android/MediaCodecPlaybackSession.kt`, `tool/android/AndroidFrameBridge.kt`, `lib/engine/android_frame_provider.dart`, and `lib/engine/persistent_preview_playback_controller.dart`.
+The current persistent MediaCodec session is deliberately a pull API and its output remains JPEG. It is not zero-copy and it does not establish GPU rendering throughput. P6.1's CPU renderer is a separate deterministic reference path; it does not yet consume decoded frames or publish Preview pixels. See `tool/android/MediaCodecPlaybackSession.kt`, `tool/android/AndroidFrameBridge.kt`, `lib/engine/android_frame_provider.dart`, and `lib/engine/persistent_preview_playback_controller.dart`.
 
 ## 4. Reference study: patterns to adapt from AbsentMotion
 
@@ -696,12 +695,16 @@ Use structured logs with session/generation/frame IDs. Do not log imported file 
 | Slice | Deliverable | Exit condition |
 |---|---|---|
 | P6.0 — design (this commit) | Contracts, ownership rules, transport plan, backend gates, failure model, acceptance plan | README/roadmap synced; no native implementation claim |
-| P6.1 — native host | Tracked CMake/NDK template, JNI lifecycle wrapper, opaque handle registry, CPU reference renderer, feature-gated diagnostics | Android Debug/Profile builds; lifecycle/handle tests; current JPEG Preview unchanged |
+| P6.1 — native host | **Implemented at source level:** tracked CMake/NDK template, JNI lifecycle wrapper, opaque handle registry, deterministic CPU reference renderer, serialized Kotlin host, diagnostics channel + Dart wrapper, host CMake tests | Host CMake tests pass 1/1 suite; Android Debug/Profile Gradle/NDK builds and device lifecycle checks pending; JPEG Preview unchanged |
 | P6.2 — first GPU backend | Backend interface + first selected backend; Flutter output texture; resize/attach/detach and deterministic scene render | Golden scene matches CPU reference within declared tolerance; stale-frame and surface lifecycle tests pass |
 | P6.3 — decoded-buffer import | HardwareBuffer/ImageReader or equivalent import, PTS/color/crop propagation, fences and explicit producer/consumer ownership | Repeated import/release under playback; no use-after-release; bounded in-flight buffers |
 | P6.4 — resource manager | Runtime budgets, pinned-resource tracking, cache/eviction, memory-pressure trim | Budget/eviction tests; memory callbacks never evict in-flight resources |
 | P6.5 — recovery/fallback | Device self-check, backend health record, bounded retry, context/surface recreation, JPEG compatibility route | Simulated and physical failures recover or report unsupported state without crash loops |
 | P6.6 — device acceptance | Xiaomi 12 plus lower-memory device benchmarks and lifecycle stress | Repeated visual, playback, memory, surface, and recovery checks; limitations recorded |
+
+P6.1 implementation record (2026-12-31): `tool/android/cpp/` now contains a dependency-free CPU RGBA reference renderer, a JNI shared-library entry point, and host-side CMake tests. The JNI registry exposes monotonically allocated opaque IDs rather than native pointers; the Kotlin `NativeRendererHost` serializes create/render/diagnostic/destroy work on one HandlerThread and destroys the handle from Activity teardown. The `com.flutterframe/native_renderer` control channel exposes `runCpuReferenceSelfTest` and `getDiagnostics`; `lib/engine/native_renderer_diagnostics.dart` is the Dart wrapper. The diagnostics only return status/checksum/metadata, never pixel arrays. `tool/bootstrap_android.sh` copies the Kotlin templates and applies the generated app Gradle integration to build the tracked CMake library. Production MediaCodec/JPEG Preview remains unchanged.
+
+Validation record: `bash tool/test_native_renderer.sh` passed 1/1 CTest suite (3 assertions). JNI C++ syntax passed a host JDK-header compile check, and the Kotlin templates passed a local `kotlinc` syntax check with Android/Flutter API stubs. These checks are not substitutes for the generated Android Gradle/NDK Debug/Profile build or physical-device JNI lifecycle tests, which remain pending. No APK or GPU renderer is claimed by this source commit.
 
 Each slice should be vertically testable, but user-requested commit consolidation takes priority where it does not compromise reviewability or correctness.
 
@@ -710,7 +713,8 @@ Each slice should be vertically testable, but user-requested commit consolidatio
 ### Automated
 
 - Pure tests for packet validation, revision/generation rejection, queue coalescing, handle state transitions, resource pin/unpin, budget math, eviction ordering, and backend-selection policy.
-- Native tests for CPU-reference rendering and deterministic scene output.
+- Host CMake tests for deterministic CPU-reference RGBA output, frame identity, and invalid dimensions; the initial P6.1 suite passes 1/1 executable locally.
+- Android instrumentation/integration tests for JNI handle lifecycle remain required; host-side C++ tests do not replace them.
 - Android instrumentation or integration tests for JNI handle lifecycle, surface attach/detach/resize, buffer import/release, and memory-pressure dispatch.
 - CI must build the NDK library for supported ABIs and package Debug/Profile APKs. Keep native build and generated-host bootstrap reproducible.
 
@@ -732,7 +736,7 @@ Do not invent a minimum FPS, latency, memory ceiling, or temperature threshold b
 - Exact Flutter external-texture API depends on the SDK generated by `flutter create`; verify its lifecycle and surface callbacks before implementing the adapter.
 - Skia versus direct GLES/Vulkan remains a measured engineering choice; the contract must not expose a backend-specific API.
 - HardwareBuffer import support varies by Android version, format, color metadata, and GPU driver; keep a bounded copy/compatibility path.
-- NDK/CMake versions and ABI set must be pinned in the bootstrap and CI only after the first reproducible native build.
+- CMake 3.22.1 is declared by the Android native-build template; the generated Flutter `ndkVersion`, NDK installation, supported ABI set, and full Gradle integration still require verification by the Android CI build.
 - Phase 5 typed effect graph is currently declarative data. Phase 6 must not treat it as an executable GPU graph until node schemas, property bindings, and evaluator contracts are finalized.
 - Full export rendering is intentionally deferred to Phase 7.
 

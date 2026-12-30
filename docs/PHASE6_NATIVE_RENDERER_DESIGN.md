@@ -1,6 +1,6 @@
 # Phase 6 — Native Renderer and GPU Resource Management
 
-> **Status: DESIGN READY — architecture and implementation gates only.** This document is the Phase 6 design commit. Native C++ code, JNI integration, GPU backend dependencies, production Preview switching, and device acceptance have **not** been implemented or claimed.
+> **Status: P6.1 SOURCE IMPLEMENTED — Android build and device validation pending.** The architecture and implementation gates remain binding. P6.1 adds the CMake/NDK template, JNI opaque-handle registry, serialized Kotlin host, deterministic CPU reference renderer, and diagnostics boundary. No GPU backend, decoded-buffer import, Flutter external texture, production Preview switch, or device acceptance is implemented or claimed.
 > **Authorized sequencing exception (2026-12-31):** the user explicitly deferred Phase 5 manual device testing and authorized Phase 6 work to proceed. Phase 5 remains ACTIVE and unaccepted; this is not a claim that Phase 5 is complete.
 > **Reference snapshot:** `Comett1225/AbsentMotion` main at `fc2979a24146d6b07f7b7c732e9f03b813ad5c77`, inspected read-only on 2026-12-31.
 
@@ -38,16 +38,16 @@ The design is based on the current code, not on an assumed native renderer:
 
 | Area | Current implementation | Phase 6 implication |
 |---|---|---|
-| Android host | `tool/bootstrap_android.sh` generates the Android host and copies tracked Kotlin templates from `tool/android/`; generated `android/` files are not the source of truth | Keep native/Kotlin templates tracked under `tool/android/` and make bootstrap + CI reproduce the host |
+| Android host | `tool/bootstrap_android.sh` generates the Android host, copies the frame-provider and native-renderer Kotlin templates, and applies `tool/android/native_renderer.gradle` to enable the tracked CMake target | Keep generated `android/` files out of source control; bootstrap and CI must reproduce the JNI/native build |
 | Platform bridge | `tool/android/MainActivity.kt` registers `AndroidFrameBridge` using a MethodChannel | Extend the control plane without putting pixel payloads on MethodChannel |
 | Video decode | `MediaCodecPlaybackSession` configures a decoder without a render Surface and encodes each output to JPEG | Preserve this path as compatibility fallback while adding an accelerated frame transport |
 | Dart frame ownership | `AndroidEncodedVideoFrame` owns JPEG bytes after the platform-channel response and exposes explicit disposal | Define a separate native/GPU resource handle contract; do not pretend JPEG bytes are GPU textures |
 | Decode scheduling | Android bridge uses one worker, a bounded queue, and bounded playback sessions; the persistent playback controller keeps one pull in flight and at most one pending frame | Keep decode scheduling bounded and independent of the render queue |
 | Stale work protection | Frame requests carry project/session generation and sequence identity with cooperative cancellation | Carry generation/revision identity across the native boundary too |
 | Project model | Integer frame positions and rational frame-rate numerator/denominator are canonical; clips already carry transform, animation tracks, and a declarative effect graph | Native rendering consumes evaluated snapshots; it must not become a second project database |
-| Native renderer | No C++ renderer, JNI renderer binding, GPU resource manager, or Flutter external-texture output currently exists | Phase 6 begins with contracts and a separately testable native bring-up |
+| Native renderer | P6.1 adds a C++ CPU reference renderer, JNI opaque-handle registry, serialized Kotlin lifecycle host, and diagnostics bridge; GPU resource manager and Flutter external-texture output do not exist | Keep CPU reference rendering separate from production Preview; P6.2 introduces GPU/texture only after its build/device gates |
 
-The current persistent MediaCodec session is deliberately a pull API and its output remains JPEG. It is not zero-copy and it does not establish GPU rendering throughput. See `tool/android/MediaCodecPlaybackSession.kt`, `tool/android/AndroidFrameBridge.kt`, `lib/engine/android_frame_provider.dart`, and `lib/engine/persistent_preview_playback_controller.dart`.
+The current persistent MediaCodec session is deliberately a pull API and its output remains JPEG. It is not zero-copy and it does not establish GPU rendering throughput. P6.1's CPU reference renderer is a separate deterministic path; it does not consume decoded frames or publish Preview pixels. See `tool/android/MediaCodecPlaybackSession.kt`, `tool/android/AndroidFrameBridge.kt`, `lib/engine/android_frame_provider.dart`, and `lib/engine/persistent_preview_playback_controller.dart`.
 
 ## 4. Reference study: patterns to adapt from AbsentMotion
 
@@ -276,7 +276,7 @@ Use structured logs with session/generation/frame IDs. Do not log imported file 
 | Slice | Deliverable | Exit condition |
 |---|---|---|
 | P6.0 — design (this commit) | Contracts, ownership rules, transport plan, backend gates, failure model, acceptance plan | README/roadmap synced; no native implementation claim |
-| P6.1 — native host | Tracked CMake/NDK template, JNI lifecycle wrapper, opaque handle registry, CPU reference renderer, feature-gated diagnostics | Android Debug/Profile builds; lifecycle/handle tests; current JPEG Preview unchanged |
+| P6.1 — native host | **Implemented at source level:** tracked CMake/NDK template, JNI lifecycle wrapper, opaque handle registry, deterministic CPU reference renderer, serialized Kotlin host, diagnostics channel + Dart wrapper, host CMake tests | Host CMake tests pass 1/1 suite; Android Debug/Profile Gradle/NDK builds and device lifecycle checks pending; JPEG Preview unchanged |
 | P6.2 — first GPU backend | Backend interface + first selected backend; Flutter output texture; resize/attach/detach and deterministic scene render | Golden scene matches CPU reference within declared tolerance; stale-frame and surface lifecycle tests pass |
 | P6.3 — decoded-buffer import | HardwareBuffer/ImageReader or equivalent import, PTS/color/crop propagation, fences and explicit producer/consumer ownership | Repeated import/release under playback; no use-after-release; bounded in-flight buffers |
 | P6.4 — resource manager | Runtime budgets, pinned-resource tracking, cache/eviction, memory-pressure trim | Budget/eviction tests; memory callbacks never evict in-flight resources |
@@ -290,7 +290,8 @@ Each slice should be vertically testable, but user-requested commit consolidatio
 ### Automated
 
 - Pure tests for packet validation, revision/generation rejection, queue coalescing, handle state transitions, resource pin/unpin, budget math, eviction ordering, and backend-selection policy.
-- Native tests for CPU-reference rendering and deterministic scene output.
+- Host CMake tests for deterministic CPU-reference RGBA output, frame identity, and invalid dimensions; the initial P6.1 suite passes 1/1 executable locally.
+- Android instrumentation/integration tests for JNI handle lifecycle remain required; host-side C++ tests do not replace them.
 - Android instrumentation or integration tests for JNI handle lifecycle, surface attach/detach/resize, buffer import/release, and memory-pressure dispatch.
 - CI must build the NDK library for supported ABIs and package Debug/Profile APKs. Keep native build and generated-host bootstrap reproducible.
 
@@ -312,7 +313,7 @@ Do not invent a minimum FPS, latency, memory ceiling, or temperature threshold b
 - Exact Flutter external-texture API depends on the SDK generated by `flutter create`; verify its lifecycle and surface callbacks before implementing the adapter.
 - Skia versus direct GLES/Vulkan remains a measured engineering choice; the contract must not expose a backend-specific API.
 - HardwareBuffer import support varies by Android version, format, color metadata, and GPU driver; keep a bounded copy/compatibility path.
-- NDK/CMake versions and ABI set must be pinned in the bootstrap and CI only after the first reproducible native build.
+- CMake 3.22.1 is declared by the Android native-build template; the generated Flutter `ndkVersion`, NDK installation, supported ABI set, and full Gradle integration still require verification by the Android CI build.
 - Phase 5 typed effect graph is currently declarative data. Phase 6 must not treat it as an executable GPU graph until node schemas, property bindings, and evaluator contracts are finalized.
 - Full export rendering is intentionally deferred to Phase 7.
 
@@ -326,3 +327,28 @@ Do not invent a minimum FPS, latency, memory ceiling, or temperature threshold b
 - [Flutter-Frame Android bootstrap](../tool/bootstrap_android.sh)
 - [Flutter-Frame Android bridge](../tool/android/AndroidFrameBridge.kt)
 - [Flutter-Frame persistent playback controller](../lib/engine/persistent_preview_playback_controller.dart)
+
+
+## 18. P6.1 implementation record — 2026-12-31
+
+### Delivered source
+
+- `tool/android/cpp/cpu_reference_renderer.h/.cpp` implements a deterministic bounded RGBA8888 CPU reference frame compositor. It deliberately renders a simple test marker and returns a stable checksum; it is not a production effect renderer.
+- `tool/android/cpp/native_renderer_jni.cpp` exposes create/destroy/render/diagnostic/version calls through JNI. The native registry returns monotonically allocated opaque IDs, validates every lookup, and stores shared engine state behind a registry mutex; raw native pointers are never exposed to Kotlin.
+- `tool/android/NativeRendererJni.kt`, `NativeRendererHost.kt`, and `NativeRendererControlBridge.kt` establish the JNI declarations, single HandlerThread lifecycle owner, and low-frequency diagnostic channel.
+- `lib/engine/native_renderer_diagnostics.dart` exposes the native CPU self-test and diagnostics to Dart without transferring pixel arrays. Unit tests cover method routing and empty-response handling.
+- `tool/android/native_renderer.gradle` and `tool/bootstrap_android.sh` integrate the tracked CMake target into the generated Android app. `tool/test_native_renderer.sh` builds and runs the dependency-free host tests.
+
+### Explicit non-goals / not yet delivered
+
+- Production Preview continues to use MediaCodec/JPEG. The P6.1 CPU output is diagnostic/test data and is not sent over MethodChannel.
+- No OpenGL ES/Vulkan/Skia backend, Flutter external texture, HardwareBuffer import, GPU resource manager, fence, cache policy, or device-loss recovery is included.
+- No Debug/Profile APK or physical-device test is claimed from this commit. Android Gradle/NDK integration, JNI lifecycle on device, and Activity teardown/recreation are the next acceptance checks.
+
+### Validation evidence
+
+- `bash tool/test_native_renderer.sh`: passed 1/1 CTest suite (3 assertions: repeatability, frame identity, invalid dimensions).
+- JNI C++ source passed a host JDK JNI-header syntax check with warnings treated as errors.
+- Kotlin renderer templates and MainActivity passed a local `kotlinc` syntax check using minimal Android/Flutter API stubs. This checks Kotlin syntax and call shapes only; it is not an Android Gradle build.
+
+The next implementation slice is P6.2 only after the Android build is reproducible: select the first backend based on target-device evidence, then add the Flutter output texture adapter without disturbing the JPEG fallback.

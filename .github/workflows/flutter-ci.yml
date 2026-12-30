@@ -26,6 +26,9 @@ jobs:
       - name: Generate Android platform scaffold
         run: bash tool/bootstrap_android.sh
 
+      - name: Test native CPU reference renderer
+        run: bash tool/test_native_renderer.sh
+
       - name: Show Flutter version
         run: flutter --version
 

@@ -89,6 +89,7 @@ The architecture is the foundation underneath the experience:
 
 ## Direction-change log
 
+- **2026-12-31 — Phase 6.1 native host foundation implemented:** added a tracked CMake/NDK library template, a deterministic C++ CPU reference renderer, JNI opaque-handle registry, serialized Kotlin lifecycle host, and feature-gated diagnostics control channel with a Dart wrapper. The production JPEG Preview path is unchanged; no GPU backend, external texture, decoded-buffer import, or production renderer switch is included. Host CMake tests passed 1/1 suite (3 assertions); Kotlin source syntax and JNI C++ syntax were checked locally, but Android Gradle/NDK Debug/Profile builds and physical-device lifecycle validation remain pending. Phase 6 is ACTIVE at P6.1; Phase 5 remains ACTIVE/unaccepted and Phase 3 remains OPEN.
 - **2026-12-31 — Phase 6 design authorized; Phase 5 manual device tests deferred:** the user chose to skip the current manual Phase 5 device checklist for now and authorized Phase 6 planning. Phase 5 remains ACTIVE and is not marked accepted or complete. A fresh read-only AbsentMotion source audit and Flutter-Frame baseline inspection produced [docs/PHASE6_NATIVE_RENDERER_DESIGN.md](docs/PHASE6_NATIVE_RENDERER_DESIGN.md). This one-commit change updates design documentation only: no C++/JNI renderer, GPU dependency, native backend, or production Preview switch is included. Phase 3 remains OPEN.
 
 - **2026-12-31 — Phase 4 closed; Phase 5 opened in one commit:** the user confirmed the CI/build closeout after 41/41 Xiaomi 12 integrated playback acceptance. CI run #381 completed successfully, including tests and Debug/Profile APK build steps. Later documentation-sync runs #382–#384 were intentionally cancelled by the user to conserve usage; they are not CI failures. Phase 4 is complete for the tested single-active-video scope. Optional VFR coverage, directional prefetch, and multi-video overlap remain explicitly deferred. Phase 5 starts with typed clip-local keyframes, deterministic scalar interpolation, a validated effect-graph DAG, schema-v4 persistence, and domain tests. This commit skips CI intentionally to conserve usage; tests are added but not claimed as run. Phase 3 remains open.
@@ -223,7 +224,7 @@ Terminology: a **track** is the horizontal lane; a **clip** is the media/object 
 
 ## Strict phase-by-phase execution policy
 
-**The project must follow the roadmap phases in order. Do not start implementation work belonging to a later phase while the current phase is still open.** A later-phase feature request is recorded as backlog unless it is required to complete or validate the current phase.
+**The project normally follows the roadmap phases in order. A scoped exception is active: the user deferred Phase 5 manual device testing and explicitly authorized Phase 6 to proceed. Phase 5 remains ACTIVE and unaccepted while Phase 6 implementation proceeds; this does not waive any Phase 6 build, test, or device gates. Phase 3 remains OPEN.
 
 For every phase:
 1. Review its documented scope, dependencies, and exit criteria before implementation.
@@ -234,8 +235,7 @@ For every phase:
 6. Update this README and `docs/ROADMAP.md` with evidence and remaining gaps.
 7. Advance only after every exit criterion for the active phase is demonstrated. CI success alone does not replace device acceptance.
 
-Current execution gate: Phase 1 and Phase 2 acceptance are confirmed. Phase 3 remains open by explicit user direction: the latest APK is installed and the user reports the current checks are safe, but Phase 3 is not being closed and may be revisited for later editor work. Phase 4 is active: 4.1 scheduler/contracts, 4.2b PTS-aware MediaCodec extraction, 4.3 seek/scrub Preview, 4.4 bounded queue/cache, and 4.5 baseline Xiaomi 12 editor regression have passed their recorded gates. A Debug/Profile-only persistent-decoder diagnostic sheet is now implemented; CI for this implementation is pending. The sheet is not evidence of device playback yet: sequential MediaCodec output, measured sustained FPS/cadence, latency, cancellation/EOS and lifecycle cleanup still need physical-device verification. The JPEG-over-MethodChannel transport remains a potential bottleneck. Production Editor Play remains disabled.
-
+Current execution gate: Phase 1 and Phase 2 acceptance are confirmed. Phase 3 remains OPEN by explicit user direction. Phase 4 is COMPLETE for the agreed single-active-video playback scope (41/41 user-reported Xiaomi 12 checks; CI #381 tests and Debug/Profile APK builds passed); optional VFR coverage, directional prefetch, and multi-video overlap remain deferred. Phase 5 is ACTIVE and unaccepted: its typed keyframe/effect-graph foundation is committed, but manual device acceptance was deferred. Phase 6 is ACTIVE at P6.1: the native host, JNI handle registry, CPU reference renderer, build template, and diagnostics boundary are now in source. Host CMake tests pass 1/1 suite; Android Gradle/NDK Debug/Profile builds and physical-device lifecycle checks remain pending. The JPEG Preview path remains unchanged; no GPU backend or external texture is active.
 ## Current phase
 
 **Phase 0 — Build foundation:** complete. CI format/analyze/test/debug APK/artifact flow is in place.
@@ -246,11 +246,15 @@ Current execution gate: Phase 1 and Phase 2 acceptance are confirmed. Phase 3 re
 
 **Phase 1 — Project model and timebase:** implementation complete; target-device persistence acceptance is confirmed by the user. The user reports saving project/media state, force-stopping the app, relaunching it, and verifying the project and imported media remained available.
 
-**Next execution gate:** Phase 1 and Phase 2 device acceptance are confirmed. Phase 3 refinement is authorized to proceed despite the manually cancelled CI run #75; that run is neither a pass nor a code failure. Keep CI status explicit and do not treat cancellation as green. Keep all existing Phase 3 work and its UX backlog intact. Imported-media playback, real decoding, native rendering, effects, keyframes, audio mixing, and export remain later-phase work. Broad shared-storage permissions remain intentionally avoided.
+**Next execution gate:** validate the P6.1 native host through Android Debug/Profile builds, JNI handle lifecycle checks, and the device diagnostic channel. Keep Phase 3 OPEN, Phase 5 ACTIVE/unaccepted, and the current JPEG Preview path intact until the relevant Phase 6 accelerated-rendering gates pass.
 
 **Phase 3 — Editing workspace:** **OPEN — intentionally not closed.** The user installed the latest APK and reports the current tests are safe, but explicitly wants Phase 3 kept available because more editor revisions will follow. Preserve its accepted work and the open Timeline/Preview backlog; future changes may return to this phase.
 
-**Phase 4 — Playback and frame scheduling:** **ACTIVE — 4.1–4.6 accepted at their recorded boundaries; 4.7 integrated presentation is under implementation and verification.** The persistent MediaCodec session is now connected to the existing rational-FPS scheduler and Preview frame owner through a bounded one-pull/one-pending-frame controller. A Debug/Profile-only test sheet reports decoder pull FPS, Preview post-frame publication FPS, PTS gaps, late/dropped/out-of-order frames, and pull latency; it also supports same-session +1 second seek. CI and Xiaomi 12 acceptance for this integrated path are pending. Preview publication FPS is not physical panel scanout FPS. Editor Play remains disabled. See [Phase 4 playback design](docs/PHASE4_PLAYBACK_DESIGN.md).
+**Phase 4 — Playback and frame scheduling:** **COMPLETE for the agreed single-active-video scope.** The user reported 41/41 Xiaomi 12 integrated playback checks passed, and CI #381 passed tests plus Debug/Profile APK builds. Optional VFR coverage, directional prefetch, and multi-video overlap remain deferred follow-ups. See [Phase 4 playback design](docs/PHASE4_PLAYBACK_DESIGN.md).
+
+**Phase 5 — Animation and effect graph:** **ACTIVE — not accepted or complete.** The typed clip-local keyframe and effect-graph domain foundation is committed; manual APK/device testing was explicitly deferred.
+
+**Phase 6 — Native renderer and GPU resource management:** **ACTIVE — P6.1 source implementation committed.** The CPU reference renderer, JNI opaque handles, serialized Kotlin host, and diagnostics bridge are present. Android Debug/Profile NDK builds and device validation remain pending; production Preview still uses JPEG.
 
 ## Initial architecture
 
@@ -271,6 +275,9 @@ flutter pub get
 flutter analyze
 flutter test
 flutter run
+
+# Optional host-side C++ reference-renderer tests
+bash tool/test_native_renderer.sh
 ```
 
 ## Roadmap
@@ -298,14 +305,13 @@ Flutter-Frame has **9 phases total (Phase 0 through Phase 8)**:
 | 1 | Project model and timebase | Implementation and target-device restart acceptance passed |
 | 2 | Media library and import | Device checklist 7/7 passed, including confirmed force-stop/relaunch persistence |
 | 3 | CapCut-inspired editing workspace | Reopened — free clip dragging and free Timeline scrubbing across category lanes; all Timeline magnets removed; CI/device checks pending |
-| 4 | Playback and frame scheduling | Active — 4.1–4.2b accepted; 4.3 blocked by 2 device failures; diagnostics/CI #185 pending |
-| 5 | Animation and effect graph | Not started |
-| 6 | Native renderer and GPU resource management | Not started |
+| 4 | Playback and frame scheduling | Complete for agreed single-active-video scope — 41/41 Xiaomi 12 checks; CI #381 tests + Debug/Profile APK builds passed; optional follow-ups deferred |
+| 5 | Animation and effect graph | Active — typed domain foundation committed; manual device acceptance deferred; not accepted/complete |
+| 6 | Native renderer and GPU resource management | Active — P6.1 native host + CPU reference renderer committed; Android build/device validation pending |
 | 7 | Audio and export pipeline | Not started |
 | 8 | Stabilization and performance | Not started |
 
-**Current execution order:** Phase 3 is reopened for the corrected Timeline layout: Main Video is the top row at 47px, category lanes follow beneath a dedicated divider at 33px, and Timeline row order remains separate from Preview compositing (Main Video is still painted first as the bottom/background layer). The active Timeline behavior is fully non-magnetic: clips follow the pointer, and the fixed playhead follows the scroll position without snapping to clip edges, ruler ticks, or neighbouring clips. Same-lane overlap safety and project-duration boundaries remain enforced. Pointer tracking uses global coordinates across lane rebuilds/reparenting, and the horizontal drag axis locks after a 2px slop instead of the previous 12px dead zone. Preview center alignment remains a separate 5 logical-pixel behavior. Phase 4 remains gated behind Phase 3 Timeline and Preview acceptance. Phase 4.1–4.2b are accepted at their recorded gates; 4.2b passed 19/20 user-reported Android checks with no bug notes. VFR remains optional pending coverage. Phase 4.3 presents decoded video and imported images during seek/scrub, and Phase 4.4 adds bounded queue/cache work; persistent-session diagnostics and continuous playback remain open. Editor Play remains disabled until continuous playback is verified. See [the full roadmap](docs/ROADMAP.md) and [Phase 4 playback design](docs/PHASE4_PLAYBACK_DESIGN.md).
-
+**Current execution order:** Phase 3 remains OPEN by explicit direction; retain the corrected non-magnetic Timeline behavior and its refinement backlog. Phase 4 is complete for the accepted single-active-video Xiaomi 12 scope. Phase 5 remains ACTIVE/unaccepted with manual device testing deferred. Phase 6 is ACTIVE at P6.1: CMake/NDK bootstrap integration, JNI opaque-handle lifecycle, CPU reference rendering, and diagnostics control are implemented in source. The host-side native suite passed 1/1; Android Gradle/NDK Debug/Profile builds and physical-device validation are still required. The current JPEG Preview route remains the compatibility path; no GPU or Flutter external texture output is enabled.
 ### Non-magnetic Timeline interaction — 2026-12-31
 
 - Keep the fixed center playhead directly beneath the Keyframe control and preserve existing ruler tick geometry.

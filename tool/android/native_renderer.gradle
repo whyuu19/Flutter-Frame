@@ -1,0 +1,25 @@
+// Applied by tool/bootstrap_android.sh after Flutter generates android/app.
+// Keep the native source of truth under tool/android/cpp/.
+def nativeRendererCmake = new File(
+    rootProject.projectDir,
+    "../tool/android/cpp/CMakeLists.txt"
+)
+if (!nativeRendererCmake.isFile()) {
+    throw new GradleException("Flutter-Frame native renderer CMakeLists.txt is missing: " + nativeRendererCmake)
+}
+
+android {
+    externalNativeBuild {
+        cmake {
+            path nativeRendererCmake
+            version "3.22.1"
+        }
+    }
+    defaultConfig {
+        externalNativeBuild {
+            cmake {
+                cppFlags "-std=c++17 -Wall -Wextra -Wpedantic"
+            }
+        }
+    }
+}
