@@ -800,11 +800,11 @@ void main() {
   );
 
   testWidgets(
-    'timeline scrubbing snaps the fixed playhead to a clip boundary',
+    'timeline scrubbing follows the requested position without clip-edge snapping',
     (tester) async {
       const project = EditorProject(
-        id: 'playhead-clip-edge-magnet',
-        name: 'Playhead clip edge magnet',
+        id: 'playhead-free-scrub',
+        name: 'Playhead free scrub',
         width: 1920,
         height: 1080,
         frameRateNumerator: 30,
@@ -845,22 +845,25 @@ void main() {
         of: find.byKey(const ValueKey('timeline-ruler-scroll')),
         matching: find.byType(Scrollable),
       ).first;
-      final distanceToEdge =
+      final initialGap =
           tester.getRect(clip).left - tester.getRect(playhead).center.dx;
-      expect(distanceToEdge, greaterThan(12));
+      expect(initialGap, greaterThan(12));
 
+      // Stop three logical pixels before the clip edge. A magnetic playhead
+      // would jump the remaining gap to zero; free scrubbing must preserve it.
+      const requestedGap = 3.0;
+      final totalDrag = initialGap - requestedGap;
       final gesture = await tester.startGesture(tester.getRect(ruler).center);
       for (var i = 0; i < 4; i++) {
-        await gesture.moveBy(Offset(-distanceToEdge / 4, 0));
+        await gesture.moveBy(Offset(-totalDrag / 4, 0));
         await tester.pump(const Duration(milliseconds: 250));
       }
       await gesture.up();
       await tester.pumpAndSettle();
 
-      expect(
-        tester.getRect(clip).left,
-        closeTo(tester.getRect(playhead).center.dx, 1.0),
-      );
+      final finalGap =
+          tester.getRect(clip).left - tester.getRect(playhead).center.dx;
+      expect(finalGap, closeTo(requestedGap, 1.0));
     },
   );
 
