@@ -1116,6 +1116,17 @@ class _EditorScreenState extends State<EditorScreen>
     }
   }
 
+  void _finishClipDragAndFocus() {
+    _finishClipDrag();
+    final selectedTrack = _findTrack(_selectedTrackId);
+    if (selectedTrack != null) {
+      _focusTimelineCategory(
+        _timelineCategoryForTrack(selectedTrack),
+        trackId: selectedTrack.id,
+      );
+    }
+  }
+
   void _trimClipStartDuringDrag(
     String trackId,
     String clipId,
@@ -4120,14 +4131,22 @@ class _EditorScreenState extends State<EditorScreen>
                                   key: GlobalObjectKey('timeline-clip-gesture-${clip.id}'),
                                   onTap: () => _selectClip(track.id, clip.id),
                                   onLongPressStart: (_) {
-                                    _selectClip(track.id, clip.id);
+                                    // Begin the drag before rebuilding the
+                                    // selected clip. Keep the overview lane
+                                    // order stable until the gesture ends.
                                     _beginClipDrag(
                                       trackId: track.id,
                                       clipId: clip.id,
                                     );
+                                    setState(() {
+                                      _selectedTrackId = track.id;
+                                      _selectedClipId = clip.id;
+                                      _activeTool = 'Transform';
+                                    });
                                   },
-                                  onLongPressEnd: (_) => _finishClipDrag(),
-                                  onLongPressCancel: _finishClipDrag,
+                                  onLongPressEnd: (_) =>
+                                      _finishClipDragAndFocus(),
+                                  onLongPressCancel: _finishClipDragAndFocus,
                                   child: Container(
                                     key: ValueKey('timeline-clip-${clip.id}'),
                                     alignment: Alignment.centerLeft,
