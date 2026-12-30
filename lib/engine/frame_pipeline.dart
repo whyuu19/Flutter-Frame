@@ -10,6 +10,7 @@ class FrameRequest {
     required this.sourceFrame,
     required this.sessionGeneration,
     required this.sequence,
+    this.sourceTimeMicroseconds,
   });
 
   final String projectId;
@@ -21,6 +22,9 @@ class FrameRequest {
 
   /// Increases whenever a newer request replaces work for the same clip.
   final int sequence;
+
+  /// Source presentation time for VFR-aware requests when resolved upstream.
+  final int? sourceTimeMicroseconds;
 
   String get streamId => clipId;
 }
@@ -85,6 +89,7 @@ class FrameRequestGate {
     required String assetId,
     required int timelineFrame,
     required int sourceFrame,
+    int? sourceTimeMicroseconds,
   }) {
     _ensureOpen();
     final projectId = _projectId;
@@ -94,7 +99,8 @@ class FrameRequestGate {
     if (clipId.trim().isEmpty || assetId.trim().isEmpty) {
       throw ArgumentError('Clip and asset IDs must not be empty.');
     }
-    if (timelineFrame < 0 || sourceFrame < 0) {
+    if (timelineFrame < 0 || sourceFrame < 0 ||
+        (sourceTimeMicroseconds != null && sourceTimeMicroseconds < 0)) {
       throw ArgumentError('Frame positions must be non-negative.');
     }
 
@@ -108,6 +114,7 @@ class FrameRequestGate {
         sourceFrame: sourceFrame,
         sessionGeneration: _generation,
         sequence: ++_nextSequence,
+        sourceTimeMicroseconds: sourceTimeMicroseconds,
       ),
       cancellation: FrameCancellation(),
     );
@@ -171,6 +178,10 @@ class FrameRequestGate {
 /// once after presentation or rejection.
 abstract interface class DecodedVideoFrame {
   int get presentationTimeMicroseconds;
+
+  /// False when the platform can only report the requested/estimated time.
+  bool get hasExactPresentationTimestamp;
+
   int get estimatedBytes;
   void dispose();
 }

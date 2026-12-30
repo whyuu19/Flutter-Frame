@@ -182,7 +182,7 @@ For every phase:
 6. Update this README and `docs/ROADMAP.md` with evidence and remaining gaps.
 7. Advance only after every exit criterion for the active phase is demonstrated. CI success alone does not replace device acceptance.
 
-Current execution gate: Phase 1 and Phase 2 acceptance are confirmed. Phase 3 passed its current checkpoint (CI #154); it is not final/permanently closed and may be reopened for later regressions or acceptance findings. Phase 4 is active at 4.1 deterministic scheduler/contracts. The Editor Play button remains disabled until real frame decoding and Preview integration are implemented and verified.
+Current execution gate: Phase 1 and Phase 2 acceptance are confirmed. Phase 3 passed its current checkpoint (CI #154); it is not final/permanently closed and may be reopened for later regressions or acceptance findings. Phase 4.1 passed the automated/build gate and the user-reported Android checklist 23/23. Phase 4.2 is active with a first Android frame-extraction adapter using MediaMetadataRetriever; its returned timestamp is explicitly approximate. PTS-exact MediaCodec decoding and Preview integration remain pending, so the Editor Play button stays disabled.
 
 ## Current phase
 
@@ -246,13 +246,13 @@ Flutter-Frame has **9 phases total (Phase 0 through Phase 8)**:
 | 1 | Project model and timebase | Implementation and target-device restart acceptance passed |
 | 2 | Media library and import | Device checklist 7/7 passed, including confirmed force-stop/relaunch persistence |
 | 3 | CapCut-inspired editing workspace | Current checkpoint passed; not final, may reopen |
-| 4 | Playback and frame scheduling | Active — AbsentMotion study complete; implementing 4.1 scheduler/contracts |
+| 4 | Playback and frame scheduling | Active — 4.1 accepted; 4.2a Android frame-extraction adapter implemented; CI/device validation pending |
 | 5 | Animation and effect graph | Not started |
 | 6 | Native renderer and GPU resource management | Not started |
 | 7 | Audio and export pipeline | Not started |
 | 8 | Stabilization and performance | Not started |
 
-**Current execution order:** Phase 3 passed its current checkpoint, not final; reopen it only when later regression or acceptance evidence requires fixes. Phase 4.1 scheduler/contracts are implemented. CI #155 passed format, static analysis, and unit tests; Debug APK build was still running at the latest check, and Profile APK packaging had not yet started. See [CI #155](https://github.com/whyuu19/Flutter-Frame/actions/runs/52704886981), [the full roadmap](docs/ROADMAP.md), and [Phase 4 playback design](docs/PHASE4_PLAYBACK_DESIGN.md).
+**Current execution order:** Phase 3 passed its current checkpoint, not final; reopen it only when later regression or acceptance evidence requires fixes. Phase 4.1 is accepted: CI #155 and documentation-triggered run #156 completed format, analysis, tests, Debug/Profile APK builds, and artifact uploads; the user-reported physical-device checklist passed 23/23. Phase 4.2 is now active. Its first Android extraction adapter is committed, but the new code still needs CI and real-device validation; the adapter reports approximate timestamps and is not playback-ready. See [CI #155](https://github.com/whyuu19/Flutter-Frame/actions/runs/52704886981), [CI #156](https://github.com/whyuu19/Flutter-Frame/actions/runs/52705250635), [the full roadmap](docs/ROADMAP.md), and [Phase 4 playback design](docs/PHASE4_PLAYBACK_DESIGN.md).
 
 ### Current keyboard responsiveness investigation
 

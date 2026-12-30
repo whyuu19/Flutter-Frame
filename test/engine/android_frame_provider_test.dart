@@ -1,0 +1,176 @@
+import 'dart:typed_data';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_frame/engine/android_frame_provider.dart';
+import 'package:flutter_frame/engine/frame_pipeline.dart';
+
+class _FakeChannel implements AndroidFrameChannel {
+  final List<String> methods = <String>[];
+  final List<Map<String, Object?>?> arguments = <Map<String, Object?>?>[];
+
+  @override
+  Future<Map<Object?, Object?>?> invokeMapMethod(
+    String method, [
+    Map<String, Object?>? arguments,
+  ]) async {
+    methods.add(method);
+    this.arguments.add(arguments);
+    if (method == 'openAsset') {
+      return <Object?, Object?>{
+        'durationUs': 4000000,
+        'sourceWidth': 1920,
+        'sourceHeight': 1080,
+        'rotationDegrees': 0,
+      };
+    }
+    if (method == 'decodeFrame') {
+      return <Object?, Object?>{
+        'bytes': Uint8List.fromList(<int>[1, 2, 3, 4]),
+        'timestampUs': arguments?['timeUs'],
+        'timestampIsExact': false,
+        'width': 640,
+        'height': 360,
+      };
+    }
+    return null;
+  }
+
+  @override
+  Future<Object?> invokeMethod(
+    String method, [
+    Map<String, Object?>? arguments,
+  ]) async {
+    methods.add(method);
+    this.arguments.add(arguments);
+    return true;
+  }
+}
+
+FrameTicket _ticket(
+  FrameRequestGate gate, {
+  required String clipId,
+  required int timeUs,
+}) => gate.issue(
+  clipId: clipId,
+  assetId: 'asset-1',
+  timelineFrame: 12,
+  sourceFrame: 24,
+  sourceTimeMicroseconds: timeUs,
+);
+
+void main() {
+  group('AndroidFrameProvider', () {
+    test(
+      'opens each asset once and requests the ticket source timestamp',
+      () async {
+        final channel = _FakeChannel();
+        final provider = AndroidFrameProvider(
+          sourceResolver: const MapAndroidFrameSourceResolver({
+            'asset-1': AndroidFrameSource(path: '/app/media/source.mp4'),
+          }),
+          channel: channel,
+        );
+        final gate = FrameRequestGate()..beginSession('project-1');
+
+        final first = await provider.decode(
+          _ticket(gate, clipId: 'clip-1', timeUs: 800000),
+        );
+        final second = await provider.decode(
+          _ticket(gate, clipId: 'clip-2', timeUs: 1200000),
+        );
+
+        expect(
+          channel.methods,
+          <String>['openAsset', 'decodeFrame', 'decodeFrame'],
+        );
+        expect(channel.arguments[1]?['timeUs'], 800000);
+        expect(channel.arguments[2]?['timeUs'], 1200000);
+
+        final frame = first!.frame as AndroidEncodedVideoFrame;
+        expect(frame.width, 640);
+        expect(frame.height, 360);
+        expect(frame.hasExactPresentationTimestamp, isFalse);
+        expect(frame.estimatedBytes, 640 * 360 * 4);
+        expect(frame.encodedBytes, Uint8List.fromList(<int>[1, 2, 3, 4]));
+
+        first.dispose();
+        second!.dispose();
+        expect(() => frame.encodedBytes, throwsStateError);
+
+        await provider.dispose();
+        expect(channel.methods.last, 'closeAsset');
+      },
+    );
+
+    test('returns null without platform work when ticket is cancelled', () async {
+      final channel = _FakeChannel();
+      final provider = AndroidFrameProvider(
+        sourceResolver: const MapAndroidFrameSourceResolver({
+          'asset-1': AndroidFrameSource(path: '/app/media/source.mp4'),
+        }),
+        channel: channel,
+      );
+      final gate = FrameRequestGate()..beginSession('project-1');
+      final ticket = _ticket(gate, clipId: 'clip-1', timeUs: 500000);
+      ticket.cancellation.cancel();
+
+      expect(await provider.decode(ticket), isNull);
+      expect(channel.methods, isEmpty);
+      await provider.dispose();
+    });
+
+    test('rejects requests without an explicit source timestamp', () async {
+      final provider = AndroidFrameProvider(
+        sourceResolver: const MapAndroidFrameSourceResolver({}),
+        channel: _FakeChannel(),
+      );
+      final gate = FrameRequestGate()..beginSession('project-1');
+      final ticket = gate.issue(
+        clipId: 'clip-1',
+        assetId: 'asset-1',
+        timelineFrame: 12,
+        sourceFrame: 24,
+      );
+
+      expect(provider.decode(ticket), throwsArgumentError);
+      await provider.dispose();
+    });
+
+    test('dispose is idempotent and closes every opened asset', () async {
+      final channel = _FakeChannel();
+      final provider = AndroidFrameProvider(
+        sourceResolver: const MapAndroidFrameSourceResolver({
+          'asset-1': AndroidFrameSource(path: '/app/media/one.mp4'),
+          'asset-2': AndroidFrameSource(path: '/app/media/two.mp4'),
+        }),
+        channel: channel,
+      );
+      final gate = FrameRequestGate()..beginSession('project-1');
+      final first = await provider.decode(
+        _ticket(gate, clipId: 'clip-1', timeUs: 100000),
+      );
+      final second = await provider.decode(
+        gate.issue(
+          clipId: 'clip-2',
+          assetId: 'asset-2',
+          timelineFrame: 2,
+          sourceFrame: 2,
+          sourceTimeMicroseconds: 200000,
+        ),
+      );
+      first!.dispose();
+      second!.dispose();
+
+      await provider.dispose();
+      await provider.dispose();
+
+      expect(channel.methods.where((method) => method == 'closeAsset').length, 2);
+      expect(
+        () => provider.decode(
+          _ticket(gate, clipId: 'clip-3', timeUs: 300000),
+        ),
+        throwsStateError,
+      );
+    });
+  });
+}

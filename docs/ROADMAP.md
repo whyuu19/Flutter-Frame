@@ -1,6 +1,6 @@
 # Flutter-Frame Development Roadmap
 
-> Status: Phase 1 target-device restart acceptance and Phase 2's user-reported 7/7 device checklist are confirmed passed. Phase 3 passed the current checkpoint after CI #154, but is not final/permanently closed. Phase 4 is active. Phase 4.1 scheduler and frame contracts are implemented; CI #155 passed format, analysis, and unit tests, while the Debug APK build was still running at the latest check and Profile APK packaging had not started. No real decoder or Preview playback is claimed.
+> Status: Phase 1 restart acceptance and Phase 2's user-reported 7/7 device checklist are confirmed passed. Phase 3 passed its current checkpoint after CI #154, but is not final/permanently closed. Phase 4.1 passed CI/build validation and the user-reported Android checklist 23/23. Phase 4.2 is active: a first Android MediaMetadataRetriever frame-extraction adapter is implemented; its CI and device validation are pending, and exact PTS decoding/Preview playback are not claimed.
 > Last updated: 2026-12-30
 
 ## Overall phase tracker
@@ -13,13 +13,13 @@ There are **9 phases in total: Phase 0–Phase 8**. Completion is based on demon
 | 1 | Project model and timebase | **Implementation and target-device restart acceptance passed** |
 | 2 | Media library and import | **User-reported device checklist 7/7 passed; CI closeout separate** |
 | 3 | Editing workspace | **Current checkpoint passed; not final, may reopen** |
-| 4 | Playback and frame scheduling | **Active — 4.1 scheduler/contracts** |
+| 4 | Playback and frame scheduling | **Active — 4.1 accepted; 4.2a Android frame extraction** |
 | 5 | Animation and effect graph | **Not started** |
 | 6 | Native renderer and GPU resource management | **Not started** |
 | 7 | Audio and export pipeline | **Not started** |
 | 8 | Stabilization and performance | **Not started** |
 
-Execution order: Phase 1 and Phase 2 acceptance are confirmed. Phase 3 passed its current checkpoint after CI #154; this does not constitute a final sign-off and it remains reopenable for later regressions/acceptance. Phase 4.1 is now active. The current code change will be validated by its own CI run; real Android decoding and device playback are later Phase 4 gates.
+Execution order: Phase 1 and Phase 2 acceptance are confirmed. Phase 3 passed its current checkpoint after CI #154; it remains reopenable for later evidence-backed regressions. Phase 4.1 is accepted after green CI/build runs #155 and #156 and the user's 23/23 Android checklist. Phase 4.2a's initial Android extraction adapter is implemented; its own CI and device checks are pending. Real-time, PTS-exact playback and Preview handoff remain later Phase 4 gates.
 
 ## Product north star
 - **Workspace/UX:** CapCut-inspired mobile editing workflow.
@@ -222,7 +222,7 @@ Still pending:
 All timeline edits must continue to mutate the shared project model. Placeholder starter clips remain editing fixtures only, not imported media.
 
 ## Phase 4 — Playback and frame scheduling
-**Status: ACTIVE — 4.1 DETERMINISTIC SCHEDULER AND FRAME-PIPELINE CONTRACTS.** AbsentMotion's architecture study and the Flutter-Frame source audit are recorded in [docs/PHASE4_PLAYBACK_DESIGN.md](PHASE4_PLAYBACK_DESIGN.md). Phase 3 passed the current checkpoint, not final; it remains reopenable if later playback integration exposes an editing regression.
+**Status: ACTIVE — 4.1 ACCEPTED; 4.2 ANDROID FRAME PROVIDER IN PROGRESS.** AbsentMotion's architecture study and the Flutter-Frame source audit are recorded in [docs/PHASE4_PLAYBACK_DESIGN.md](PHASE4_PLAYBACK_DESIGN.md). Phase 3 passed the current checkpoint, not final; it remains reopenable if later playback integration exposes an editing regression.
 
 ### AbsentMotion study — architecture findings (2026-12-30)
 - `PlaybackLoop` in shared Compose editor code uses monotonic frame callbacks and an anchored start frame/time/FPS/speed model, with optional audio-position sync. It derives position instead of accumulating rounded frame durations.
@@ -250,7 +250,7 @@ All timeline edits must continue to mutate the shared project model. Placeholder
 5. **PlaybackMetrics:** bounded counters and latency samples; no unbounded diagnostic history.
 
 ### 4.1 — deterministic scheduler and contracts
-**Status: IMPLEMENTED; automated checks passed; Android APK build closeout pending.**
+**Status: ACCEPTED — CI/build and physical-device checklist passed.**
 
 Implemented:
 - `lib/engine/playback_scheduler.dart`: injectable monotonic clock; rational FPS and signed rational speed; stopped/paused/playing/disposed states; seek/re-anchor; reverse playback; frame-boundary pause; no cumulative rounded-frame drift.
@@ -260,9 +260,20 @@ Implemented:
 **CI evidence:** [run #155](https://github.com/whyuu19/Flutter-Frame/actions/runs/52704886981) passed Format, Analyze, and Test. At the latest check, Build debug APK was still in progress and Profile APK packaging had not started. The Editor Play button remains disabled; no real video decoding has been implemented.
 
 ### 4.2 — Android frame provider
-- Compare Android MediaCodec/MediaExtractor and viable Flutter/native integration paths for exact timestamp requests and frame ownership.
-- Implement a replaceable Android decoder provider, with PTS mapping, codec/error handling, cancellation checks, bounded decoded resources, and explicit disposal.
-- Prove one app-imported video can return the requested real frame on Android. A fake provider is not acceptance evidence.
+**Status: ACTIVE — 4.2a first Android extraction adapter implemented; CI and device validation pending.**
+
+#### 4.2a — native extraction baseline
+- Added `tool/android/MainActivity.kt` and `tool/android/AndroidFrameBridge.kt`. `tool/bootstrap_android.sh` applies these templates after generating the Flutter Android host project, so CI and local bootstrap retain the native bridge even though generated `android/` files are not stored in Git.
+- Added `lib/engine/android_frame_provider.dart`, a replaceable Dart `FrameProvider` adapter with an injectable asset-path resolver and platform-channel boundary.
+- Native extraction uses `MediaMetadataRetriever` on a bounded worker (one active worker, queue capacity eight), keeps one retriever session per imported asset, validates app-owned absolute file paths, limits output dimensions, returns JPEG bytes, and releases retrievers on asset/provider teardown.
+- Frame requests now optionally carry `sourceTimeMicroseconds`; this initial Android provider requires it so timestamp conversion remains an upstream responsibility and can later account for variable-frame-rate media.
+- `timestampIsExact` is always false for this adapter. Android documents `OPTION_CLOSEST` as returning a representative nearby frame and does not guarantee that a frame exists at the requested timestamp. This baseline must not be described as PTS-exact decoding or real-time playback. See the [Android MediaMetadataRetriever API](https://developer.android.com/reference/android/media/MediaMetadataRetriever).
+- Dart tests cover asset session reuse, requested timestamp forwarding, cancellation before native work, timestamp-accuracy marking, explicit byte ownership, and idempotent disposal. CI/build and real-device extraction tests are pending.
+
+#### Remaining 4.2 work — PTS-aware decode
+- Evaluate and implement a MediaExtractor/MediaCodec decoder path that can report actual output presentation timestamps and select the correct decoded frame, including variable-frame-rate and sync-sample behavior.
+- Keep codec work off the UI thread, bound in-flight requests and decoded resources, reject obsolete requests, and make frame/buffer ownership and decoder release explicit.
+- Validate a real app-imported video on the target Android device. A test fake or successful compile is not device acceptance evidence.
 
 ### 4.3 — playback and Preview integration
 - Drive editor frame state from PlaybackScheduler, not independent widget timers.
@@ -390,3 +401,6 @@ Phase 8 Stabilization
 - **2026-12-30:** CI #152 passed the new radial/angular Transform behavior and its dedicated resize/shrink/orbit/combined-gesture tests; its sole failure was a stale Preview geometry assertion expecting the old sub-16px glyph and old tooltip. Restored the intended separation: 56px hit region centered 24px inside the object's lower-right corner, with the 36px visible control translated outward 24px so its center aligns exactly with the object's corner. Updated the geometry test to assert the new 36px visual and current tooltip. Gesture math is unchanged. CI and device validation pending.
 
 - **2026-12-30:** Refined the Transform handle's reach after device feedback: the 56×56 Listener is now centered on the 36×36 visible control instead of 24px inward, guaranteeing the complete visible icon surface is within its hit region. The shared center is offset 4px beyond the object's lower-right corner to move the icon slightly outward. Added geometry assertions that both visual corners remain within the hit region and both centers match. Radial/angular gesture math is unchanged. CI and device validation pending.
+
+
+- **2026-12-30:** Phase 4.1 Android device acceptance reported by the user: all 23 checks passed with no written issue notes. Closed the 4.1 acceptance gate and began Phase 4.2a. Added a generated-host Kotlin bridge and Dart FrameProvider using bounded `MediaMetadataRetriever` extraction; timestamps are explicitly marked approximate. MediaCodec/MediaExtractor PTS-exact decoding, real-device extraction validation, and Preview integration remain outstanding.

@@ -12,6 +12,9 @@ class _FakeDecodedFrame implements DecodedVideoFrame {
   @override
   final int estimatedBytes;
 
+  @override
+  bool get hasExactPresentationTimestamp => false;
+
   int disposeCount = 0;
 
   @override

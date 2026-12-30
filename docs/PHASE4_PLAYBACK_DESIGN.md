@@ -1,6 +1,6 @@
 # Phase 4 — Playback and Frame Scheduling Design
 
-> **Status:** Active. AbsentMotion architecture study and Flutter-Frame source audit completed; Phase 4.1 deterministic scheduler and frame-pipeline contracts are the first implementation slice.
+> **Status:** Active. Phase 4.1 scheduler/contracts passed CI/build validation and the user-reported Android checklist 23/23. Phase 4.2a now has an initial native Android extraction bridge using MediaMetadataRetriever; CI/device validation is pending and the returned frame timestamp is explicitly approximate.
 > **Phase 3:** Passed for the current checkpoint, not a final/permanent sign-off. It remains reopenable for evidence-backed regressions or acceptance findings.
 > **Reference:** [Comett1225/AbsentMotion](https://github.com/Comett1225/AbsentMotion), studied for architecture and engineering patterns only. Flutter-Frame remains an independent implementation.
 
@@ -74,7 +74,7 @@ Audited source files on 2026-12-30:
 - **MonotonicClock:** injectable time source. Production uses a stopwatch-backed clock; tests use a manually advanced clock.
 - **FrameRequest / FrameTicket:** immutable identity containing project, clip, asset, timeline frame, source frame, session generation, and request sequence; ticket carries cooperative cancellation.
 - **FrameRequestGate:** latest-wins validity gate per clip stream. A seek, project switch, stop, or disposal invalidates the previous generation. A provider may finish late, but the consumer must not publish an obsolete result.
-- **FrameProvider / FrameResult / DecodedVideoFrame:** async boundary for later platform decoders. Results expose timestamp and estimated memory size, and decoded resources have explicit disposal ownership.
+- **FrameProvider / FrameResult / DecodedVideoFrame:** async boundary for platform decoders. Requests can carry a resolved source timestamp; decoded results expose estimated memory size, explicit disposal ownership, and whether the reported presentation timestamp is exact or approximate.
 - **PlaybackMetrics:** bounded counters and latency samples for requests, presentations, drops, stale/cancelled results, and decode latency.
 
 These are independent contracts, not an assumption that Flutter-Frame should reproduce AbsentMotion's Kotlin class names or C++ engine.
@@ -91,10 +91,20 @@ These are independent contracts, not an assumption that Flutter-Frame should rep
 - No UI Play enablement and no real decoding in this sub-phase.
 
 ### 4.2 — Android frame provider
-- Compare Android MediaCodec/MediaExtractor, MediaMetadataRetriever limitations, and maintained Flutter/native integrations for exact timestamp access and frame ownership.
-- Implement frame extraction/decoding behind `FrameProvider`; keep expensive operations off the UI isolate.
-- Handle PTS, variable frame rate, codec support/fallback, cancellation/obsolete checks, hardware/software buffer ownership, and provider disposal.
-- Validate a real imported video and source-frame selection on Android.
+**Active. CI and physical-device validation of the first adapter are pending.**
+
+#### 4.2a — MediaMetadataRetriever extraction baseline
+- `tool/android/AndroidFrameBridge.kt` is installed into the generated Android host by `tool/bootstrap_android.sh`; `MainActivity` exposes it through `com.flutterframe/media_frames`.
+- `lib/engine/android_frame_provider.dart` implements the Dart `FrameProvider` contract, resolves app-private asset paths, opens and reuses per-asset retriever sessions, forwards explicit source timestamps, and owns the returned JPEG byte buffer until `dispose()`.
+- Native frame extraction runs off the platform UI thread with a one-worker executor and an eight-request bounded queue. Output size is bounded by provider width/height settings and native validation.
+- The initial adapter uses `OPTION_CLOSEST`, returns the requested/clamped time as a target-time label, and sets `hasExactPresentationTimestamp=false`. Android's API documentation explicitly states that a nearby representative frame may be returned when no exact frame exists at the requested timestamp; therefore this path is a seek/extraction baseline, not exact PTS reporting or realtime playback.
+- `FrameRequest.sourceTimeMicroseconds` is optional in the general contract; the Android adapter rejects requests where the upstream source-time mapping has not been supplied. This keeps CFR/VFR timebase mapping out of the native bridge.
+- Automated Dart tests cover method-channel behavior through a fake bridge, path-session reuse, cancellation, accuracy labeling, and disposal. Native build/device checks remain pending.
+
+#### Remaining 4.2b — PTS-aware decoder
+- Implement and benchmark a MediaExtractor/MediaCodec-backed decoder that can expose actual output timestamps rather than the target request time.
+- Handle sync-sample seeking, VFR timestamp mapping, supported codecs, decoder errors, resource release, and obsolete request rejection.
+- Validate frame selection from a real imported asset on the physical target device. Do not treat the current retriever adapter as the final playback decoder.
 
 ### 4.3 — Playback-to-Preview integration
 - Drive the editor playhead from `PlaybackScheduler`, not independent widget timers.
@@ -131,7 +141,7 @@ These are independent contracts, not an assumption that Flutter-Frame should rep
 
 ## 7. Explicit non-goals
 
-- Do not enable the Editor Play button during 4.1; no real video frame provider exists yet.
+- Do not enable the Editor Play button while the active Android provider only returns approximate MediaMetadataRetriever frames; require PTS-aware decoding and Preview integration first.
 - Do not use a test fake as evidence of media decoding or Preview playback.
 - Do not add an unbounded frame queue, speculative prefetch, or arbitrary cache constants.
 - Do not add a custom C++/Skia/Vulkan renderer in Phase 4; Phase 6 owns that.
@@ -141,4 +151,4 @@ These are independent contracts, not an assumption that Flutter-Frame should rep
 
 - **2026-12-30:** Phase 3 accepted for the current checkpoint, not final/permanently closed. Phase 4 kickoff authorized.
 - **2026-12-30:** Completed a source-level architecture study of AbsentMotion's playback loop, per-layer VideoLibrary sessions, PTS-aware VideoDecoder, ImageReader/HardwareBuffer handoff, dedicated EngineThread, JNI/C++/Skia composition, GPU recovery/resource management, and bounded PreviewCache/LiveHandoff. Adapt the separation, latest-wins requests, generation checks, explicit ownership, and measurement-first optimization; do not copy its implementation or performance constants.
-- **2026-12-30:** Flutter-Frame audit confirmed the canonical frame/project/media foundations already exist, while playback clock, scheduler, frame-provider contract, cancellation gate, metrics, real decoder, and Preview integration were absent. Implemented 4.1 scheduler/contracts in `lib/engine/` with tests; CI #155 passed format/analyze/test. Android APK packaging was still running at the latest check.
+- **2026-12-30:** Flutter-Frame audit confirmed the canonical frame/project/media foundations already exist. Implemented Phase 4.1 scheduler/contracts, then closed its Android acceptance gate after the user reported 23/23 checks passed; CI/build runs #155 and #156 completed all steps successfully. Began Phase 4.2a with a native `MediaMetadataRetriever` adapter, Dart provider, bounded worker queue, explicit source timestamp input, approximate-timestamp marker, and Dart tests. The new 4.2a code has not yet passed its own CI or physical-device validation; MediaCodec/MediaExtractor PTS-exact decode and Preview integration are still outstanding.
