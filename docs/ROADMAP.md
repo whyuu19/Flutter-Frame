@@ -1026,3 +1026,6 @@ Not yet implemented: persisted audio settings/project migration, Android audio d
 - Added Timeline Snap On/Off and zoom-aware playhead-edge attraction for horizontal clip movement only. Playhead scrubbing, ruler ticks and neighbouring clip edges are not snap targets.
 - Added domain regression tests for stack persistence/compositing, audio exclusion, lock/visibility independence and snap threshold math.
 - Phase 3 remains OPEN. Bundle Manager, wider Inspector workflows, multi-selection, Copy/Paste Attributes, presets/favorites/recents, full integration tests, CI and Xiaomi 12 device checks remain pending.
+
+
+- **2026-12-31 — Phase 3 CI repair:** Run #394 reached Analyze and stopped on four redundant non-null assertions in Layer Panel. The repair removes those warnings and adds stack-order integrity handling/tests for split and delete. Follow-up Phase 3 scope remains blocked pending green CI and device regression.

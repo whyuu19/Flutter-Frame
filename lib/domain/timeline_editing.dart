@@ -241,10 +241,14 @@ class TimelineEditing {
       }
       return transition;
     }).toList();
+    final nextStackOrder = [...project.visualStackOrder];
+    final stackIndex = nextStackOrder.indexOf(clip.id);
+    if (stackIndex >= 0) nextStackOrder.insert(stackIndex + 1, newClipId);
     return _replaceTrack(
       project,
       trackIndex,
       _copyTrack(track, clips: clips, transitions: transitions),
+      visualStackOrder: stackIndex >= 0 ? nextStackOrder : null,
     );
   }
 
@@ -269,6 +273,7 @@ class TimelineEditing {
       project,
       trackIndex,
       _copyTrack(track, clips: clips, transitions: transitions),
+      visualStackOrder: project.visualStackOrder.where((id) => id != clipId).toList(),
     );
   }
 
@@ -292,7 +297,9 @@ class TimelineEditing {
   /// Stack order is back-to-front. Audio and adjustment clips are not stackable.
   static EditorProject reorderVisualClip(EditorProject project, {required String clipId, required int newIndex}) {
     final track = project.tracks.where((item) => item.clips.any((clip) => clip.id == clipId)).firstOrNull;
-    if (track == null || !_isVisualTrackKind(track.kind)) return project;
+    if (track == null || track.locked || !_isVisualTrackKind(track.kind)) return project;
+    final clip = track.clips.where((item) => item.id == clipId).firstOrNull;
+    if (clip == null || clip.locked) return project;
     final order = [...project.resolvedVisualStackOrder];
     final oldIndex = order.indexOf(clipId);
     if (oldIndex < 0 || order.isEmpty) return project;
@@ -389,6 +396,7 @@ class TimelineEditing {
     final target = project.tracks.where((track) => track.id == trackId).firstOrNull;
     if (target == null || target.locked) return project;
     final tracks = project.tracks.where((track) => track.id != trackId).toList();
+    final removedClipIds = target.clips.map((clip) => clip.id).toSet();
     return EditorProject(
       id: project.id,
       name: project.name,
@@ -398,7 +406,7 @@ class TimelineEditing {
       frameRateDenominator: project.frameRateDenominator,
       durationFrames: project.durationFrames,
       schemaVersion: project.schemaVersion,
-      visualStackOrder: project.visualStackOrder,
+      visualStackOrder: project.visualStackOrder.where((id) => !removedClipIds.contains(id)).toList(),
       tracks: tracks,
       assets: project.assets,
     );
@@ -610,6 +618,7 @@ class TimelineEditing {
     final clipIndex = source.clips.indexWhere((clip) => clip.id == clipId);
     if (clipIndex < 0) return project;
     final clip = source.clips[clipIndex];
+    if (clip.locked) return project;
     final tracks = [...project.tracks];
     final remaining = [...source.clips]..removeAt(clipIndex);
     final sourceUpdated = _copyTrack(
@@ -817,8 +826,9 @@ class TimelineEditing {
   static EditorProject _replaceTrack(
     EditorProject project,
     int index,
-    TimelineTrack replacement,
-  ) {
+    TimelineTrack replacement, {
+    List<String>? visualStackOrder,
+  }) {
     final tracks = [...project.tracks];
     tracks[index] = replacement;
     return EditorProject(
@@ -830,7 +840,7 @@ class TimelineEditing {
       frameRateDenominator: project.frameRateDenominator,
       durationFrames: project.durationFrames,
       schemaVersion: project.schemaVersion,
-      visualStackOrder: project.visualStackOrder,
+      visualStackOrder: visualStackOrder ?? project.visualStackOrder,
       tracks: tracks,
       assets: project.assets,
     );

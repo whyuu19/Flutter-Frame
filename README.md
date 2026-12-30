@@ -354,3 +354,6 @@ Flutter-Frame uses an independently implemented, CapCut-inspired corner control.
 The first Phase 3 code slice adds a persisted back-to-front Visual Stack independent of Timeline Group Lane order. Legacy projects resolve a deterministic Main-Video-first order; audio and adjustment tracks are excluded. Track/clip visibility and lock state are independent persisted fields. The Layer panel exposes stack ordering and visibility/lock actions. Timeline Snap On/Off attracts either clip edge to the fixed playhead within an 8-logical-pixel zoom-aware threshold during horizontal clip movement only; scrubbing remains exact.
 
 This is a foundation slice, not Phase 3 completion. The Bundle Manager, broader Advanced Inspector, multi-selection, Copy/Paste Attributes, stable preset favorites/recents, deeper toolbar adaptation, CI and Xiaomi 12 acceptance remain open. See the Phase 3 implementation checkpoint in docs/ROADMAP.md.
+
+
+- **2026-12-31 — Phase 3 CI repair in progress:** the first implementation run failed at `flutter analyze` because the new Layer Panel had four redundant non-null assertions. The repair removes those warnings and hardens Visual Stack persistence when splitting or deleting visual clips/tracks; Bundle Manager and other Phase 3 follow-ups remain paused until CI passes.

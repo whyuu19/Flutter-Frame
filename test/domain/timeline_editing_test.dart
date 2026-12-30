@@ -775,4 +775,80 @@ void main() {
     expect(snap(94, 0), 94);
   });
 
+
+  test('split keeps both visual segments at the same explicit stack depth', () {
+    const project = EditorProject(
+      id: 'split-stack',
+      name: 'Split stack',
+      width: 1920,
+      height: 1080,
+      frameRateNumerator: 30,
+      durationFrames: 120,
+      visualStackOrder: ['back', 'split-me', 'front'],
+      tracks: [
+        TimelineTrack(
+          id: 'video',
+          name: 'Main Video',
+          kind: TrackKind.video,
+          isPrimaryVideo: true,
+          clips: [
+            TimelineClip(id: 'back', startFrame: 0, durationFrames: 30),
+            TimelineClip(id: 'split-me', startFrame: 30, durationFrames: 60),
+            TimelineClip(id: 'front', startFrame: 90, durationFrames: 30),
+          ],
+        ),
+      ],
+    );
+    final split = TimelineEditing.splitClip(
+      project,
+      trackId: 'video',
+      clipId: 'split-me',
+      splitFrame: 60,
+      newClipId: 'split-right',
+    );
+    expect(split, isNotNull);
+    expect(split!.visualStackOrder, ['back', 'split-me', 'split-right', 'front']);
+    expect(split.validate(), isEmpty);
+    expect(EditorProject.decode(split.encode()).resolvedVisualStackOrder,
+      ['back', 'split-me', 'split-right', 'front']);
+  });
+
+  test('deleting visual clips or tracks prunes dangling stack IDs', () {
+    const project = EditorProject(
+      id: 'delete-stack',
+      name: 'Delete stack',
+      width: 1920,
+      height: 1080,
+      frameRateNumerator: 30,
+      durationFrames: 120,
+      visualStackOrder: ['main-clip', 'overlay-clip'],
+      tracks: [
+        TimelineTrack(
+          id: 'main',
+          name: 'Main Video',
+          kind: TrackKind.video,
+          isPrimaryVideo: true,
+          clips: [TimelineClip(id: 'main-clip', startFrame: 0, durationFrames: 90)],
+        ),
+        TimelineTrack(
+          id: 'overlay',
+          name: 'Overlay',
+          kind: TrackKind.image,
+          clips: [TimelineClip(id: 'overlay-clip', startFrame: 20, durationFrames: 40)],
+        ),
+      ],
+    );
+    final deletedClip = TimelineEditing.deleteClip(
+      project, trackId: 'overlay', clipId: 'overlay-clip',
+    );
+    expect(deletedClip.visualStackOrder, ['main-clip']);
+    expect(deletedClip.validate(), isEmpty);
+
+    final deletedTrack = TimelineEditing.deleteTrack(
+      project, trackId: 'overlay',
+    );
+    expect(deletedTrack.visualStackOrder, ['main-clip']);
+    expect(deletedTrack.validate(), isEmpty);
+  });
+
 }
