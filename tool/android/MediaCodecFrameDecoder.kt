@@ -99,7 +99,8 @@ internal object MediaCodecFrameDecoder {
             codecStarted = true
 
             val bufferInfo = MediaCodec.BufferInfo()
-            var inputEos = false
+            var inputEosQueued = false
+            var extractorExhausted = false
             var outputEos = false
             var decodedFrames = 0
             val startedAt = SystemClock.elapsedRealtime()
@@ -112,33 +113,33 @@ internal object MediaCodecFrameDecoder {
                     throw IllegalStateException("Frame decode exceeded its time budget.")
                 }
 
-                if (!inputEos) {
+                if (!inputEosQueued) {
                     val inputIndex = codec.dequeueInputBuffer(DEQUEUE_TIMEOUT_US)
                     if (inputIndex >= 0) {
                         val inputBuffer = codec.getInputBuffer(inputIndex)
                             ?: throw IllegalStateException("Decoder input buffer is unavailable.")
                         inputBuffer.clear()
-                        val sampleSize = extractor.readSampleData(inputBuffer, 0)
-                        val sampleTimeUs = extractor.sampleTime
-                        if (sampleSize < 0 || sampleTimeUs < 0L) {
+                        if (extractorExhausted) {
                             codec.queueInputBuffer(
                                 inputIndex, 0, 0, 0L, MediaCodec.BUFFER_FLAG_END_OF_STREAM
                             )
-                            inputEos = true
+                            inputEosQueued = true
                         } else {
-                            val sampleFlags = if (
-                                extractor.sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC != 0
-                            ) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0
-                            codec.queueInputBuffer(
-                                inputIndex, 0, sampleSize, sampleTimeUs, sampleFlags
-                            )
-                            if (!extractor.advance()) {
-                                // The next input dequeue queues the end-of-stream marker.
-                                inputEos = false
-                                extractor.release()
-                                // The extractor is no longer needed after its final sample.
-                                // Mark it with a local exhausted flag through sampleTime below.
-                                exhaustedInput = true
+                            val sampleSize = extractor.readSampleData(inputBuffer, 0)
+                            val sampleTimeUs = extractor.sampleTime
+                            if (sampleSize < 0 || sampleTimeUs < 0L) {
+                                codec.queueInputBuffer(
+                                    inputIndex, 0, 0, 0L, MediaCodec.BUFFER_FLAG_END_OF_STREAM
+                                )
+                                inputEosQueued = true
+                            } else {
+                                val sampleFlags = if (
+                                    extractor.sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC != 0
+                                ) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0
+                                codec.queueInputBuffer(
+                                    inputIndex, 0, sampleSize, sampleTimeUs, sampleFlags
+                                )
+                                if (!extractor.advance()) extractorExhausted = true
                             }
                         }
                     }
@@ -236,14 +237,6 @@ internal object MediaCodecFrameDecoder {
         }
     }
 
-    // This flag is scoped to the decoder worker: after the last sample is queued,
-    // send EOS on the next available input buffer rather than reading the extractor again.
-    private var exhaustedInput: Boolean
-        get() = exhaustedInputState.get()
-        set(value) { exhaustedInputState.set(value) }
-
-    private val exhaustedInputState = ThreadLocal.withInitial { false }
-
     private fun findVideoTrack(extractor: MediaExtractor): Int {
         for (index in 0 until extractor.trackCount) {
             val format = extractor.getTrackFormat(index)
@@ -328,6 +321,8 @@ internal object MediaCodecFrameDecoder {
             BitmapFactory.Options().apply { inSampleSize = sampleSize }
         ) ?: throw IllegalStateException("Could not decode the intermediate frame bitmap.")
         val scaled = scaleDown(bitmap, maxWidth, maxHeight)
+        val outputWidth = scaled.width
+        val outputHeight = scaled.height
         val outputBytes = try {
             ByteArrayOutputStream().use { stream ->
                 if (!scaled.compress(Bitmap.CompressFormat.JPEG, quality, stream)) {
@@ -339,7 +334,7 @@ internal object MediaCodecFrameDecoder {
             if (scaled !== bitmap) scaled.recycle()
             bitmap.recycle()
         }
-        return EncodedImage(outputBytes, bounds.outWidth.coerceAtMost(maxWidth), bounds.outHeight.coerceAtMost(maxHeight))
+        return EncodedImage(outputBytes, outputWidth, outputHeight)
     }
 
     private fun planeByte(plane: Image.Plane, x: Int, y: Int): Byte {

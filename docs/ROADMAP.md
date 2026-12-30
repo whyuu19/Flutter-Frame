@@ -1,4 +1,4 @@
-> Status: Phase 1 restart acceptance and Phase 2's user-reported 7/7 device checklist are confirmed passed. Phase 3 passed its current checkpoint after CI #154, but remains reopenable. Phase 4.1 passed CI/build and the user-reported Android checklist 23/23. Phase 4.2a passed CI #161 with a partial 19/21 device report. Phase 4.2b now contains a MediaExtractor/MediaCodec decoder with actual output PTS, nearest-frame selection, bounded work, and native cancellation; CI and physical-device validation for this revision are pending. Preview integration and Play remain disabled until Phase 4.3.
+> Status: Phase 1 restart acceptance and Phase 2's user-reported 7/7 device checklist are confirmed passed. Phase 3 passed its current checkpoint and remains reopenable. Phase 4.1 passed CI/build and device acceptance 23/23. Phase 4.2a passed CI #161 with a partial 19/21 device report. Phase 4.2b now contains a MediaExtractor/MediaCodec decoder reporting actual output PTS, nearest-frame selection, bounded decode work, and cooperative native cancellation; CI and physical-device validation are pending. Preview integration and Play remain disabled until Phase 4.3.
 > Last updated: 2026-12-30
 > Status: Phase 1 restart acceptance and Phase 2's user-reported 7/7 device checklist are confirmed passed. Phase 3 passed its current checkpoint after CI #154, but is not final/permanently closed. Phase 4.1 passed CI/build validation and the user-reported Android checklist 23/23. Phase 4.2 is active: a first Android MediaMetadataRetriever frame-extraction adapter is implemented; its CI and device validation are pending, and exact PTS decoding/Preview playback are not claimed.
 > Last updated: 2026-12-30
@@ -418,3 +418,6 @@ Phase 8 Stabilization
 
 
 - **2026-12-30 — Phase 4.2a device report:** CI #161 passed all steps. The user's first device checklist reported 19/21 marked passed. Portrait/landscape coverage is still untested and does not require a composition mode picker; use separate source clips. The visual frame-position check is deferred because decoded provider output is not shown in the filename-only Preview before Phase 4.3 or a dedicated diagnostic harness. These are classified as untested/deferred rather than confirmed code failures.
+
+
+- **2026-12-30 — Phase 4.2b implementation:** added timestamp-aware MediaExtractor/MediaCodec extraction with actual PTS output, bounded resource/time limits, rotation metadata, and cooperative request cancellation. CI and physical-device validation remain pending; Preview integration remains Phase 4.3.

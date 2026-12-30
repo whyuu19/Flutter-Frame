@@ -99,9 +99,9 @@ class AndroidEncodedVideoFrame implements DecodedVideoFrame {
   }
 }
 
-/// Initial Android frame provider using MediaMetadataRetriever. Returned
-/// timestamps are marked approximate; this adapter is not the final
-/// frame-accurate MediaCodec playback implementation.
+/// Android frame provider using MediaExtractor and MediaCodec. Returned
+/// timestamps are the actual decoded output PTS; this is random-access frame
+/// extraction, not the realtime playback/Preview integration.
 class AndroidFrameProvider implements FrameProvider {
   AndroidFrameProvider({
     required this.sourceResolver,
