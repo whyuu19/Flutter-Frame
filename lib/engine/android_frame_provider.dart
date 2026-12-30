@@ -100,9 +100,17 @@ class AndroidEncodedVideoFrame implements DecodedVideoFrame {
   }
 }
 
-/// Android frame provider using MediaExtractor and MediaCodec. Returned
-/// timestamps are the actual decoded output PTS. Preview consumes this
-/// random-access path for timeline seeks/scrubs; it is not a realtime loop.
+/// Result of pulling one frame from a persistent Android playback session.
+class AndroidPlaybackFrameResult {
+  const AndroidPlaybackFrameResult({this.frame, this.isEndOfStream = false});
+
+  final AndroidEncodedVideoFrame? frame;
+  final bool isEndOfStream;
+}
+
+/// Android frame provider using MediaExtractor and MediaCodec. Random-access
+/// decoding remains the seek/scrub path; persistent sessions are an isolated
+/// pull API whose sustained presentation performance must be validated.
 class AndroidFrameProvider implements FrameProvider {
   AndroidFrameProvider({
     required this.sourceResolver,
@@ -130,6 +138,7 @@ class AndroidFrameProvider implements FrameProvider {
   final int maxHeight;
   final int jpegQuality;
   final Map<String, String> _openedAssets = <String, String>{};
+  final Set<String> _playbackSessionIds = <String>{};
 
   bool _disposed = false;
 
@@ -275,6 +284,144 @@ class AndroidFrameProvider implements FrameProvider {
     );
   }
 
+  /// Opens one persistent native MediaCodec session for sequential frames.
+  ///
+  /// The imported asset is metadata-opened first. The native bridge enforces a
+  /// small global session cap; callers must close sessions when clips leave the
+  /// active Preview composition.
+  Future<void> openPlaybackSession({
+    required String assetId,
+    required String sessionId,
+    int startTimeMicroseconds = 0,
+  }) async {
+    if (_disposed) throw StateError('AndroidFrameProvider has been disposed.');
+    if (assetId.trim().isEmpty || sessionId.trim().isEmpty ||
+        startTimeMicroseconds < 0) {
+      throw ArgumentError('Asset/session IDs and a non-negative start time are required.');
+    }
+    if (_playbackSessionIds.contains(sessionId)) {
+      throw StateError('Playback session is already open.');
+    }
+    final source = await sourceResolver.resolve(assetId);
+    if (_disposed) throw StateError('AndroidFrameProvider has been disposed.');
+    if (source == null || source.path.trim().isEmpty) {
+      throw StateError('No imported file path exists for asset $assetId.');
+    }
+    await _ensureAssetOpen(assetId, source.path);
+    if (_disposed) throw StateError('AndroidFrameProvider has been disposed.');
+
+    final metadata = await _channel.invokeMapMethod('startPlaybackSession', {
+      'assetId': assetId,
+      'sessionId': sessionId,
+      'startTimeUs': startTimeMicroseconds,
+    });
+    if (_disposed) {
+      await _channel.invokeMethod('closePlaybackSession', {'sessionId': sessionId});
+      throw StateError('AndroidFrameProvider has been disposed.');
+    }
+    if (metadata == null) {
+      throw StateError('Android could not start playback session $sessionId.');
+    }
+    _playbackSessionIds.add(sessionId);
+  }
+
+  /// Pulls exactly one decoded frame. Only one call may be outstanding for a
+  /// given session. Null means cancelled; an explicit result marks end-of-stream.
+  Future<AndroidPlaybackFrameResult?> nextPlaybackFrame({
+    required String sessionId,
+    required String requestId,
+    required FrameCancellation cancellation,
+  }) async {
+    if (_disposed) throw StateError('AndroidFrameProvider has been disposed.');
+    if (!_playbackSessionIds.contains(sessionId)) {
+      throw StateError('Playback session is not open.');
+    }
+    if (requestId.trim().isEmpty) {
+      throw ArgumentError.value(requestId, 'requestId');
+    }
+    if (cancellation.isCancelled) return null;
+
+    void cancelNativeRequest() {
+      unawaited(
+        _channel.invokeMethod('cancelFrame', {'requestId': requestId}).then<void>(
+          (_) {},
+          onError: (Object _) {},
+        ),
+      );
+    }
+
+    final removeCancellationListener = cancellation.addListener(cancelNativeRequest);
+    if (cancellation.isCancelled) {
+      removeCancellationListener();
+      return null;
+    }
+
+    Map<Object?, Object?>? response;
+    try {
+      response = await _channel.invokeMapMethod('nextPlaybackFrame', {
+        'sessionId': sessionId,
+        'requestId': requestId,
+        'maxWidth': maxWidth,
+        'maxHeight': maxHeight,
+        'jpegQuality': jpegQuality,
+      });
+    } finally {
+      removeCancellationListener();
+    }
+
+    if (_disposed || cancellation.isCancelled || response == null) return null;
+    if (response['endOfStream'] == true) {
+      return const AndroidPlaybackFrameResult(isEndOfStream: true);
+    }
+
+    final rawBytes = response['bytes'];
+    if (rawBytes is! Uint8List || response['timestampIsExact'] != true) {
+      throw const FormatException(
+        'Persistent Android decoder returned an invalid frame payload.',
+      );
+    }
+    final frame = AndroidEncodedVideoFrame(
+      encodedBytes: rawBytes,
+      presentationTimeMicroseconds: _integer(
+        response['timestampUs'],
+        'timestampUs',
+      ),
+      hasExactPresentationTimestamp: true,
+      width: _integer(response['width'], 'width'),
+      height: _integer(response['height'], 'height'),
+      rotationDegrees: _integer(response['rotationDegrees'] ?? 0, 'rotationDegrees'),
+    );
+    if (cancellation.isCancelled) {
+      frame.dispose();
+      return null;
+    }
+    return AndroidPlaybackFrameResult(frame: frame);
+  }
+
+  /// Repositions the existing decoder without opening a new MediaCodec.
+  Future<void> seekPlaybackSession({
+    required String sessionId,
+    required int timeMicroseconds,
+  }) async {
+    if (_disposed) throw StateError('AndroidFrameProvider has been disposed.');
+    if (!_playbackSessionIds.contains(sessionId)) {
+      throw StateError('Playback session is not open.');
+    }
+    if (timeMicroseconds < 0) {
+      throw ArgumentError.value(timeMicroseconds, 'timeMicroseconds');
+    }
+    await _channel.invokeMethod('seekPlaybackSession', {
+      'sessionId': sessionId,
+      'timeUs': timeMicroseconds,
+    });
+  }
+
+  /// Closes the persistent decoder and releases its extractor/codec resources.
+  Future<void> closePlaybackSession(String sessionId) async {
+    if (!_playbackSessionIds.remove(sessionId)) return;
+    await _channel.invokeMethod('closePlaybackSession', {'sessionId': sessionId});
+  }
+
   Future<void> _ensureAssetOpen(String assetId, String path) async {
     if (_openedAssets[assetId] == path) return;
     if (_openedAssets.containsKey(assetId)) {
@@ -300,8 +447,18 @@ class AndroidFrameProvider implements FrameProvider {
   Future<void> dispose() async {
     if (_disposed) return;
     _disposed = true;
-    final assetIds = _openedAssets.keys.toList(growable: false);
+    final playbackIds = _playbackSessionIds.toList(growable: false);
     Object? firstError;
+    for (final sessionId in playbackIds) {
+      try {
+        await _channel.invokeMethod('closePlaybackSession', {'sessionId': sessionId});
+      } catch (error) {
+        firstError ??= error;
+      }
+    }
+    _playbackSessionIds.clear();
+
+    final assetIds = _openedAssets.keys.toList(growable: false);
     for (final assetId in assetIds) {
       try {
         await _channel.invokeMethod('closeAsset', {'assetId': assetId});
