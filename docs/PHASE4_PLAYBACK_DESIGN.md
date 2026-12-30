@@ -1,7 +1,7 @@
 # Phase 4 — Playback and Frame Scheduling Design
 
-> **Status:** Phase 4.1 and Phase 4.2b are accepted at their recorded gates. Phase 4.3 seek/scrub Preview integration is **accepted: 25/25 passed**; Phase 4.4 bounded decode queue + LRU frame-cache slice is **accepted: 29/29 passed**; Phase 4.5 Xiaomi 12 editor/device regression is **accepted: 33/33 passed**. The persistent MediaCodec pull-session backend is implemented but has not yet been exercised through a device diagnostic harness or connected to Preview presentation. Sustained frame cadence, throughput, and continuous playback remain unvalidated; Editor Play stays disabled.
-> **Phase 3:** Earlier checkpoint accepted historically; targeted Preview composition and timeline-lane reorder repairs are currently reopened. Phase 4 diagnostic integration is paused until the repair gate passes.
+> **Status:** Phase 4.1–4.5 baseline gates are accepted at their recorded boundaries (23/23 scheduler device checks; 19/20 PTS-aware decoder checks with optional VFR pending; 25/25 seek/scrub; 29/29 bounded queue/cache; 33/33 baseline Xiaomi 12 editor regression). A Debug/Profile-only persistent MediaCodec diagnostic sheet has now been implemented. Its CI and physical-device acceptance are pending; no sustained FPS, cadence, or throughput result is claimed. The sheet is separate from production Preview playback, and Editor Play remains disabled.
+> **Phase 3:** The user installed the latest APK and reports current tests safe, but explicitly instructed that Phase 3 must remain open for future editor work. Do not close Phase 3. Phase 4 execution continues in parallel.
 > **Reference:** [Comett1225/AbsentMotion](https://github.com/Comett1225/AbsentMotion), studied for architecture and engineering patterns only. Flutter-Frame remains an independent implementation.
 
 ## 1. Purpose and boundaries
@@ -166,7 +166,7 @@ These remain useful diagnostic branches for future regressions. The reported Pha
 Remaining work:
 - Complete text, shape, and adjustment-layer composition and verify mixed visual-track ordering/transforms.
 - Add widget/integration tests for actual Preview updates, rapid scrubs, multiple video layers, source replacement, project switching, and stale-result rejection.
-- Add a monotonic frame callback driver that ticks `PlaybackScheduler`; only then connect Play/Pause and sustained frame updates.
+- **Frame-clock driver implemented:** `PlaybackFrameDriver` samples `PlaybackScheduler` from the editor's Flutter `Ticker` and updates playhead/Timeline position. This is not a decoder integration and does not authorize production Play.
 - Device-validate orientation, source-frame correspondence, rapid seeks, background/foreground, repeated editor lifecycle, unsupported/missing files, and memory cleanup.
 
 ### Continuous frame-clock driver — first implementation slice
@@ -206,16 +206,29 @@ Next engineering gate:
 
 This acceptance verifies the existing editor and random-access Preview/seek-scrub baseline on the user's Xiaomi 12. It does **not** test the persistent MediaCodec playback-session API, sequential decoder pulls, continuous Preview presentation, sustained FPS, or frame pacing. It is not authorization to unlock Editor Play.
 
-### Separate pending gate — persistent-session diagnostic acceptance
+### Persistent-session diagnostic sheet — first implementation slice (2026-12-31)
 
-Build a controlled, feature-gated diagnostic harness that:
-- Opens an imported clip through the persistent session start operation, pulls sequential frames, seeks within the same session, and closes it deterministically.
-- Shows actual output PTS, per-frame arrival/decode latency, observed FPS/cadence, EOS, cancellation, and error states.
-- Counts late/dropped frames and records bounded session/resource metrics, without logging private media paths or contents.
-- Exercises open/seek/pull/cancel/close, app lifecycle, project switch, repeated session creation, and cleanup on Xiaomi 12.
-- Benchmarks the existing JPEG-over-MethodChannel transport before deciding whether a texture/Surface/HardwareBuffer-backed transport is needed.
+**Implemented in `lib/editor/persistent_playback_diagnostics_sheet.dart`; CI and physical-device verification remain pending.** In Debug/Profile builds, open **Editor → More actions → Playback diagnostics** after importing a video.
 
-Only after this gate demonstrates sustained decode and presentation should the normal Editor Play path be considered for device acceptance.
+The diagnostic sheet:
+- Opens one persistent `MediaExtractor`/`MediaCodec` session for the selected imported video.
+- Uses a Flutter `Ticker` to request one next frame only after the previous pull has completed; per-session pulls do not overlap.
+- Presents the latest returned JPEG frame and reports total frame count, observed frame-arrival FPS over a bounded 60-sample window, last pull latency, actual output PTS, PTS delta, in-flight state, EOS, and errors.
+- Offers a +1 second seek on the same session and Stop/Release, with cancellation of an active pull and deterministic close.
+- Closes the session on inactive/background lifecycle or when the sheet is disposed. It reuses the editor's existing `AndroidFrameProvider`.
+
+**Important boundary:** the sheet is not connected to production `PlaybackFrameDriver`, `PreviewFrameController`, or normal Editor Play. It is an isolated device diagnostic, not continuous editor playback. It currently does not measure displayed-frame drops/lateness or total presentation throughput; the FPS shown is based on sequential pull-arrival timestamps, not confirmed screen presentation FPS.
+
+#### Pending physical-device acceptance
+- [ ] Start the same test video repeatedly and confirm the persistent session opens/closes without resource leakage.
+- [ ] Pull sequential frames and confirm output PTS advances monotonically (allowing source-specific timestamp gaps).
+- [ ] Seek +1 second while the session is active and verify the following PTS is at/after the requested position without reopening the session.
+- [ ] Confirm EOS, native error, and cancellation paths leave the sheet usable and release the session.
+- [ ] Background/foreground the app, close/reopen the editor, switch projects, and verify session cleanup/reopen behavior.
+- [ ] Record observed pull FPS/cadence, pull latency, PTS deltas, CPU/RAM and device temperature; compare with visible frame update cadence.
+- [ ] Inspect JPEG-over-MethodChannel cost before selecting a texture/Surface/HardwareBuffer-backed transport.
+
+Only after this gate and sustained presentation integration pass should the normal Editor Play path be considered for device acceptance.
 
 ## 6. Core invariants and test matrix
 
@@ -243,7 +256,7 @@ Only after this gate demonstrates sustained decode and presentation should the n
 
 ## 8. Decision log
 
-- **2026-12-30:** Phase 3 accepted for the current checkpoint, not final/permanently closed. Phase 4 kickoff authorized.
+- **2026-12-31:** Phase 3 stays open by explicit user direction after latest APK checks were reported safe. Phase 4 work resumes in parallel; the Debug/Profile persistent-session diagnostic sheet is implemented but awaits CI and Xiaomi 12 acceptance. Editor Play stays locked.
 - **2026-12-30:** Completed a source-level architecture study of AbsentMotion's playback loop, per-layer VideoLibrary sessions, PTS-aware VideoDecoder, ImageReader/HardwareBuffer handoff, dedicated EngineThread, JNI/C++/Skia composition, GPU recovery/resource management, and bounded PreviewCache/LiveHandoff. Adapt the separation, latest-wins requests, generation checks, explicit ownership, and measurement-first optimization; do not copy its implementation or performance constants.
 - **2026-12-30:** Flutter-Frame audit confirmed the canonical frame/project/media foundations already exist. Implemented Phase 4.1 scheduler/contracts, then closed its Android acceptance gate after the user reported 23/23 checks passed; CI/build runs #155 and #156 completed all steps successfully. Began Phase 4.2a with a native `MediaMetadataRetriever` baseline; CI #161 passed and the first device report was 19/21. Later replaced the approximate extraction path with PTS-aware MediaExtractor/MediaCodec decoding in Phase 4.2b; the user reported 19/20 device checks passed with no bug notes and confirmed CI #165 green. Began Phase 4.3 by connecting the decoder to Preview for random-access timeline seek/scrub. Continuous playback remains deferred.
 
