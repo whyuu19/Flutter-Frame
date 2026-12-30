@@ -23,8 +23,14 @@ void main() {
         1001000,
       );
 
+      final frame = _TestDecodedFrame();
+      provider.complete(provider.tickets.single, frame);
+      await Future<void>.delayed(Duration.zero);
+      expect(controller.frameForClip('clip-video')?.frame, same(frame));
+
       controller.dispose();
       await Future<void>.delayed(Duration.zero);
+      expect(frame.disposed, isTrue);
       expect(provider.disposed, isTrue);
     });
 
@@ -93,7 +99,15 @@ void main() {
       expect(controller.frameForClip('clip-video')?.frame, same(firstFrame));
       expect(firstFrame.disposed, isFalse);
 
+      final replacementTicket = provider.tickets.last;
+      final replacementFrame = _TestDecodedFrame();
+      provider.complete(replacementTicket, replacementFrame);
+      await Future<void>.delayed(Duration.zero);
+      expect(firstFrame.disposed, isTrue);
+      expect(controller.frameForClip('clip-video')?.frame, same(replacementFrame));
+
       controller.dispose();
+      expect(replacementFrame.disposed, isTrue);
     });
   });
 }
