@@ -2446,7 +2446,7 @@ class _EditorScreenState extends State<EditorScreen> {
                                                                     5 ==
                                                                 0
                                                             ? Colors.white38
-                                                            : Colors.white18,
+                                                            : const Color(0x2EFFFFFF),
                                                   ),
                                                 )
                                             else
