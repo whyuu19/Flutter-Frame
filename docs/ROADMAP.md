@@ -1,4 +1,4 @@
-> Status: Phase 1 restart acceptance and Phase 2's user-reported 7/7 device checklist are confirmed passed. Phase 3 passed its current checkpoint and remains reopenable. Phase 4.1 passed CI/build and device acceptance 23/23. Phase 4.2b is accepted: user-reported Android validation 19/20 with no bug notes and CI #165 green; optional VFR coverage remains pending, not failed. Phase 4.3 seek/scrub Preview integration is **accepted for this checkpoint: 25/25 device checks passed, 0 failed, 0 untested**. Continuous playback remains deferred.
+> Status: Phase 1 restart acceptance and Phase 2's user-reported 7/7 device checklist are confirmed passed. Phase 3 passed its current checkpoint and remains reopenable. Phase 4.1 passed CI/build and device acceptance 23/23. Phase 4.2b is accepted: user-reported Android validation 19/20 with no bug notes and CI #165 green; optional VFR coverage remains pending, not failed. Phase 4.3 seek/scrub Preview integration is **accepted: 25/25 passed**; Phase 4.4 bounded queue/cache is **accepted: 29/29 passed**; Phase 4.5 Xiaomi 12 editor/device regression is **accepted: 33/33 passed**. Persistent-session diagnostic integration and continuous playback remain open.
 > Last updated: 2026-12-30
 
 ## Overall phase tracker
@@ -11,7 +11,7 @@ There are **9 phases in total: Phase 0–Phase 8**. Completion is based on demon
 | 1 | Project model and timebase | **Implementation and target-device restart acceptance passed** |
 | 2 | Media library and import | **User-reported device checklist 7/7 passed; CI closeout separate** |
 | 3 | Editing workspace | **Current checkpoint passed; not final, may reopen** |
-| 4 | Playback and frame scheduling | **Active — 4.1–4.3 seek/scrub accepted; continuous playback remains deferred** |
+| 4 | Playback and frame scheduling | **Active — 4.1–4.5 baseline/editor regression gates accepted; persistent-session diagnostics and continuous playback remain open** |
 | 5 | Animation and effect graph | **Not started** |
 | 6 | Native renderer and GPU resource management | **Not started** |
 | 7 | Audio and export pipeline | **Not started** |
@@ -325,10 +325,21 @@ Remaining 4.3 scope:
 - Each pull emits one decoded JPEG frame carrying the actual MediaCodec output PTS, or an explicit end-of-stream result. Seek flushes/repositions the existing codec/extractor pair and skips earlier output frames until the requested PTS boundary is reached.
 - The backend is not yet the final rendering transport. JPEG conversion and MethodChannel delivery remain potential throughput bottlenecks; this slice must not be described as 30/60 FPS playback.
 
-### 4.5 — Android acceptance
-- Imported video play/pause/resume, exact seek, continuous/rapid scrub, clip/composition end, and multiple active video layers.
-- Missing/corrupt media, project switch during pending decode, app background/foreground, repeated editor open/close, and resource cleanup.
-- Verify UI responsiveness and memory stability on the target Android device.
+### 4.5 — Xiaomi 12 Android regression acceptance (passed)
+
+**User-reported device acceptance (2026-12-30): 33/33 checklist items passed, 0 failed, 0 untested.** The user marked every item in the issued checklist as passed after in-depth testing.
+
+Coverage:
+- Startup and integration: launch, existing project reopening, imported media visibility/selection, and editor responsiveness.
+- Timeline and Preview: first-frame display, repeated/rapid forward and reverse scrubbing, start/middle/end seek, and responsiveness after repeated seeks.
+- Editor interactions: clip selection, Split/Delete, contextual toolbar, and editor controls.
+- Lifecycle: app switching, screen off/on, project reopening, and repeated editor open/close.
+- Device stability: no abnormal heat, sustained RAM growth, app termination, prolonged freeze, or progressive performance degradation reported.
+- Playback-state regression: Play remains locked; no simulated playback or unexpected state changes.
+
+**Scope boundary:** this is acceptance of the existing editor, Preview/seek-scrub, lifecycle, and device-regression baseline on Xiaomi 12. It does **not** exercise the persistent MediaCodec session API through native start/next-frame/seek/close calls, prove sequential frame output on-device, measure sustained FPS/frame pacing, or validate continuous presentation. Keep Editor Play disabled.
+
+**Next gate:** add a controlled diagnostic harness for the persistent session. It must show actual output PTS, frame arrival cadence, decode/transport latency, observed FPS, dropped/late frames, cancellation/EOS behavior, and session cleanup. Measure the JPEG-over-MethodChannel path before choosing a texture-backed transport.
 
 ### Phase 4 exit criteria
 - [ ] Deterministic scheduler/state machine and generation/request-gate tests pass.
@@ -450,6 +461,7 @@ Phase 8 Stabilization
 - **2026-12-30 — Phase 4.3 started:** connected MediaCodec frame requests to editor Preview for seek/scrub, added decoded video and still-image layer presentation, stale-result rejection, and explicit frame-resource disposal. Continuous playback remains deferred.
 
 
+- **2026-12-30 — Phase 4.5 Xiaomi 12 regression acceptance:** the user marked all **33/33 checklist items passed, 0 failed, 0 untested** after in-depth testing. The six groups covered startup/integration, Timeline/Preview, editor interactions, app lifecycle, device stability, and confirmation that production Editor Play remains locked. This accepts the baseline editor/device regression only; the persistent MediaCodec session API was not exercised through a diagnostic harness, sustained frame cadence/FPS was not measured, and continuous playback remains unaccepted. Keep Editor Play disabled.
 - **2026-12-30 — Phase 4.4 regression acceptance:** the user reported all 22 device regression checks passed. Scope was startup/integration, Timeline/Preview, editor interaction, app lifecycle, and confirmation that Play remains disabled; this does not close continuous playback acceptance.
 - **2026-12-30 — Bounded decode queue first slice:** serialized Android frame-provider calls behind one active decode and eight pending slots in the Preview controller, added per-clip coalescing/cancellation and visible-frame priority, and added an LRU retained-frame budget plus resident/peak-byte and eviction metrics. Automated queue and controller tests were added. Persistent MediaCodec playback, measured directional prefetch, sustained frame presentation, and target-device playback acceptance remain outstanding.
 - **2026-12-30 — Phase 4.4 bounded decode queue/cache device acceptance:** the user reported **29/29 checks passed, 0 failed, 0 untested** across startup/integration, decode queue behavior, retained-frame memory/cache cleanup, lifecycle/cancellation, editor regression (Split/Delete/Undo/Redo/timeline zoom/audio-video Preview sync), and locked Play-state. This accepts the bounded queue + LRU cache first slice on the target device. It does not prove continuous playback; Play remains locked until a persistent decoder session and sustained frame presentation pass separate acceptance.
