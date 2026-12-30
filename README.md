@@ -84,7 +84,7 @@ The architecture is the foundation underneath the experience:
 
 ## Direction-change log
 
-- **2026-12-30 — Phase 4.2b accepted:** the user reported 19/20 Android checks passed with no bug notes; the sole unchecked case was optional VFR coverage when a suitable sample is available. The latest CI was confirmed green by the user.
+- **2026-12-30 — Phase 4.2b accepted:** the user reported 19/20 Android checks passed with no bug notes; the sole unchecked case was optional VFR coverage when a suitable sample is available. The user confirmed Phase 4.2b CI #165 was green.
 - **2026-12-30 — Phase 4.3 started:** introduced `PreviewFrameController` to evaluate active video clips from the canonical playhead frame, convert source frames through the rational project timebase, issue latest-wins cancellable decoder requests, reject stale results, and release obsolete frame resources. Editor Preview now displays decoded video frames, source rotation, imported image layers, and thumbnail fallback during a seek. This first slice supports seek/scrub only; Editor Play remains disabled pending a continuous frame driver.
 
 - **2026-12-30 — Phase transition:** Phase 3 is accepted as **passed for this checkpoint**, not declared final or permanently closed. Phase 4 playback and frame scheduling is now active. A source-level study of AbsentMotion and audit of Flutter-Frame have been recorded in `docs/PHASE4_PLAYBACK_DESIGN.md`; implementation begins with deterministic 4.1 scheduler/contracts, not real decoding.
@@ -185,7 +185,7 @@ For every phase:
 6. Update this README and `docs/ROADMAP.md` with evidence and remaining gaps.
 7. Advance only after every exit criterion for the active phase is demonstrated. CI success alone does not replace device acceptance.
 
-Current execution gate: Phase 1 and Phase 2 acceptance are confirmed. Phase 3 passed its current checkpoint (CI #154); it is not final/permanently closed and may be reopened for later regressions or acceptance findings. Phase 4.1 passed CI/build and the user-reported Android checklist 23/23. Phase 4.2a remains documented as the earlier extraction baseline (19/21 device checks reported); its two gaps were orientation coverage and visual frame correspondence. Phase 4.2b is accepted after user-reported 19/20 Android checks with no bug notes and green CI; optional VFR coverage remains pending. Phase 4.3 now connects the MediaCodec provider to Preview for timeline seek/scrub. Continuous playback is not implemented and Editor Play remains disabled.
+Current execution gate: Phase 1 and Phase 2 acceptance are confirmed. Phase 3 passed its current checkpoint (CI #154); it is not final/permanently closed and may be reopened for later regressions or acceptance findings. Phase 4.1 passed CI/build and the user-reported Android checklist 23/23. Phase 4.2a remains documented as the earlier extraction baseline (19/21 device checks reported); its two gaps were orientation coverage and visual frame correspondence. Phase 4.2b is accepted after user-reported 19/20 Android checks with no bug notes and CI #165 green; optional VFR coverage remains pending. Phase 4.3 now connects the MediaCodec provider to Preview for timeline seek/scrub. Continuous playback is not implemented and Editor Play remains disabled.
 
 ## Current phase
 
