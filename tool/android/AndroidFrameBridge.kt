@@ -4,6 +4,8 @@ import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
+import android.util.Log
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
@@ -24,6 +26,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 internal class AndroidFrameBridge : MethodChannel.MethodCallHandler {
     companion object {
         const val CHANNEL_NAME = "com.flutterframe/media_frames"
+        private const val TAG = "FlutterFrameMedia"
         private const val MAX_QUEUE_DEPTH = 8
         private const val MAX_DIMENSION = 4096
         private const val DEFAULT_JPEG_QUALITY = 92
@@ -86,6 +89,12 @@ internal class AndroidFrameBridge : MethodChannel.MethodCallHandler {
                     result.error("invalid_arguments", "Frame request is outside supported bounds.", null)
                     return
                 }
+                val receivedAtMs = SystemClock.elapsedRealtime()
+                Log.i(
+                    TAG,
+                    "decode_request request_id=$requestId asset_id=$assetId " +
+                        "target_us=$timeUs queue_depth=${workers.queue.size}"
+                )
                 val cancellation = AtomicBoolean(false)
                 if (activeRequests.putIfAbsent(requestId, cancellation) != null) {
                     result.error("duplicate_request", "Frame request ID is already active.", null)
@@ -93,10 +102,18 @@ internal class AndroidFrameBridge : MethodChannel.MethodCallHandler {
                 }
                 execute(
                     result,
-                    onRejected = { activeRequests.remove(requestId, cancellation) }
+                    onRejected = {
+                        activeRequests.remove(requestId, cancellation)
+                        Log.e(
+                            TAG,
+                            "decode_rejected request_id=$requestId asset_id=$assetId " +
+                                "target_us=$timeUs reason=queue_full"
+                        )
+                    }
                 ) {
+                    val workerStartedAtMs = SystemClock.elapsedRealtime()
                     try {
-                        if (cancellation.get() || disposed) {
+                        val decoded = if (cancellation.get() || disposed) {
                             null
                         } else {
                             val session = sessions[assetId]
@@ -109,6 +126,42 @@ internal class AndroidFrameBridge : MethodChannel.MethodCallHandler {
                                 quality
                             ) { cancellation.get() || disposed }
                         }
+                        val finishedAtMs = SystemClock.elapsedRealtime()
+                        val queueWaitMs = workerStartedAtMs - receivedAtMs
+                        val workerTimeMs = finishedAtMs - workerStartedAtMs
+                        if (decoded == null) {
+                            Log.i(
+                                TAG,
+                                "decode_cancelled request_id=$requestId asset_id=$assetId " +
+                                    "target_us=$timeUs queue_wait_ms=$queueWaitMs " +
+                                    "worker_ms=$workerTimeMs total_ms=${finishedAtMs - receivedAtMs}"
+                            )
+                        } else {
+                            val actualPtsUs =
+                                (decoded["timestampUs"] as? Number)?.toLong()
+                            val deltaUs = actualPtsUs?.minus(timeUs)
+                            Log.i(
+                                TAG,
+                                "decode_complete request_id=$requestId asset_id=$assetId " +
+                                    "target_us=$timeUs actual_pts_us=$actualPtsUs " +
+                                    "delta_us=$deltaUs queue_wait_ms=$queueWaitMs " +
+                                    "decode_ms=$workerTimeMs total_ms=${finishedAtMs - receivedAtMs} " +
+                                    "output=${decoded["width"]}x${decoded["height"]} " +
+                                    "rotation=${decoded["rotationDegrees"]}"
+                            )
+                        }
+                        decoded
+                    } catch (error: Throwable) {
+                        val failedAtMs = SystemClock.elapsedRealtime()
+                        Log.e(
+                            TAG,
+                            "decode_failed request_id=$requestId asset_id=$assetId " +
+                                "target_us=$timeUs queue_wait_ms=${workerStartedAtMs - receivedAtMs} " +
+                                "worker_ms=${failedAtMs - workerStartedAtMs} " +
+                                "error=${error.message ?: error.javaClass.simpleName}",
+                            error
+                        )
+                        throw error
                     } finally {
                         activeRequests.remove(requestId, cancellation)
                     }
@@ -122,6 +175,10 @@ internal class AndroidFrameBridge : MethodChannel.MethodCallHandler {
                 }
                 val cancellation = activeRequests[requestId]
                 cancellation?.set(true)
+                Log.i(
+                    TAG,
+                    "decode_cancel_requested request_id=$requestId active=${cancellation != null}"
+                )
                 result.success(cancellation != null)
             }
             "closeAsset" -> {
