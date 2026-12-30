@@ -198,7 +198,7 @@ Current execution gate: Phase 1 and Phase 2 acceptance are confirmed. Phase 3 pa
 
 **Phase 3 — Editing workspace:** **passed for the current checkpoint; not final/permanently closed.** The accepted workspace includes model-driven timeline editing, track reorder, clip trim, video thumbnails, direct object transforms, Preview zoom/lock, speed UI, and compact app-bar controls. The latest accepted revision has a clean centered CapCut-inspired Preview, fixed persistent track-adaptive bottom toolbar, dedicated centered Keyframe row, separate centered transport controls, and continuous bounded Timeline-height resizing. CI #154 passed formatting, analysis, tests, and Debug/Profile APK builds. Later regression, usability, and device-acceptance findings may reopen Phase 3; this checkpoint is not a final sign-off.
 
-**Phase 4 — Playback and frame scheduling:** **active — architecture/audit kickoff.** The current source has canonical integer-frame time and media asset references, but no playback service, frame scheduler, decoder abstraction, or playback tests. The transport Play button is still disabled and labelled `Playback not implemented`. First build a deterministic, cancellable scheduler and testable frame-provider contract, then connect real media decoding and Preview presentation. See [Phase 4 playback design](docs/PHASE4_PLAYBACK_DESIGN.md).
+**Phase 4 — Playback and frame scheduling:** **active — architecture/audit kickoff.** The current source has canonical integer-frame time and media asset references, but no playback service, frame scheduler, decoder abstraction, or playback tests. The transport Play button is still disabled and labelled `Playback not implemented`. Phase 4.1 now supplies a deterministic scheduler and testable frame-provider contracts; real Android media decoding and Preview presentation remain 4.2–4.3. See [Phase 4 playback design](docs/PHASE4_PLAYBACK_DESIGN.md).
 
 ## Initial architecture
 
@@ -252,7 +252,7 @@ Flutter-Frame has **9 phases total (Phase 0 through Phase 8)**:
 | 7 | Audio and export pipeline | Not started |
 | 8 | Stabilization and performance | Not started |
 
-**Current execution order:** Phase 3 passed its current checkpoint, not final; reopen it only when later regression or acceptance evidence requires fixes. Phase 4.1 is now the active implementation slice. See [the full roadmap](docs/ROADMAP.md) and [Phase 4 playback design](docs/PHASE4_PLAYBACK_DESIGN.md).
+**Current execution order:** Phase 3 passed its current checkpoint, not final; reopen it only when later regression or acceptance evidence requires fixes. Phase 4.1 scheduler/contracts are implemented. CI #155 passed format, static analysis, and unit tests; Debug APK build was still running at the latest check, and Profile APK packaging had not yet started. See [CI #155](https://github.com/whyuu19/Flutter-Frame/actions/runs/52704886981), [the full roadmap](docs/ROADMAP.md), and [Phase 4 playback design](docs/PHASE4_PLAYBACK_DESIGN.md).
 
 ### Current keyboard responsiveness investigation
 

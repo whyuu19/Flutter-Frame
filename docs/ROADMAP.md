@@ -1,6 +1,6 @@
 # Flutter-Frame Development Roadmap
 
-> Status: Phase 1 target-device restart acceptance and Phase 2's user-reported 7/7 device checklist are confirmed passed. Phase 3 passed the current checkpoint after CI #154, but is not final/permanently closed. Phase 4 is active; AbsentMotion's playback/media/render architecture has been studied and Flutter-Frame's current source audited. The first implementation slice is 4.1 deterministic scheduler and frame-pipeline contracts; no real decoder or Preview playback is claimed yet.
+> Status: Phase 1 target-device restart acceptance and Phase 2's user-reported 7/7 device checklist are confirmed passed. Phase 3 passed the current checkpoint after CI #154, but is not final/permanently closed. Phase 4 is active. Phase 4.1 scheduler and frame contracts are implemented; CI #155 passed format, analysis, and unit tests, while the Debug APK build was still running at the latest check and Profile APK packaging had not started. No real decoder or Preview playback is claimed.
 > Last updated: 2026-12-30
 
 ## Overall phase tracker
@@ -249,14 +249,15 @@ All timeline edits must continue to mutate the shared project model. Placeholder
 4. **FrameProvider + FrameResult + DecodedVideoFrame:** asynchronous platform boundary with timestamp, memory estimate, and explicit release ownership.
 5. **PlaybackMetrics:** bounded counters and latency samples; no unbounded diagnostic history.
 
-### 4.1 — deterministic scheduler and contracts (active)
-- [ ] Implement monotonic clock injection and rational timebase/speed calculations without accumulated frame-duration drift.
-- [ ] Implement stopped/paused/playing transitions, play from an ended boundary, pause/resume, stop, seek, speed changes, reverse direction, and disposal.
-- [ ] Implement per-clip latest-wins tickets, generation invalidation, and cooperative cancellation.
-- [ ] Define asynchronous frame-provider/result contracts and explicit decoded-resource disposal.
-- [ ] Add bounded playback counters and decode-latency sampling.
-- [ ] Automated tests cover rational FPS (including 30000/1001), long-run drift, boundaries, transitions, stale completion, cancellation, independent clip streams, and bounded metrics.
-- [ ] Keep Editor Play disabled in 4.1; no real video decoding is implemented here.
+### 4.1 — deterministic scheduler and contracts
+**Status: IMPLEMENTED; automated checks passed; Android APK build closeout pending.**
+
+Implemented:
+- `lib/engine/playback_scheduler.dart`: injectable monotonic clock; rational FPS and signed rational speed; stopped/paused/playing/disposed states; seek/re-anchor; reverse playback; frame-boundary pause; no cumulative rounded-frame drift.
+- `lib/engine/frame_pipeline.dart`: per-clip latest-wins frame tickets; session generations; cooperative cancellation; async `FrameProvider`/`FrameResult` contracts; explicit decoded-frame disposal; bounded playback counters and latency samples.
+- Tests in `test/engine/playback_scheduler_test.dart` and `test/engine/frame_pipeline_test.dart` cover rational 30000/1001 timing, ten-minute drift, transitions, speed changes, reverse/end boundaries, stale requests, cancellation, independent clip streams, resource disposal, and bounded metrics.
+
+**CI evidence:** [run #155](https://github.com/whyuu19/Flutter-Frame/actions/runs/52704886981) passed Format, Analyze, and Test. At the latest check, Build debug APK was still in progress and Profile APK packaging had not started. The Editor Play button remains disabled; no real video decoding has been implemented.
 
 ### 4.2 — Android frame provider
 - Compare Android MediaCodec/MediaExtractor and viable Flutter/native integration paths for exact timestamp requests and frame ownership.
