@@ -848,7 +848,22 @@ class _EditorScreenState extends State<EditorScreen> {
   }
 
   void _finishTransformHandleDrag(PointerEvent event) {
+    _endTransformHandleGesture(event, activateTap: true);
+  }
+
+  void _cancelTransformHandleDrag(PointerEvent event) {
+    _endTransformHandleGesture(event, activateTap: false);
+  }
+
+  void _endTransformHandleGesture(
+    PointerEvent event, {
+    required bool activateTap,
+  }) {
     if (_transformHandlePointerId != event.pointer) return;
+    final startPointer = _transformHandleStartPointer;
+    final movement = startPointer == null
+        ? 0.0
+        : (event.position - startPointer).distance;
     _transformHandlePointerId = null;
     _transformHandleStart = null;
     _transformHandleStartPointer = null;
@@ -856,6 +871,7 @@ class _EditorScreenState extends State<EditorScreen> {
     _transformHandleStartRadius = 0;
     _transformHandleIsRotation = null;
     _finishObjectDrag();
+    if (activateTap && movement < 8) _activateTransformHandle();
   }
 
   void _finishObjectDrag() {
@@ -1896,26 +1912,21 @@ class _EditorScreenState extends State<EditorScreen> {
                                               child: Tooltip(
                                                 message:
                                                     'Drag diagonally to resize • Drag horizontally to rotate',
-                                                child: GestureDetector(
+                                                child: Listener(
                                                   key: const ValueKey(
                                                     'preview-transform-handle-hitbox',
                                                   ),
                                                   behavior:
                                                       HitTestBehavior.opaque,
-                                                  onTap:
-                                                      _activateTransformHandle,
-                                                  child: Listener(
-                                                    behavior:
-                                                        HitTestBehavior.opaque,
-                                                    onPointerDown:
-                                                        _startTransformHandleDrag,
-                                                    onPointerMove:
-                                                        _updateTransformHandleDrag,
-                                                    onPointerUp:
-                                                        _finishTransformHandleDrag,
-                                                    onPointerCancel:
-                                                        _finishTransformHandleDrag,
-                                                    child: SizedBox(
+                                                  onPointerDown:
+                                                      _startTransformHandleDrag,
+                                                  onPointerMove:
+                                                      _updateTransformHandleDrag,
+                                                  onPointerUp:
+                                                      _finishTransformHandleDrag,
+                                                  onPointerCancel:
+                                                      _cancelTransformHandleDrag,
+                                                  child: SizedBox(
                                                       width: 20,
                                                       height: 20,
                                                       child: Center(
