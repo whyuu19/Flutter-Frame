@@ -197,18 +197,27 @@ void main() {
       find.byKey(const ValueKey('preview-unified-transform-control')),
       findsOneWidget,
     );
-    final previewControlBar =
-        tester.getRect(find.byKey(const ValueKey('preview-control-bar')));
+    final previewWorkspace =
+        tester.getRect(find.byKey(const ValueKey('preview-workspace')));
     final previewCanvas =
         tester.getRect(find.byKey(const ValueKey('preview-canvas')));
     final transformControl = tester.getRect(
       find.byKey(const ValueKey('preview-unified-transform-control')),
     );
-    expect(previewControlBar.bottom, lessThanOrEqualTo(previewCanvas.top));
-    expect(transformControl.bottom, lessThanOrEqualTo(previewCanvas.top));
+    final selectedObject =
+        tester.getRect(find.byKey(const ValueKey('preview-selected-object')));
+    expect(previewCanvas.contains(transformControl.center), isTrue);
+    expect(transformControl.overlaps(selectedObject), isFalse);
     expect(transformControl.width, lessThan(24));
-    expect(find.byTooltip('Zoom preview in'), findsOneWidget);
-    expect(find.byTooltip('Zoom preview out'), findsOneWidget);
+    expect(find.byTooltip('Open preview tools'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Open preview tools'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('preview-smart-panel')), findsOneWidget);
+    final smartPanel =
+        tester.getRect(find.byKey(const ValueKey('preview-smart-panel')));
+    expect(smartPanel.right, lessThanOrEqualTo(previewWorkspace.right));
+    expect(smartPanel.bottom, lessThan(previewWorkspace.bottom));
     expect(find.byTooltip('Pan preview canvas'), findsOneWidget);
     await tester.tap(find.byTooltip('Pan preview canvas'));
     await tester.pump();
@@ -217,7 +226,20 @@ void main() {
     await tester.pump();
     await tester.tap(find.byTooltip('Zoom preview in'));
     await tester.pump();
-    expect(find.text('125%'), findsOneWidget);
+    expect(find.text('Zoom  125%'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('preview-tool-grid')));
+    await tester.pump();
+    expect(find.byKey(const ValueKey('preview-guide-overlay')), findsOneWidget);
+    expect(find.text('Hide 3×3 grid'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('preview-tool-center-guides')));
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('preview-tool-safe-area')));
+    await tester.pump();
+    expect(find.byKey(const ValueKey('preview-guide-overlay')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('preview-tools-toggle')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('preview-smart-panel')), findsNothing);
 
     final object = find.byKey(const ValueKey('preview-selected-object'));
     await tester.drag(object, const Offset(35, 12));

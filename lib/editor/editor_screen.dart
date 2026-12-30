@@ -62,6 +62,10 @@ class _EditorScreenState extends State<EditorScreen> {
   Map<int, Offset> _objectGestureStartPointers = {};
   double _previewZoom = 1;
   bool _previewPanMode = false;
+  bool _previewToolsExpanded = false;
+  bool _previewGridVisible = false;
+  bool _previewCenterGuidesVisible = false;
+  bool _previewSafeAreaVisible = false;
   final List<EditorProject> _undoStack = [];
   final List<EditorProject> _redoStack = [];
   EditorProject? _dragBefore;
@@ -1625,7 +1629,7 @@ class _EditorScreenState extends State<EditorScreen> {
         : selectedTrack?.kind == TrackKind.text
             ? (selectedClip.text?.isNotEmpty == true
                 ? selectedClip.text!
-                : 'YOUR NEXT\nFRAME STARTS HERE')
+                : 'YOUR NEXT\\nFRAME STARTS HERE')
             : selectedTrack?.name ?? 'Preview object';
     final objectColor = selectedTrack == null
         ? _accent
@@ -1638,206 +1642,119 @@ class _EditorScreenState extends State<EditorScreen> {
       color: const Color(0xFF202124),
       child: LayoutBuilder(
         builder: (context, constraints) {
-          const controlsHeight = 36.0;
-          final canvasAreaHeight =
-              math.max(0.0, constraints.maxHeight - controlsHeight);
           final aspect = _project.width / _project.height;
           var canvasWidth = constraints.maxWidth;
           var canvasHeight = canvasWidth / aspect;
-          if (canvasHeight > canvasAreaHeight) {
-            canvasHeight = canvasAreaHeight;
+          if (canvasHeight > constraints.maxHeight) {
+            canvasHeight = constraints.maxHeight;
             canvasWidth = canvasHeight * aspect;
           }
 
-          return Column(
+          return Stack(
+            fit: StackFit.expand,
             children: [
-              SizedBox(
-                key: const ValueKey('preview-control-bar'),
-                width: double.infinity,
-                height: controlsHeight,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  child: Row(
-                    children: [
-                      IconButton(
-                        tooltip: _previewPanMode
-                            ? 'Lock preview canvas'
-                            : 'Pan preview canvas',
-                        visualDensity: VisualDensity.compact,
-                        padding: EdgeInsets.zero,
-                        constraints: const BoxConstraints.tightFor(
-                          width: 32,
-                          height: 32,
-                        ),
-                        onPressed: () => setState(
-                          () => _previewPanMode = !_previewPanMode,
-                        ),
-                        icon: Icon(
-                          _previewPanMode
-                              ? Icons.lock_outline_rounded
-                              : Icons.pan_tool_alt_rounded,
-                          size: 14,
-                          color:
-                              _previewPanMode ? _accent : Colors.white70,
-                        ),
-                      ),
-                      IconButton(
-                        tooltip: 'Zoom preview out',
-                        visualDensity: VisualDensity.compact,
-                        padding: EdgeInsets.zero,
-                        constraints: const BoxConstraints.tightFor(
-                          width: 32,
-                          height: 32,
-                        ),
-                        onPressed: () => _changePreviewZoom(-0.25),
-                        icon: const Icon(
-                          Icons.remove_rounded,
-                          size: 16,
-                          color: Colors.white70,
-                        ),
-                      ),
-                      SizedBox(
-                        width: 38,
-                        child: Center(
-                          child: Text(
-                            '${(_previewZoom * 100).round()}%',
-                            style: const TextStyle(
-                              fontSize: 9,
-                              color: Colors.white70,
-                            ),
+              Center(
+                child: SizedBox(
+                  key: const ValueKey('preview-canvas'),
+                  width: canvasWidth,
+                  height: canvasHeight,
+                  child: ClipRect(
+                    child: InteractiveViewer(
+                      key: const ValueKey('preview-viewport'),
+                      transformationController:
+                          _previewTransformationController,
+                      minScale: 0.5,
+                      maxScale: 4,
+                      panEnabled: _previewPanMode,
+                      scaleEnabled: false,
+                      boundaryMargin: const EdgeInsets.all(120),
+                      child: Container(
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF050505),
+                          border: Border.all(
+                            color: Colors.white12,
+                            width: 0.7,
                           ),
                         ),
-                      ),
-                      IconButton(
-                        tooltip: 'Zoom preview in',
-                        visualDensity: VisualDensity.compact,
-                        padding: EdgeInsets.zero,
-                        constraints: const BoxConstraints.tightFor(
-                          width: 32,
-                          height: 32,
-                        ),
-                        onPressed: () => _changePreviewZoom(0.25),
-                        icon: const Icon(
-                          Icons.add_rounded,
-                          size: 16,
-                          color: Colors.white70,
-                        ),
-                      ),
-                      const Spacer(),
-                      if (selectedClip != null)
-                        Tooltip(
-                          message:
-                              'Move, scale and rotate the selected object',
-                          child: Container(
-                            key: const ValueKey(
-                              'preview-unified-transform-control',
-                            ),
-                            width: 20,
-                            height: 20,
-                            decoration: BoxDecoration(
-                              color: Colors.black.withValues(alpha: 0.24),
-                              border: Border.all(
-                                color: Colors.white38,
-                                width: 0.8,
+                        child: Stack(
+                          children: [
+                            if (_previewGridVisible ||
+                                _previewCenterGuidesVisible ||
+                                _previewSafeAreaVisible)
+                              Positioned.fill(
+                                child: IgnorePointer(
+                                  child: CustomPaint(
+                                    key: const ValueKey(
+                                      'preview-guide-overlay',
+                                    ),
+                                    painter: _PreviewGuidePainter(
+                                      showGrid: _previewGridVisible,
+                                      showCenter:
+                                          _previewCenterGuidesVisible,
+                                      showSafeArea:
+                                          _previewSafeAreaVisible,
+                                    ),
+                                  ),
+                                ),
                               ),
-                              borderRadius: BorderRadius.circular(5),
-                            ),
-                            child: const Icon(
-                              Icons.open_with_rounded,
-                              size: 12,
-                              color: Colors.white70,
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-              Expanded(
-                child: Center(
-                  child: SizedBox(
-                    key: const ValueKey('preview-canvas'),
-                    width: canvasWidth,
-                    height: canvasHeight,
-                    child: ClipRect(
-                      child: InteractiveViewer(
-                        key: const ValueKey('preview-viewport'),
-                        transformationController:
-                            _previewTransformationController,
-                        minScale: 0.5,
-                        maxScale: 4,
-                        panEnabled: _previewPanMode,
-                        scaleEnabled: false,
-                        boundaryMargin: const EdgeInsets.all(120),
-                        child: Container(
-                          decoration: BoxDecoration(
-                            color: const Color(0xFF050505),
-                            border: Border.all(
-                              color: Colors.white12,
-                              width: 0.7,
-                            ),
-                          ),
-                          child: Stack(
-                            children: [
-                              Center(
-                                child: Transform.translate(
-                                  offset: Offset(transform.x, transform.y),
-                                  child: Transform.rotate(
-                                    angle: transform.rotationDegrees *
-                                        math.pi /
-                                        180,
-                                    child: Transform.scale(
-                                      scaleX: transform.scaleX,
-                                      scaleY: transform.scaleY,
-                                      child: Opacity(
-                                        opacity: transform.opacity
-                                            .clamp(0.0, 1.0)
-                                            .toDouble(),
-                                        child: Listener(
-                                          key: const ValueKey(
-                                            'preview-selected-object',
+                            Center(
+                              child: Transform.translate(
+                                offset: Offset(transform.x, transform.y),
+                                child: Transform.rotate(
+                                  angle: transform.rotationDegrees *
+                                      math.pi /
+                                      180,
+                                  child: Transform.scale(
+                                    scaleX: transform.scaleX,
+                                    scaleY: transform.scaleY,
+                                    child: Opacity(
+                                      opacity: transform.opacity
+                                          .clamp(0.0, 1.0)
+                                          .toDouble(),
+                                      child: Listener(
+                                        key: const ValueKey(
+                                          'preview-selected-object',
+                                        ),
+                                        behavior: HitTestBehavior.opaque,
+                                        onPointerDown:
+                                            _handleObjectPointerDown,
+                                        onPointerMove:
+                                            _handleObjectPointerMove,
+                                        onPointerUp:
+                                            _handleObjectPointerEnd,
+                                        onPointerCancel:
+                                            _handleObjectPointerEnd,
+                                        child: Container(
+                                          constraints: const BoxConstraints(
+                                            minWidth: 100,
+                                            maxWidth: 300,
                                           ),
-                                          behavior: HitTestBehavior.opaque,
-                                          onPointerDown:
-                                              _handleObjectPointerDown,
-                                          onPointerMove:
-                                              _handleObjectPointerMove,
-                                          onPointerUp:
-                                              _handleObjectPointerEnd,
-                                          onPointerCancel:
-                                              _handleObjectPointerEnd,
-                                          child: Container(
-                                            constraints: const BoxConstraints(
-                                              minWidth: 100,
-                                              maxWidth: 300,
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 14,
+                                            vertical: 12,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: selectedTrack?.kind ==
+                                                    TrackKind.text
+                                                ? Colors.transparent
+                                                : objectColor.withValues(
+                                                    alpha: 0.72,
+                                                  ),
+                                            borderRadius:
+                                                BorderRadius.circular(8),
+                                            border: Border.all(
+                                              color: Colors.white,
+                                              width: 1.2,
                                             ),
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 14,
-                                              vertical: 12,
-                                            ),
-                                            decoration: BoxDecoration(
-                                              color: selectedTrack?.kind ==
-                                                      TrackKind.text
-                                                  ? Colors.transparent
-                                                  : objectColor.withValues(
-                                                      alpha: 0.72,
-                                                    ),
-                                              borderRadius:
-                                                  BorderRadius.circular(8),
-                                              border: Border.all(
-                                                color: Colors.white,
-                                                width: 1.2,
-                                              ),
-                                            ),
-                                            child: Text(
-                                              previewText,
-                                              textAlign: TextAlign.center,
-                                              style: const TextStyle(
-                                                fontSize: 20,
-                                                height: 1.08,
-                                                fontWeight: FontWeight.w900,
-                                                color: Colors.white,
-                                              ),
+                                          ),
+                                          child: Text(
+                                            previewText,
+                                            textAlign: TextAlign.center,
+                                            style: const TextStyle(
+                                              fontSize: 20,
+                                              height: 1.08,
+                                              fontWeight: FontWeight.w900,
+                                              color: Colors.white,
                                             ),
                                           ),
                                         ),
@@ -1846,17 +1763,275 @@ class _EditorScreenState extends State<EditorScreen> {
                                   ),
                                 ),
                               ),
-                            ],
-                          ),
+                            ),
+                            if (selectedClip != null)
+                              Positioned(
+                                top: 8,
+                                right: 8,
+                                child: Tooltip(
+                                  message:
+                                      'Transform selected object in Preview',
+                                  child: Container(
+                                    key: const ValueKey(
+                                      'preview-unified-transform-control',
+                                    ),
+                                    width: 22,
+                                    height: 22,
+                                    decoration: BoxDecoration(
+                                      color: Colors.black.withValues(
+                                        alpha: 0.38,
+                                      ),
+                                      border: Border.all(
+                                        color: Colors.white54,
+                                        width: 0.9,
+                                      ),
+                                      borderRadius: BorderRadius.circular(6),
+                                    ),
+                                    child: const Icon(
+                                      Icons.open_with_rounded,
+                                      size: 13,
+                                      color: Colors.white,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                          ],
                         ),
                       ),
                     ),
                   ),
                 ),
               ),
+              Positioned(
+                right: 10,
+                bottom: 10,
+                child: _previewSmartPanel(),
+              ),
             ],
           );
         },
+      ),
+    );
+  }
+
+  Widget _previewSmartPanel() {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        if (_previewToolsExpanded)
+          Container(
+            key: const ValueKey('preview-smart-panel'),
+            width: 204,
+            decoration: BoxDecoration(
+              color: const Color(0xF0181A22),
+              border: Border.all(color: Colors.white24, width: 0.8),
+              borderRadius: BorderRadius.circular(12),
+              boxShadow: const [
+                BoxShadow(
+                  color: Colors.black45,
+                  blurRadius: 14,
+                  offset: Offset(0, 5),
+                ),
+              ],
+            ),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 228),
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(9),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Padding(
+                      padding: EdgeInsets.fromLTRB(4, 1, 4, 5),
+                      child: Text(
+                        'PREVIEW TOOLS',
+                        style: TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 0.8,
+                          color: Colors.white70,
+                        ),
+                      ),
+                    ),
+                    _previewPanelAction(
+                      keyName: 'preview-tool-pan',
+                      icon: _previewPanMode
+                          ? Icons.lock_outline_rounded
+                          : Icons.pan_tool_alt_rounded,
+                      label: _previewPanMode ? 'Lock canvas' : 'Pan canvas',
+                      active: _previewPanMode,
+                      onTap: () => setState(
+                        () => _previewPanMode = !_previewPanMode,
+                      ),
+                    ),
+                    SizedBox(
+                      height: 34,
+                      child: Row(
+                        children: [
+                          IconButton(
+                            tooltip: 'Zoom preview out',
+                            visualDensity: VisualDensity.compact,
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints.tightFor(
+                              width: 32,
+                              height: 30,
+                            ),
+                            onPressed: () => _changePreviewZoom(-0.25),
+                            icon: const Icon(
+                              Icons.remove_rounded,
+                              size: 17,
+                            ),
+                          ),
+                          Expanded(
+                            child: Center(
+                              child: Text(
+                                'Zoom  ${(_previewZoom * 100).round()}%',
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  color: Colors.white70,
+                                ),
+                              ),
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: 'Zoom preview in',
+                            visualDensity: VisualDensity.compact,
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints.tightFor(
+                              width: 32,
+                              height: 30,
+                            ),
+                            onPressed: () => _changePreviewZoom(0.25),
+                            icon: const Icon(
+                              Icons.add_rounded,
+                              size: 17,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    _previewPanelAction(
+                      keyName: 'preview-tool-grid',
+                      icon: _previewGridVisible
+                          ? Icons.grid_on_rounded
+                          : Icons.grid_off_rounded,
+                      label: _previewGridVisible
+                          ? 'Hide 3×3 grid'
+                          : 'Show 3×3 grid',
+                      active: _previewGridVisible,
+                      onTap: () => setState(
+                        () => _previewGridVisible = !_previewGridVisible,
+                      ),
+                    ),
+                    _previewPanelAction(
+                      keyName: 'preview-tool-center-guides',
+                      icon: Icons.center_focus_strong_rounded,
+                      label: _previewCenterGuidesVisible
+                          ? 'Hide center guides'
+                          : 'Show center guides',
+                      active: _previewCenterGuidesVisible,
+                      onTap: () => setState(
+                        () => _previewCenterGuidesVisible =
+                            !_previewCenterGuidesVisible,
+                      ),
+                    ),
+                    _previewPanelAction(
+                      keyName: 'preview-tool-safe-area',
+                      icon: Icons.crop_free_rounded,
+                      label: _previewSafeAreaVisible
+                          ? 'Hide safe area'
+                          : 'Show safe area',
+                      active: _previewSafeAreaVisible,
+                      onTap: () => setState(
+                        () => _previewSafeAreaVisible =
+                            !_previewSafeAreaVisible,
+                      ),
+                    ),
+                    _previewPanelAction(
+                      keyName: 'preview-tool-reset',
+                      icon: Icons.fit_screen_rounded,
+                      label: 'Reset Preview view',
+                      active: false,
+                      onTap: () => setState(() {
+                        _previewZoom = 1;
+                        _previewPanMode = false;
+                        _previewTransformationController.value =
+                            Matrix4.identity();
+                      }),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        if (_previewToolsExpanded) const SizedBox(height: 6),
+        IconButton.filled(
+          key: const ValueKey('preview-tools-toggle'),
+          tooltip: _previewToolsExpanded
+              ? 'Close preview tools'
+              : 'Open preview tools',
+          visualDensity: VisualDensity.compact,
+          onPressed: () => setState(
+            () => _previewToolsExpanded = !_previewToolsExpanded,
+          ),
+          icon: Icon(
+            _previewToolsExpanded
+                ? Icons.close_rounded
+                : Icons.tune_rounded,
+            size: 19,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _previewPanelAction({
+    required String keyName,
+    required IconData icon,
+    required String label,
+    required bool active,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      key: ValueKey(keyName),
+      borderRadius: BorderRadius.circular(7),
+      onTap: onTap,
+      child: SizedBox(
+        height: 32,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 5),
+          child: Row(
+            children: [
+              Icon(
+                icon,
+                size: 15,
+                color: active ? _accent : Colors.white70,
+              ),
+              const SizedBox(width: 9),
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: active ? Colors.white : Colors.white70,
+                    fontWeight:
+                        active ? FontWeight.w700 : FontWeight.w500,
+                  ),
+                ),
+              ),
+              if (active)
+                const Icon(
+                  Icons.check_rounded,
+                  size: 13,
+                  color: _accent,
+                ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -2827,5 +3002,68 @@ class _EditorScreenState extends State<EditorScreen> {
         behavior: SnackBarBehavior.floating,
       ),
     );
+  }
+}
+
+
+class _PreviewGuidePainter extends CustomPainter {
+  const _PreviewGuidePainter({
+    required this.showGrid,
+    required this.showCenter,
+    required this.showSafeArea,
+  });
+
+  final bool showGrid;
+  final bool showCenter;
+  final bool showSafeArea;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final guidePaint = Paint()
+      ..color = const Color(0x66FFFFFF)
+      ..strokeWidth = 0.8
+      ..style = PaintingStyle.stroke;
+
+    if (showGrid) {
+      for (final fraction in <double>[1 / 3, 2 / 3]) {
+        final dx = size.width * fraction;
+        final dy = size.height * fraction;
+        canvas.drawLine(Offset(dx, 0), Offset(dx, size.height), guidePaint);
+        canvas.drawLine(Offset(0, dy), Offset(size.width, dy), guidePaint);
+      }
+    }
+
+    if (showCenter) {
+      final centerPaint = Paint()
+        ..color = const Color(0x99B9AEFF)
+        ..strokeWidth = 1;
+      canvas.drawLine(
+        Offset(size.width / 2, 0),
+        Offset(size.width / 2, size.height),
+        centerPaint,
+      );
+      canvas.drawLine(
+        Offset(0, size.height / 2),
+        Offset(size.width, size.height / 2),
+        centerPaint,
+      );
+    }
+
+    if (showSafeArea) {
+      final safeRect = Rect.fromLTWH(
+        size.width * 0.1,
+        size.height * 0.1,
+        size.width * 0.8,
+        size.height * 0.8,
+      );
+      canvas.drawRect(safeRect, guidePaint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _PreviewGuidePainter oldDelegate) {
+    return showGrid != oldDelegate.showGrid ||
+        showCenter != oldDelegate.showCenter ||
+        showSafeArea != oldDelegate.showSafeArea;
   }
 }
