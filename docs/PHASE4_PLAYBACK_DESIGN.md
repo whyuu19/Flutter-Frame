@@ -263,3 +263,12 @@ Only after this gate and sustained presentation integration pass should the norm
 
 - **2026-12-30 — Phase 4.4 device regression:** user-reported 22/22 checks passed for editor startup/integration, Timeline/Preview, editor interactions, lifecycle, and locked Play-state regression. This does not validate continuous playback.
 - **2026-12-30 — Bounded decode pipeline first slice:** added a serial Dart admission queue (one active + up to eight pending in the Preview controller), per-clip cancellation/coalescing, visible-frame priority, bounded LRU frame retention (32 MiB default), and queue/memory diagnostics with automated tests. Persistent native decode sessions, measured directional prefetch, sustained Preview presentation, and device playback acceptance remain blocked.
+
+### Xiaomi 12 diagnostic acceptance — 2026-12-31
+
+The user reports **25/25 checks passed, 0 failed, 0 untested** for the persistent MediaCodec diagnostic sheet. Coverage includes panel/video/session startup, first and sequential frames, monotonic PTS progression, same-session +1 second seek, stop/restart, EOS, cancellation, background/foreground, sheet disposal, repeated lifecycle, observed frame-arrival FPS, pull latency, PTS delta, CPU/RAM, temperature, and visible frame changes.
+
+**Accepted:** the diagnostic harness and exercised persistent decoder/session lifecycle on the target device.
+
+**Not yet accepted:** sustained production Preview presentation, displayed-frame FPS, frame-drop/lateness metrics, and normal Editor Play. Arrival FPS must not be presented as screen FPS. Keep Editor Play disabled pending integration and a separate sustained-presentation acceptance gate.
+
