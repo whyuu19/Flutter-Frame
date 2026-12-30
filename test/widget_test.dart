@@ -63,8 +63,9 @@ void main() {
     expect(find.byTooltip('More editor actions'), findsOneWidget);
     expect(find.byKey(const ValueKey('preview-viewport')), findsOneWidget);
     expect(find.byKey(const ValueKey('timeline-center-playhead')), findsOneWidget);
-    expect(find.byTooltip('Split clip'), findsOneWidget);
-    expect(find.byTooltip('Delete clip'), findsOneWidget);
+    expect(find.byKey(const ValueKey('editor-category-edit')), findsOneWidget);
+    expect(find.byTooltip('Split clip'), findsNothing);
+    expect(find.byTooltip('Delete clip'), findsNothing);
     expect(find.byTooltip('Clip inspector'), findsNothing);
   });
 
