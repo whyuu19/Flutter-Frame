@@ -109,6 +109,7 @@ void main() {
       await controller.start(
         clipId: 'clip-a',
         assetId: 'asset-a',
+        clipStartFrame: 0,
         clipEndFrame: 20,
         initialTimelineFrame: 0,
         sourceFrameAtStart: 0,
@@ -156,6 +157,7 @@ void main() {
       await controller.start(
         clipId: 'clip-a',
         assetId: 'asset-a',
+        clipStartFrame: 0,
         clipEndFrame: 20,
         initialTimelineFrame: 0,
         sourceFrameAtStart: 0,
@@ -190,6 +192,7 @@ void main() {
       await controller.start(
         clipId: 'clip-eos',
         assetId: 'asset-eos',
+        clipStartFrame: 0,
         clipEndFrame: 20,
         initialTimelineFrame: 0,
         sourceFrameAtStart: 0,
@@ -218,6 +221,7 @@ void main() {
       await controller.start(
         clipId: 'clip-a',
         assetId: 'asset-a',
+        clipStartFrame: 0,
         clipEndFrame: 20,
         initialTimelineFrame: 0,
         sourceFrameAtStart: 0,
