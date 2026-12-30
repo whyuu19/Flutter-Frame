@@ -1,4 +1,4 @@
-> Status: Phase 1 restart acceptance and Phase 2's user-reported 7/7 device checklist are confirmed passed. Phase 3's earlier checkpoint passed, but Phase 3 is now **reopened for targeted Preview/track UX repairs** (inactive Preview empty states, vertical track reorder, and Delete Track). Phase 4.1 passed CI/build and device acceptance 23/23. Phase 4.2b is accepted: user-reported Android validation 19/20 with no bug notes and CI #165 green; optional VFR coverage remains pending, not failed. Phase 4.3 seek/scrub Preview integration is **accepted: 25/25 passed** and Phase 4.4 bounded queue/cache is **accepted: 29/29 passed**. Phase 4.5 Xiaomi 12 editor/device regression is **accepted: 33/33 passed**. Hold the persistent-session diagnostic harness until the Phase 3 repair checkpoint clears CI and device regression.
+> Status: Phase 1 restart acceptance and Phase 2's user-reported 7/7 device checklist are confirmed passed. Phase 3's earlier checkpoint passed, but Phase 3 is **reopened for targeted Preview/track UX and Timeline drag repairs**: inactive Preview empty states, vertical track reorder, Delete Track, free horizontal clip drag across category lanes, and playhead-to-clip-edge snapping. Phase 4.1 passed CI/build and device acceptance 23/23. Phase 4.2b is accepted: user-reported Android validation 19/20 with no bug notes and CI #165 green; optional VFR coverage remains pending, not failed. Phase 4.3 seek/scrub Preview integration is **accepted: 25/25 passed** and Phase 4.4 bounded queue/cache is **accepted: 29/29 passed**. Phase 4.5 Xiaomi 12 editor/device regression is **accepted: 33/33 passed**. Hold the persistent-session diagnostic harness until the Phase 3 repair checkpoint clears CI and device regression.
 > Last updated: 2026-12-31
 
 > **Phase 3 UX repair scope (2026-12-30):** add project name/resolution/FPS setup; replace the stock editor overflow popup; enable direct Preview object selection/transforms; support moving a single split clip into its own track; remove duplicate track drag affordances; clarify Android multi-file import without broad storage permission. Acceptance remains open pending CI and Xiaomi 12 regression.
@@ -84,7 +84,7 @@ CapCut is not a source-code, asset, branding, or pixel-perfect copying target. F
 - **Phase 7:** Build audio and export pipelines that consume the same project/effect definitions as preview.
 - **Phase 8:** Verify architecture and user experience with recovery, lifecycle, device-performance, and workflow testing.
 
-This direction preserves the documented phase order. Phase 3's current checkpoint is passed but not final; its work/backlog remain preserved and it may be reopened for evidence-backed fixes. Phase 4 is now active.
+This direction preserves the documented phase order. Phase 3's earlier checkpoint remains historical; its current Timeline/Preview repair checkpoint is open and must pass CI/device regression before the Phase 4 persistent-session diagnostic harness resumes. Phase 4 remains active in parallel only for already accepted playback foundations; Editor Play remains locked.
 
 - **2026-12-30:** Profile APK device performance check passed 8/8: startup, page navigation, entering Editor, opening Media Library, scrolling media, multi-select, adding media to timeline, and button/animation response. User reported the Profile APK was much smoother than the previous APK. Build mode is therefore a strong contributing factor to perceived lag, but this does not establish that every bottleneck is resolved. Profile mode is diagnostic; Release-mode benchmarking remains separate.
 
@@ -103,7 +103,7 @@ A phase may advance only after:
 5. All required real-device acceptance criteria are demonstrated.
 6. README and this roadmap record the evidence and remaining limitations.
 
-CI green is necessary where specified, but is not a substitute for device acceptance. Phase 1 restart and Phase 2 7/7 device acceptance are confirmed passed. Phase 3 passed the current checkpoint after CI #154, not a final/permanent sign-off; reopen it when later work exposes a regression or acceptance finding. Phase 4.1 scheduler/contracts is active. Keep the same verification gate for every later phase.
+CI green is necessary where specified, but is not a substitute for device acceptance. Phase 1 restart and Phase 2 7/7 device acceptance are confirmed passed. Phase 3's CI #154 checkpoint is historical; Phase 3 is currently reopened for the Timeline/Preview repairs described at the top of this document. Phase 4.1 scheduler/contracts is active. Keep the same verification gate for every later phase.
 
 ## Delivery rules
 1. Keep this roadmap and README synchronized whenever product direction changes.
@@ -436,15 +436,15 @@ Phase 8 Stabilization
 - **2026-12-30:** CI #144 showed the corner handle's `onPan` recognizer did not reliably receive the scale drag in the nested Preview/InteractiveViewer gesture arena. Changed the handle's manipulation path to raw pointer tracking with a tap recognizer retained for activation; this mirrors the existing working direct-object pointer path and preserves one-pointer gesture-mode locking. Rerun widget tests and APK build.
 - **2026-12-30:** Simplified the Preview corner handle to a single raw `Listener` instead of nesting a `GestureDetector` pan recognizer around it. Pointer movement beyond tap slop performs the locked Scale/Rotate gesture; a short pointer down/up activates Transform mode. This avoids gesture-arena competition with the Preview viewport and makes the handle's interaction path deterministic.
 - **2026-12-30:** CI #147 static analysis caught a PointerDownEvent API mismatch in the raw-pointer handle path (`position`, not `globalPosition`). Corrected the start-point read; format had passed, tests/build were blocked until analyze passes.
-## Phase 3 follow-up — center playhead and Preview magnet refinement (2026-12-31)
+## Phase 3 follow-up — free clip drag and playhead edge magnet (2026-12-31)
 
 This is a targeted usability follow-up to the reopened Phase 3 workspace, not a change to the product direction or a Phase 4 playback task.
 
-- The fixed vertical playhead remains centered in the Timeline viewport and aligned with the dedicated Keyframe control. Its visual stroke is now white and 0.5 logical pixels wide.
-- Existing Major/Minor ruler ticks are intentionally unchanged.
-- Clip-edge snapping gives the fixed center playhead priority when the leading or trailing edge approaches it, so clips can align from either horizontal drag direction. The parent Timeline pointer listener continues receiving drag movement outside the original clip hitbox; the domain model still prevents same-lane overlaps and keeps clips within valid project duration.
-- Preview center snapping now uses a 5 logical-pixel per-axis radius instead of 10 logical pixels, reducing unwanted magnetic pull while preserving precise center alignment.
-- Widget regressions cover the hairline style, reverse scrubbing, and clip alignment from both sides of the center playhead. CI and physical Xiaomi 12 verification remain pending; this note does not claim either has passed.
+- The fixed vertical playhead remains centered in the Timeline viewport and aligned with the dedicated Keyframe control. Existing Major/Minor ruler ticks are unchanged.
+- Horizontal clip drag follows the pointer without snapping the clip to ruler ticks, the playhead, or neighbouring clip edges. No transient pale-white alignment guides are shown during clip movement.
+- The magnet belongs to the playhead: while the user scrubs/scrolls the Timeline, the fixed center playhead snaps to a clip start or end within a 6 logical-pixel radius.
+- Timeline pointer tracking uses global coordinates so a row rebuild or category focus change does not shift the drag origin; axis-lock slop is reduced from 12px to 2px. The domain model continues to protect same-lane overlaps and project duration.
+- Preview center snapping uses a 5 logical-pixel per-axis radius. Widget regressions now cover category-lane horizontal clip movement and playhead-to-clip-edge alignment. CI and physical Xiaomi 12 verification remain pending; this note does not claim either has passed.
 
 ## Decision log
 - **2026-12-30:** Preview/transport layout revision: moved Preview pan and zoom controls into a dedicated strip above/outside the project canvas; moved and reduced the selected-object transform affordance so it no longer sits over the object; centered the Go to Start/Play/Go to End cluster and moved Keyframe to the right end. Added widget geometry assertions for these placement rules. CI and device verification are pending.
@@ -561,6 +561,6 @@ This is a targeted usability follow-up to the reopened Phase 3 workspace, not a 
 - [ ] Still-image clips can extend beyond nominal asset duration; source-timed video/audio remain constrained by their source duration.
 - [ ] Main-video transitions are separate persisted objects between adjacent main-video clips, displayed as tokens and distinguished from clip animations.
 - [ ] Preserve keyframe placement and ruler major/minor tick calculations; reduce lane height without changing either.
-- [ ] Verify row order, 47px/33px heights, divider, all-lane drag, overlap prevention, Timeline snapping, Preview centre snapping, image stretching, transitions, undo/redo and Xiaomi 12 layout before Phase 3 acceptance.
+- [ ] Verify row order, 47px/33px heights, divider, all-lane drag, overlap prevention, free horizontal clip movement, playhead-edge snapping, Preview centre snapping, image stretching, transitions, undo/redo and Xiaomi 12 layout before Phase 3 acceptance.
 
 - **2026-12-31 — User correction:** Main Video is topmost in the Timeline but remains the bottom layer in Preview. Category lanes are 33px; Main Video was initially 78px and is now reduced by 40% to 47px, with a divider separating the two regions. Same-lane move/trim/add are overlap-safe; Timeline snapping and Preview centre snapping/indicator are included. This supersedes earlier wording that placed Main Video at the bottom of the Timeline.
