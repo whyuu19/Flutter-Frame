@@ -114,7 +114,8 @@ class TimelineClip {
   const TimelineClip({required this.id, required this.startFrame,
     required this.durationFrames, this.assetId, this.sourceInFrame = 0,
     this.transform = const TransformData(), this.text, this.effects = const [],
-    this.animationTracks = const [], this.effectGraph = const EffectGraph()});
+    this.animationTracks = const [], this.effectGraph = const EffectGraph(),
+    this.visible = true, this.locked = false});
   final String id;
   final int startFrame, durationFrames, sourceInFrame;
   final String? assetId;
@@ -124,6 +125,8 @@ class TimelineClip {
   final List<Map<String, Object?>> effects;
   final List<AnimationKeyframeTrack> animationTracks;
   final EffectGraph effectGraph;
+  final bool visible;
+  final bool locked;
   int get endFrame => startFrame + durationFrames;
 
   /// Evaluates enabled clip-local animation tracks at a timeline frame.
@@ -144,6 +147,8 @@ class TimelineClip {
     'transform': transform.toJson(), 'effects': effects,
     'animationTracks': animationTracks.map((track) => track.toJson()).toList(),
     'effectGraph': effectGraph.toJson(),
+    'visible': visible,
+    'locked': locked,
   };
 
   factory TimelineClip.fromJson(Map<String, dynamic> j) => TimelineClip(
@@ -163,6 +168,8 @@ class TimelineClip {
     effectGraph: EffectGraph.fromJson(Map<String, dynamic>.from(
       j['effectGraph'] as Map? ?? const {},
     )),
+    visible: j['visible'] as bool? ?? true,
+    locked: j['locked'] as bool? ?? false,
   );
 }
 
@@ -206,6 +213,7 @@ class TimelineTrack {
     required this.kind,
     this.visible = true,
     this.muted = false,
+    this.locked = false,
     this.isPrimaryVideo = false,
     this.clips = const [],
     this.transitions = const [],
@@ -216,6 +224,7 @@ class TimelineTrack {
   final TrackKind kind;
   final bool visible;
   final bool muted;
+  final bool locked;
   final bool isPrimaryVideo;
   final List<TimelineClip> clips;
   final List<TimelineTransition> transitions;
@@ -226,6 +235,7 @@ class TimelineTrack {
         'kind': kind.name,
         'visible': visible,
         'muted': muted,
+        'locked': locked,
         'isPrimaryVideo': isPrimaryVideo,
         'clips': clips.map((clip) => clip.toJson()).toList(),
         'transitions': transitions.map((transition) => transition.toJson()).toList(),
@@ -237,6 +247,7 @@ class TimelineTrack {
         kind: _enumValue(TrackKind.values, json['kind']),
         visible: json['visible'] as bool? ?? true,
         muted: json['muted'] as bool? ?? false,
+        locked: json['locked'] as bool? ?? false,
         isPrimaryVideo: json['isPrimaryVideo'] as bool? ?? false,
         clips: (json['clips'] as List<dynamic>? ?? const [])
             .map((clip) => TimelineClip.fromJson(
@@ -256,14 +267,44 @@ class EditorProject {
     required this.height, required this.frameRateNumerator,
     this.frameRateDenominator = 1, required this.durationFrames,
     this.schemaVersion = currentSchemaVersion, this.tracks = const [],
-    this.assets = const []});
-  static const currentSchemaVersion = 4;
+    this.assets = const [], this.visualStackOrder = const []});
+  static const currentSchemaVersion = 5;
 
   final String id, name;
   final int width, height, frameRateNumerator, frameRateDenominator;
   final int durationFrames, schemaVersion;
   final List<TimelineTrack> tracks;
   final List<AssetReference> assets;
+  /// Back-to-front order for drawable visual clips; audio/adjustment are excluded.
+  final List<String> visualStackOrder;
+
+  /// Resolves missing legacy entries deterministically, keeping Main Video as base.
+  List<String> get resolvedVisualStackOrder {
+    final visualTracks = tracks.where((track) =>
+      track.kind == TrackKind.video || track.kind == TrackKind.image ||
+      track.kind == TrackKind.text || track.kind == TrackKind.shape).toList();
+    final primary = visualTracks.where((track) =>
+      track.kind == TrackKind.video && track.isPrimaryVideo).firstOrNull;
+    final legacyPrimary = visualTracks.where((track) =>
+      track.kind == TrackKind.video && track.clips.any((clip) => clip.assetId != null)).firstOrNull ??
+      visualTracks.where((track) => track.kind == TrackKind.video).firstOrNull;
+    final base = primary ?? legacyPrimary;
+    final defaults = <String>[
+      if (base != null) ...base.clips.map((clip) => clip.id),
+      for (final track in visualTracks.where((track) => track.id != base?.id))
+        ...track.clips.map((clip) => clip.id),
+    ];
+    if (visualStackOrder.isEmpty) return List.unmodifiable(defaults);
+    final valid = defaults.toSet();
+    final resolved = <String>[];
+    for (final id in visualStackOrder) {
+      if (valid.contains(id) && !resolved.contains(id)) resolved.add(id);
+    }
+    for (final id in defaults) {
+      if (!resolved.contains(id)) resolved.add(id);
+    }
+    return List.unmodifiable(resolved);
+  }
 
   Map<String, Object?> toJson() => {
     'schemaVersion': schemaVersion, 'id': id, 'name': name,
@@ -271,6 +312,7 @@ class EditorProject {
     'frameRate': {'numerator': frameRateNumerator,
       'denominator': frameRateDenominator},
     'durationFrames': durationFrames,
+    'visualStackOrder': visualStackOrder,
     'tracks': tracks.map((t) => t.toJson()).toList(),
     'assets': assets.map((a) => a.toJson()).toList(),
   };
@@ -298,6 +340,7 @@ class EditorProject {
       frameRateNumerator: _integer(rate, 'numerator'),
       frameRateDenominator: _integer(rate, 'denominator'),
       durationFrames: _integer(j, 'durationFrames'),
+      visualStackOrder: (j['visualStackOrder'] as List<dynamic>? ?? const []).whereType<String>().toList(),
       tracks: (j['tracks'] as List<dynamic>? ?? const [])
         .map((t) => TimelineTrack.fromJson(Map<String, dynamic>.from(t as Map)))
         .toList(),
@@ -308,14 +351,14 @@ class EditorProject {
   }
 
   /// Evaluates the composition at an integer frame without mutating the model.
-  /// Results preserve track order and then clip order for deterministic output.
+  /// Visual clips are returned back-to-front; nonvisual clips follow in source order.
   List<EvaluatedClip> evaluateAtFrame(int frame) {
     if (frame < 0 || frame >= durationFrames) return const [];
     final active = <EvaluatedClip>[];
     for (final track in tracks) {
       if (!track.visible) continue;
       for (final clip in track.clips) {
-        if (frame >= clip.startFrame && frame < clip.endFrame) {
+        if (clip.visible && frame >= clip.startFrame && frame < clip.endFrame) {
           active.add(EvaluatedClip(
             track: track,
             clip: clip,
@@ -324,6 +367,19 @@ class EditorProject {
         }
       }
     }
+    final ranks = <String, int>{};
+    final order = resolvedVisualStackOrder;
+    for (var i = 0; i < order.length; i++) ranks[order[i]] = i;
+    final original = <String, int>{};
+    for (var i = 0; i < active.length; i++) original[active[i].clip.id] = i;
+    active.sort((a, b) {
+      final ar = ranks[a.clip.id];
+      final br = ranks[b.clip.id];
+      if (ar != null && br != null) return ar.compareTo(br);
+      if (ar != null) return -1;
+      if (br != null) return 1;
+      return original[a.clip.id]!.compareTo(original[b.clip.id]!);
+    });
     return active;
   }
 
@@ -437,6 +493,15 @@ class EditorProject {
           errors.add('Clip transform contains invalid values.');
         }
       }
+    }
+    final visualIds = tracks.where((track) =>
+      track.kind == TrackKind.video || track.kind == TrackKind.image ||
+      track.kind == TrackKind.text || track.kind == TrackKind.shape)
+      .expand((track) => track.clips.map((clip) => clip.id)).toSet();
+    final stackIds = <String>{};
+    for (final clipId in visualStackOrder) {
+      if (!stackIds.add(clipId)) errors.add('Visual stack IDs must be unique.');
+      if (!visualIds.contains(clipId)) errors.add('Visual stack may only reference visual clips.');
     }
     return errors;
   }

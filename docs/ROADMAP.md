@@ -1017,3 +1017,12 @@ Initial one-commit implementation: validated export profiles; rational frame tim
 Not yet implemented: persisted audio settings/project migration, Android audio decoding/resampling, Preview audio synchronization, native scene/effect rendering integration, MediaCodec/AAC encoding, MP4 muxing, export UI, output validation, and real-device acceptance. Physical-device testing is deferred to P7.9; CI/unit/build verification remains required during implementation.
 
 - **2026-12-31 — Phase 7 CI correction:** CI run #390 failed only in two new Phase 7 tests: fade-out gain at the first frame of the fade window, and exact equality against Float32 PCM output. Corrected the fade envelope and changed PCM assertions to tolerance-based checks. Android export/device acceptance remains pending.
+
+## 2026-12-31 — Phase 3 first implementation slice
+
+- Added project schema v5 with persisted visualStackOrder, backward-readable migration from prior project schemas, deterministic Main-Video-first defaults, and composition evaluation ordered by the independent Visual Stack.
+- Added Bring to Front, Send to Back, Move Forward and Move Backward. Reordering changes visual clip IDs only; Group Lane membership, track order, timing, source references and audio placement stay unchanged.
+- Added independent persisted track/clip visibility and lock state. Hidden tracks/clips are excluded from active composition evaluation; locked edit operations are rejected where supported.
+- Added Timeline Snap On/Off and zoom-aware playhead-edge attraction for horizontal clip movement only. Playhead scrubbing, ruler ticks and neighbouring clip edges are not snap targets.
+- Added domain regression tests for stack persistence/compositing, audio exclusion, lock/visibility independence and snap threshold math.
+- Phase 3 remains OPEN. Bundle Manager, wider Inspector workflows, multi-selection, Copy/Paste Attributes, presets/favorites/recents, full integration tests, CI and Xiaomi 12 device checks remain pending.

@@ -724,4 +724,55 @@ void main() {
     expect(restored.validate(), isEmpty);
   });
 
+
+  test('visual stack reorders between group lanes without changing timing or audio', () {
+    const project = EditorProject(id: 'visual-stack', name: 'Visual stack', width: 1920, height: 1080,
+      frameRateNumerator: 30, durationFrames: 120, visualStackOrder: ['main-clip', 'overlay-clip'],
+      tracks: [
+        TimelineTrack(id: 'main', name: 'Main Video', kind: TrackKind.video, isPrimaryVideo: true,
+          clips: [TimelineClip(id: 'main-clip', startFrame: 0, durationFrames: 90)]),
+        TimelineTrack(id: 'overlay', name: 'Overlay', kind: TrackKind.image,
+          clips: [TimelineClip(id: 'overlay-clip', startFrame: 15, durationFrames: 45)]),
+        TimelineTrack(id: 'audio', name: 'Audio', kind: TrackKind.audio,
+          clips: [TimelineClip(id: 'audio-clip', startFrame: 0, durationFrames: 90)]),
+      ]);
+    final reordered = TimelineEditing.bringClipToFront(project, 'main-clip');
+    expect(reordered.visualStackOrder, ['overlay-clip', 'main-clip']);
+    expect(reordered.tracks.map((track) => track.id).toList(), ['main', 'overlay', 'audio']);
+    expect(reordered.tracks.first.clips.single.startFrame, 0);
+    expect(reordered.visualStackOrder, isNot(contains('audio-clip')));
+    expect(reordered.evaluateAtFrame(20).map((item) => item.clip.id).toList(),
+      ['overlay-clip', 'main-clip', 'audio-clip']);
+    final restored = EditorProject.decode(reordered.encode());
+    expect(restored.resolvedVisualStackOrder, ['overlay-clip', 'main-clip']);
+    expect(restored.validate(), isEmpty);
+  });
+
+  test('track and clip lock/visibility remain independent', () {
+    final project = _project();
+    final locked = TimelineEditing.setClipLocked(project, trackId: 'track', clipId: 'clip', locked: true);
+    expect(TimelineEditing.moveClip(locked, trackId: 'track', clipId: 'clip', startFrame: 90), same(locked));
+    final hiddenClip = TimelineEditing.setClipVisibility(locked, trackId: 'track', clipId: 'clip', visible: false);
+    expect(hiddenClip.tracks.single.clips.single.locked, isTrue);
+    expect(hiddenClip.evaluateAtFrame(40), isEmpty);
+    final hiddenTrack = TimelineEditing.setTrackVisibility(project, trackId: 'track', visible: false);
+    expect(hiddenTrack.tracks.single.visible, isFalse);
+    expect(hiddenTrack.tracks.single.clips.single.visible, isTrue);
+    expect(hiddenTrack.evaluateAtFrame(40), isEmpty);
+    final lockedTrack = TimelineEditing.setTrackLocked(project, trackId: 'track', locked: true);
+    expect(TimelineEditing.moveClip(lockedTrack, trackId: 'track', clipId: 'clip', startFrame: 90), same(lockedTrack));
+  });
+
+  test('playhead attraction handles either edge with zoom-aware screen threshold', () {
+    int snap(int proposed, double width) => TimelineEditing.snapClipStartToPlayhead(
+      proposedStartFrame: proposed, durationFrames: 30, playheadFrame: 100,
+      projectDurationFrames: 300, contentWidth: width, thresholdLogicalPixels: 8);
+    expect(snap(94, 300), 100);
+    expect(snap(76, 300), 70);
+    expect(snap(90, 300), 90);
+    expect(snap(97, 600), 100);
+    expect(snap(90, 600), 90);
+    expect(snap(94, 0), 94);
+  });
+
 }

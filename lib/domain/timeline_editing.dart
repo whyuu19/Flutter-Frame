@@ -1,5 +1,8 @@
 import '../domain/project_model.dart';
 
+bool _isVisualTrackKind(TrackKind kind) => kind == TrackKind.video || kind == TrackKind.image || kind == TrackKind.text || kind == TrackKind.shape;
+
+
 int mathMin(int a, int b) => a < b ? a : b;
 int mathMax(int a, int b) => a > b ? a : b;
 
@@ -18,7 +21,7 @@ class TimelineEditing {
     final clip = track.clips
         .where((item) => item.id == clipId)
         .firstOrNull;
-    if (clip == null) return project;
+    if (clip == null || track.locked || clip.locked) return project;
 
     // A clip stays inside the free interval bounded by its nearest neighbours.
     // This makes overlap impossible during horizontal drag, even when a caller
@@ -60,7 +63,9 @@ class TimelineEditing {
     final track = project.tracks
         .where((item) => item.id == trackId)
         .firstOrNull;
-    if (track == null) return project;
+    if (track == null || track.locked) return project;
+    final selectedClip = track.clips.where((item) => item.id == clipId).firstOrNull;
+    if (selectedClip == null || selectedClip.locked) return project;
     return _mapClip(project, trackId, clipId, (clip) {
       var previousClipEnd = 0;
       for (final other in track.clips) {
@@ -118,7 +123,7 @@ class TimelineEditing {
         durationFrames: 0,
       ),
     );
-    if (clip.id.isEmpty) return project;
+    if (clip.id.isEmpty || track.locked || clip.locked) return project;
 
     var maxDuration = project.durationFrames - clip.startFrame;
     AssetReference? sourceAsset;
@@ -195,6 +200,7 @@ class TimelineEditing {
     if (clipIndex < 0) return null;
 
     final clip = track.clips[clipIndex];
+    if (track.locked || clip.locked) return null;
     if (splitFrame <= clip.startFrame || splitFrame >= clip.endFrame) {
       return null;
     }
@@ -214,6 +220,10 @@ class TimelineEditing {
       transform: clip.transform,
       text: clip.text,
       effects: clip.effects,
+      animationTracks: clip.animationTracks,
+      effectGraph: clip.effectGraph,
+      visible: clip.visible,
+      locked: clip.locked,
     );
 
     final clips = [...track.clips]
@@ -246,6 +256,8 @@ class TimelineEditing {
     final trackIndex = project.tracks.indexWhere((track) => track.id == trackId);
     if (trackIndex < 0) return project;
     final track = project.tracks[trackIndex];
+    final targetClip = track.clips.where((clip) => clip.id == clipId).firstOrNull;
+    if (track.locked || targetClip == null || targetClip.locked) return project;
     final clips = track.clips.where((clip) => clip.id != clipId).toList();
     if (clips.length == track.clips.length) return project;
     final transitions = track.transitions
@@ -276,6 +288,68 @@ class TimelineEditing {
     );
   }
 
+  /// Reorder a visual clip without changing its Timeline Group Lane or timing.
+  /// Stack order is back-to-front. Audio and adjustment clips are not stackable.
+  static EditorProject reorderVisualClip(EditorProject project, {required String clipId, required int newIndex}) {
+    final track = project.tracks.where((item) => item.clips.any((clip) => clip.id == clipId)).firstOrNull;
+    if (track == null || !_isVisualTrackKind(track.kind)) return project;
+    final order = [...project.resolvedVisualStackOrder];
+    final oldIndex = order.indexOf(clipId);
+    if (oldIndex < 0 || order.isEmpty) return project;
+    final target = newIndex.clamp(0, order.length - 1).toInt();
+    if (target == oldIndex) return project;
+    final moved = order.removeAt(oldIndex);
+    order.insert(target, moved);
+    return EditorProject(id: project.id, name: project.name, width: project.width, height: project.height,
+      frameRateNumerator: project.frameRateNumerator, frameRateDenominator: project.frameRateDenominator,
+      durationFrames: project.durationFrames, schemaVersion: project.schemaVersion,
+      visualStackOrder: order, tracks: project.tracks, assets: project.assets);
+  }
+  static EditorProject bringClipToFront(EditorProject project, String clipId) =>
+      reorderVisualClip(project, clipId: clipId, newIndex: project.resolvedVisualStackOrder.length - 1);
+  static EditorProject sendClipToBack(EditorProject project, String clipId) =>
+      reorderVisualClip(project, clipId: clipId, newIndex: 0);
+  static EditorProject moveClipForward(EditorProject project, String clipId) {
+    final index = project.resolvedVisualStackOrder.indexOf(clipId);
+    return index < 0 ? project : reorderVisualClip(project, clipId: clipId, newIndex: index + 1);
+  }
+  static EditorProject moveClipBackward(EditorProject project, String clipId) {
+    final index = project.resolvedVisualStackOrder.indexOf(clipId);
+    return index < 0 ? project : reorderVisualClip(project, clipId: clipId, newIndex: index - 1);
+  }
+  static EditorProject setTrackVisibility(EditorProject project, {required String trackId, required bool visible}) {
+    final index = project.tracks.indexWhere((item) => item.id == trackId);
+    if (index < 0 || project.tracks[index].visible == visible) return project;
+    return _replaceTrack(project, index, _copyTrack(project.tracks[index], visible: visible));
+  }
+  static EditorProject setTrackLocked(EditorProject project, {required String trackId, required bool locked}) {
+    final index = project.tracks.indexWhere((item) => item.id == trackId);
+    if (index < 0 || project.tracks[index].locked == locked) return project;
+    return _replaceTrack(project, index, _copyTrack(project.tracks[index], locked: locked));
+  }
+  static EditorProject setClipVisibility(EditorProject project, {required String trackId, required String clipId, required bool visible}) {
+    final clip = project.tracks.where((item) => item.id == trackId).firstOrNull?.clips.where((item) => item.id == clipId).firstOrNull;
+    if (clip == null || clip.visible == visible) return project;
+    return _mapClip(project, trackId, clipId, (current) => _copyClip(current, visible: visible));
+  }
+  static EditorProject setClipLocked(EditorProject project, {required String trackId, required String clipId, required bool locked}) {
+    final clip = project.tracks.where((item) => item.id == trackId).firstOrNull?.clips.where((item) => item.id == clipId).firstOrNull;
+    if (clip == null || clip.locked == locked) return project;
+    return _mapClip(project, trackId, clipId, (current) => _copyClip(current, locked: locked));
+  }
+  /// Zoom-aware 8 logical-pixel attraction; called by clip drag only, never scrubbing.
+  static int snapClipStartToPlayhead({required int proposedStartFrame, required int durationFrames,
+    required int playheadFrame, required int projectDurationFrames, required double contentWidth,
+    double thresholdLogicalPixels = 8}) {
+    if (durationFrames <= 0 || projectDurationFrames <= 0 || contentWidth <= 0 || thresholdLogicalPixels <= 0) return proposedStartFrame;
+    final thresholdFrames = thresholdLogicalPixels * projectDurationFrames / contentWidth;
+    final startDistance = (proposedStartFrame - playheadFrame).abs();
+    final endDistance = (proposedStartFrame + durationFrames - playheadFrame).abs();
+    if (startDistance <= thresholdFrames && startDistance <= endDistance) return playheadFrame;
+    if (endDistance <= thresholdFrames) return playheadFrame - durationFrames;
+    return proposedStartFrame;
+  }
+
   /// Moves a track to [newIndex] while preserving its clips and metadata.
   /// [newIndex] is the final index after removing the original entry.
   static EditorProject reorderTrack(
@@ -300,6 +374,7 @@ class TimelineEditing {
       frameRateDenominator: project.frameRateDenominator,
       durationFrames: project.durationFrames,
       schemaVersion: project.schemaVersion,
+      visualStackOrder: project.visualStackOrder,
       tracks: tracks,
       assets: project.assets,
     );
@@ -311,10 +386,9 @@ class TimelineEditing {
     EditorProject project, {
     required String trackId,
   }) {
-    final tracks = project.tracks
-        .where((track) => track.id != trackId)
-        .toList();
-    if (tracks.length == project.tracks.length) return project;
+    final target = project.tracks.where((track) => track.id == trackId).firstOrNull;
+    if (target == null || target.locked) return project;
+    final tracks = project.tracks.where((track) => track.id != trackId).toList();
     return EditorProject(
       id: project.id,
       name: project.name,
@@ -324,6 +398,7 @@ class TimelineEditing {
       frameRateDenominator: project.frameRateDenominator,
       durationFrames: project.durationFrames,
       schemaVersion: project.schemaVersion,
+      visualStackOrder: project.visualStackOrder,
       tracks: tracks,
       assets: project.assets,
     );
@@ -347,6 +422,7 @@ class TimelineEditing {
       frameRateDenominator: project.frameRateDenominator,
       durationFrames: project.durationFrames,
       schemaVersion: project.schemaVersion,
+      visualStackOrder: project.visualStackOrder,
       tracks: project.tracks,
       assets: [...project.assets, ...additions],
     );
@@ -407,6 +483,7 @@ class TimelineEditing {
       frameRateDenominator: project.frameRateDenominator,
       durationFrames: nextDuration,
       schemaVersion: project.schemaVersion,
+      visualStackOrder: project.visualStackOrder,
       tracks: [...project.tracks, track],
       assets: project.assets,
     );
@@ -443,6 +520,7 @@ class TimelineEditing {
       frameRateDenominator: project.frameRateDenominator,
       durationFrames: project.durationFrames,
       schemaVersion: project.schemaVersion,
+      visualStackOrder: project.visualStackOrder,
       tracks: [...project.tracks, track],
       assets: project.assets,
     );
@@ -485,6 +563,7 @@ class TimelineEditing {
       return project;
     }
     final track = project.tracks[index];
+    if (track.locked) return project;
     if (track.clips.any((existing) =>
         clip.startFrame < existing.endFrame &&
         clip.endFrame > existing.startFrame)) {
@@ -512,6 +591,7 @@ class TimelineEditing {
         project.tracks.indexWhere((track) => track.id == sourceTrackId);
     if (sourceIndex < 0) return project;
     final source = project.tracks[sourceIndex];
+    if (source.locked) return project;
     final explicitPrimary = project.tracks
         .where((track) => track.kind == TrackKind.video && track.isPrimaryVideo)
         .firstOrNull;
@@ -547,7 +627,7 @@ class TimelineEditing {
     if (targetTrackId != null && targetIndex < 0) return project;
     if (targetIndex >= 0) {
       final target = tracks[targetIndex];
-      if (target.kind != source.kind ||
+      if (target.locked || target.kind != source.kind ||
           target.isPrimaryVideo ||
           target.clips.any((item) =>
               clip.startFrame < item.endFrame &&
@@ -589,6 +669,7 @@ class TimelineEditing {
       frameRateDenominator: project.frameRateDenominator,
       durationFrames: project.durationFrames,
       schemaVersion: project.schemaVersion,
+      visualStackOrder: project.visualStackOrder,
       tracks: tracks,
       assets: project.assets,
     );
@@ -678,6 +759,7 @@ class TimelineEditing {
       frameRateDenominator: project.frameRateDenominator,
       durationFrames: durationFrames,
       schemaVersion: project.schemaVersion,
+      visualStackOrder: project.visualStackOrder,
       tracks: tracks,
       assets: project.assets,
     );
@@ -689,6 +771,9 @@ class TimelineEditing {
     required String clipId,
     required TransformData transform,
   }) {
+    final track = project.tracks.where((item) => item.id == trackId).firstOrNull;
+    final clip = track?.clips.where((item) => item.id == clipId).firstOrNull;
+    if (track == null || clip == null || track.locked || clip.locked) return project;
     return _mapClip(
       project,
       trackId,
@@ -703,21 +788,11 @@ class TimelineEditing {
     required String clipId,
     required String text,
   }) {
-    return _mapClip(
-      project,
-      trackId,
-      clipId,
-      (clip) => TimelineClip(
-        id: clip.id,
-        startFrame: clip.startFrame,
-        durationFrames: clip.durationFrames,
-        assetId: clip.assetId,
-        sourceInFrame: clip.sourceInFrame,
-        transform: clip.transform,
-        text: text,
-        effects: clip.effects,
-      ),
-    );
+    final track = project.tracks.where((item) => item.id == trackId).firstOrNull;
+    final clip = track?.clips.where((item) => item.id == clipId).firstOrNull;
+    if (track == null || clip == null || track.locked || clip.locked) return project;
+    return _mapClip(project, trackId, clipId,
+      (current) => _copyClip(current, text: text));
   }
 
   static EditorProject _mapClip(
@@ -755,6 +830,7 @@ class TimelineEditing {
       frameRateDenominator: project.frameRateDenominator,
       durationFrames: project.durationFrames,
       schemaVersion: project.schemaVersion,
+      visualStackOrder: project.visualStackOrder,
       tracks: tracks,
       assets: project.assets,
     );
@@ -764,6 +840,8 @@ class TimelineEditing {
 TimelineTrack _copyTrack(
   TimelineTrack track, {
   String? name,
+  bool? visible,
+  bool? locked,
   List<TimelineClip>? clips,
   List<TimelineTransition>? transitions,
 }) {
@@ -771,8 +849,9 @@ TimelineTrack _copyTrack(
     id: track.id,
     name: name ?? track.name,
     kind: track.kind,
-    visible: track.visible,
+    visible: visible ?? track.visible,
     muted: track.muted,
+    locked: locked ?? track.locked,
     isPrimaryVideo: track.isPrimaryVideo,
     clips: clips ?? track.clips,
     transitions: transitions ?? track.transitions,
@@ -786,6 +865,8 @@ TimelineClip _copyClip(
   int? sourceInFrame,
   TransformData? transform,
   String? text,
+  bool? visible,
+  bool? locked,
 }) {
   return TimelineClip(
     id: clip.id,
@@ -796,5 +877,9 @@ TimelineClip _copyClip(
     transform: transform ?? clip.transform,
     text: text ?? clip.text,
     effects: clip.effects,
+    animationTracks: clip.animationTracks,
+    effectGraph: clip.effectGraph,
+    visible: visible ?? clip.visible,
+    locked: locked ?? clip.locked,
   );
 }

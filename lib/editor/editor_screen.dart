@@ -60,6 +60,7 @@ class _EditorScreenState extends State<EditorScreen>
   int _playheadFrame = 72;
   String _activeTool = 'Transform';
   double _timelineZoom = 1;
+  bool _timelineSnapEnabled = true;
   final ScrollController _rulerScrollController = ScrollController();
   final Map<String, ScrollController> _trackScrollControllers = {};
   bool _syncingTimelineScroll = false;
@@ -1046,6 +1047,8 @@ class _EditorScreenState extends State<EditorScreen>
     if (trackId == null || clipId == null) return;
     final track = _findTrack(trackId);
     if (track == null || _isPrimaryVideoTrack(track)) return;
+    final draggedClip = _findClip(trackId, clipId);
+    if (track.locked || draggedClip?.locked == true) return;
     final category = _timelineCategoryForTrack(track);
     final lanes = _orderedTimelineTracks.where(
       (item) =>
@@ -1173,15 +1176,22 @@ class _EditorScreenState extends State<EditorScreen>
     final currentTrackId = _clipDragTrackId ?? trackId;
     final currentClipId = _clipDragClipId ?? clipId;
     final clip = _findClip(currentTrackId, currentClipId);
-    if (clip == null) return;
-
-    // Horizontal clip drag follows the pointer. Keep project-duration and
-    // same-lane overlap safety enforced by TimelineEditing.
+    final track = _findTrack(currentTrackId);
+    if (clip == null || track == null || track.locked || clip.locked) return;
+    // Playhead attraction applies only to deliberate horizontal clip movement.
+    var proposedStartFrame = clip.startFrame + deltaFrames;
+    if (_timelineSnapEnabled) {
+      proposedStartFrame = TimelineEditing.snapClipStartToPlayhead(
+        proposedStartFrame: proposedStartFrame,
+        durationFrames: clip.durationFrames,
+        playheadFrame: _safePlayhead,
+        projectDurationFrames: _durationFrames,
+        contentWidth: laneWidth,
+      );
+    }
     final next = TimelineEditing.moveClip(
-      _project,
-      trackId: currentTrackId,
-      clipId: currentClipId,
-      startFrame: clip.startFrame + deltaFrames,
+      _project, trackId: currentTrackId, clipId: currentClipId,
+      startFrame: proposedStartFrame,
     );
     if (next.encode() == _project.encode()) return;
     setState(() => _project = next);
@@ -2187,6 +2197,40 @@ class _EditorScreenState extends State<EditorScreen>
         trackId: trackId,
         name: name,
       ),
+    );
+  }
+
+  void _showLayerPanel() {
+    final trackId = _selectedTrackId;
+    final track = _findTrack(trackId);
+    final clip = _findClip(trackId, _selectedClipId);
+    if (track == null) { _showMessage('Pilih track atau clip terlebih dahulu.'); return; }
+    final canStack = clip != null && track.kind != TrackKind.audio && track.kind != TrackKind.adjustment;
+    void apply(EditorProject next, BuildContext sheetContext) {
+      Navigator.pop(sheetContext);
+      _applyEdit(next);
+    }
+    showModalBottomSheet<void>(
+      context: context, backgroundColor: _panel, isScrollControlled: true,
+      builder: (sheetContext) => SafeArea(child: Wrap(children: [
+        const ListTile(
+          title: Text('Layer & visibility', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
+          subtitle: Text('Visual Stack is independent from Timeline Group Lane.', style: TextStyle(color: Colors.white54, fontSize: 11)),
+        ),
+        if (canStack) ...[
+          ListTile(leading: const Icon(Icons.vertical_align_top, color: Colors.white70), title: const Text('Bring to Front', style: TextStyle(color: Colors.white)), onTap: () => apply(TimelineEditing.bringClipToFront(_project, clip!.id), sheetContext)),
+          ListTile(leading: const Icon(Icons.vertical_align_bottom, color: Colors.white70), title: const Text('Send to Back', style: TextStyle(color: Colors.white)), onTap: () => apply(TimelineEditing.sendClipToBack(_project, clip!.id), sheetContext)),
+          ListTile(leading: const Icon(Icons.arrow_upward, color: Colors.white70), title: const Text('Move Forward', style: TextStyle(color: Colors.white)), onTap: () => apply(TimelineEditing.moveClipForward(_project, clip!.id), sheetContext)),
+          ListTile(leading: const Icon(Icons.arrow_downward, color: Colors.white70), title: const Text('Move Backward', style: TextStyle(color: Colors.white)), onTap: () => apply(TimelineEditing.moveClipBackward(_project, clip!.id), sheetContext)),
+        ],
+        ListTile(leading: Icon(track.visible ? Icons.visibility_off : Icons.visibility, color: Colors.white70), title: Text(track.visible ? 'Hide Track' : 'Show Track', style: const TextStyle(color: Colors.white)), onTap: () => apply(TimelineEditing.setTrackVisibility(_project, trackId: track.id, visible: !track.visible), sheetContext)),
+        ListTile(leading: Icon(track.locked ? Icons.lock_open : Icons.lock, color: Colors.white70), title: Text(track.locked ? 'Unlock Track' : 'Lock Track', style: const TextStyle(color: Colors.white)), onTap: () => apply(TimelineEditing.setTrackLocked(_project, trackId: track.id, locked: !track.locked), sheetContext)),
+        if (clip != null) ...[
+          ListTile(leading: Icon(clip.visible ? Icons.visibility_off : Icons.visibility, color: Colors.white70), title: Text(clip.visible ? 'Hide Clip' : 'Show Clip', style: const TextStyle(color: Colors.white)), onTap: () => apply(TimelineEditing.setClipVisibility(_project, trackId: track.id, clipId: clip.id, visible: !clip.visible), sheetContext)),
+          ListTile(leading: Icon(clip.locked ? Icons.lock_open : Icons.lock, color: Colors.white70), title: Text(clip.locked ? 'Unlock Clip' : 'Lock Clip', style: const TextStyle(color: Colors.white)), onTap: () => apply(TimelineEditing.setClipLocked(_project, trackId: track.id, clipId: clip.id, locked: !clip.locked), sheetContext)),
+        ],
+        const SizedBox(height: 8),
+      ])),
     );
   }
 
@@ -4063,16 +4107,21 @@ class _EditorScreenState extends State<EditorScreen>
                               centerOffset,
                             ),
                           ),
-                          const Align(
-                            alignment: Alignment.centerLeft,
-                            child: Text(
-                              'Swipe to scroll • Long-press clip to move horizontally • Drag edges to trim',
-                              style: TextStyle(
-                                fontSize: 9,
-                                color: Colors.white38,
-                              ),
+                          Row(children: [
+                            const Expanded(child: Text(
+                              'Swipe to scroll • Long-press clip to move • Drag edges to trim',
+                              style: TextStyle(fontSize: 9, color: Colors.white38),
+                              maxLines: 1, overflow: TextOverflow.ellipsis,
+                            )),
+                            const SizedBox(width: 6),
+                            Text('SNAP', style: TextStyle(color: _timelineSnapEnabled ? _accent : Colors.white54, fontSize: 9, fontWeight: FontWeight.w800)),
+                            Switch.adaptive(
+                              key: const ValueKey('timeline-snap-toggle'), value: _timelineSnapEnabled,
+                              onChanged: (value) => setState(() => _timelineSnapEnabled = value),
+                              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap, activeColor: _accent,
                             ),
-                          ),
+                            Text(_timelineSnapEnabled ? 'ON' : 'OFF', style: const TextStyle(color: Colors.white60, fontSize: 9)),
+                          ]),
                         ],
                       ),
                       Positioned(
@@ -4915,13 +4964,15 @@ class _EditorScreenState extends State<EditorScreen>
           'Voiceover recording will be added with the audio capture workflow.',
         );
         break;
+      case 'Layer':
+        _showLayerPanel();
+        break;
       case 'Animations':
       case 'Effects':
       case 'Audio effects':
       case 'Audio translation':
       case 'Splice':
       case 'Duplicate':
-      case 'Layer':
         _showMessage(
           '$tool is part of the ${_timelineCategoryLabel(category)} toolset; its editing engine is scheduled for a later phase.',
         );
