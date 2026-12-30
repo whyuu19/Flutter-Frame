@@ -2144,13 +2144,6 @@ class _EditorScreenState extends State<EditorScreen>
     final selectedClip = _findClip(_selectedTrackId, _selectedClipId);
     final transform = selectedClip?.transform ?? const TransformData();
     final evaluatedLayers = _project.evaluateAtFrame(_safePlayhead);
-    final selectedAsset = _findAsset(selectedClip?.assetId);
-    final selectedMediaIsActive = selectedClip != null &&
-        selectedAsset != null &&
-        selectedAsset.kind == selectedTrack?.kind &&
-        (selectedTrack?.kind == TrackKind.video ||
-            selectedTrack?.kind == TrackKind.image) &&
-        evaluatedLayers.any((entry) => entry.clip.id == selectedClip.id);
     final hasActiveVisualMedia = evaluatedLayers.any(
       (entry) =>
           entry.track.kind == TrackKind.video ||
