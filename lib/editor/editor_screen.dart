@@ -104,6 +104,9 @@ class _EditorScreenState extends State<EditorScreen>
   int _timelineReorderIndex = -1;
   double _timelineReorderDistance = 0;
   double _clipLongPressLastDx = 0;
+  String? _clipDragTrackId;
+  String? _clipDragClipId;
+  bool _clipDragCreatedLayer = false;
   final Map<int, Offset> _timelinePointers = {};
   double _pinchStartDistance = 0;
   double _pinchStartZoom = 1;
@@ -871,12 +874,84 @@ class _EditorScreenState extends State<EditorScreen>
     _scheduleAutosave();
   }
 
-  void _beginClipDrag() {
+  ({EditorProject project, String trackId})? _buildClipLayer({
+    required String trackId,
+    required String clipId,
+    required bool insertAbove,
+  }) {
+    final source = _findTrack(trackId);
+    if (source == null || _findClip(trackId, clipId) == null) return null;
+    final typeName = switch (source.kind) {
+      TrackKind.video => 'Video',
+      TrackKind.image => 'Image',
+      TrackKind.text => 'Text',
+      TrackKind.shape => 'Shape',
+      TrackKind.audio => 'Audio',
+      TrackKind.adjustment => 'Adjustment',
+    };
+    final layerNumber =
+        _project.tracks.where((track) => track.kind == source.kind).length + 1;
+    final newTrackId =
+        'track_layer_' + DateTime.now().microsecondsSinceEpoch.toString();
+    final next = TimelineEditing.moveClipToNewTrack(
+      _project,
+      trackId: trackId,
+      clipId: clipId,
+      newTrackId: newTrackId,
+      newTrackName: '$typeName • Layer $layerNumber',
+      insertAbove: insertAbove,
+    );
+    if (next.encode() == _project.encode()) return null;
+    return (project: next, trackId: newTrackId);
+  }
+
+  void _createSelectedClipLayer() {
+    final trackId = _selectedTrackId;
+    final clipId = _selectedClipId;
+    if (trackId == null || clipId == null) return;
+    final created = _buildClipLayer(
+      trackId: trackId,
+      clipId: clipId,
+      insertAbove: true,
+    );
+    if (created == null) return;
+    _applyEdit(created.project);
+    _selectClip(created.trackId, clipId);
+  }
+
+  void _moveClipToLayerDuringDrag(
+    String sourceTrackId,
+    String clipId, {
+    required bool insertAbove,
+  }) {
+    if (_clipDragCreatedLayer) return;
+    final created = _buildClipLayer(
+      trackId: _clipDragTrackId ?? sourceTrackId,
+      clipId: _clipDragClipId ?? clipId,
+      insertAbove: insertAbove,
+    );
+    if (created == null) return;
+    _clipDragTrackId = created.trackId;
+    _clipDragClipId = clipId;
+    _clipDragCreatedLayer = true;
+    _dragChanged = true;
+    setState(() {
+      _project = created.project;
+      _selectedTrackId = created.trackId;
+      _selectedClipId = clipId;
+    });
+    HapticFeedback.mediumImpact();
+  }
+
+  void _beginClipDrag({String? trackId, String? clipId}) {
     if (_pinchConsumedDrag) return;
     HapticFeedback.selectionClick();
     _dragBefore = _project;
     _dragChanged = false;
     _dragFrameRemainder = 0;
+    _clipDragTrackId = trackId;
+    _clipDragClipId = clipId;
+    _clipDragCreatedLayer = false;
   }
 
   void _moveClipDuringDrag(
@@ -890,12 +965,14 @@ class _EditorScreenState extends State<EditorScreen>
     final deltaFrames = _dragFrameRemainder.truncate();
     _dragFrameRemainder -= deltaFrames;
     if (deltaFrames == 0) return;
-    final clip = _findClip(trackId, clipId);
+    final targetTrackId = _clipDragTrackId ?? trackId;
+    final targetClipId = _clipDragClipId ?? clipId;
+    final clip = _findClip(targetTrackId, targetClipId);
     if (clip == null) return;
     final next = TimelineEditing.moveClip(
       _project,
-      trackId: trackId,
-      clipId: clipId,
+      trackId: targetTrackId,
+      clipId: targetClipId,
       startFrame: clip.startFrame + deltaFrames,
     );
     if (next.encode() != _project.encode()) {
@@ -905,18 +982,18 @@ class _EditorScreenState extends State<EditorScreen>
   }
 
   void _finishClipDrag() {
-    if (_pinchConsumedDrag) {
-      _dragBefore = null;
-      _dragChanged = false;
-      return;
-    }
     final before = _dragBefore;
     _dragBefore = null;
-    if (before == null || !_dragChanged) return;
-    _undoStack.add(before);
-    if (_undoStack.length > 100) _undoStack.removeAt(0);
-    _redoStack.clear();
-    _scheduleAutosave();
+    if (!_pinchConsumedDrag && before != null && _dragChanged) {
+      _undoStack.add(before);
+      if (_undoStack.length > 100) _undoStack.removeAt(0);
+      _redoStack.clear();
+      _scheduleAutosave();
+    }
+    _dragChanged = false;
+    _clipDragTrackId = null;
+    _clipDragClipId = null;
+    _clipDragCreatedLayer = false;
   }
 
   void _trimClipStartDuringDrag(
@@ -3353,10 +3430,7 @@ class _EditorScreenState extends State<EditorScreen>
           SizedBox(
             width: _timelineGutter,
             child: _trackHeadersVisible
-                ? ReorderableDelayedDragStartListener(
-                    key: ValueKey('track-reorder-handle-${track.id}'),
-                    index: index,
-                    child: InkWell(
+                ? InkWell(
                     key: ValueKey('timeline-track-header-${track.id}'),
                     onTap: () {
                       setState(() {
@@ -3389,17 +3463,10 @@ class _EditorScreenState extends State<EditorScreen>
                               ),
                             ),
                           ),
-                          const SizedBox(width: 1),
-                          const Icon(
-                            Icons.drag_indicator_rounded,
-                            size: 12,
-                            color: Colors.white30,
-                          ),
+
                         ],
                       ),
                     ),
-                    ),
-                  )
                 : const SizedBox.shrink(),
           ),
           Expanded(
@@ -3418,11 +3485,8 @@ class _EditorScreenState extends State<EditorScreen>
                     clipBehavior: Clip.none,
                     children: [
                       Positioned.fill(
-                        child: ReorderableDelayedDragStartListener(
-                          key: ValueKey('timeline-empty-lane-reorder-${track.id}'),
-                          index: index,
-                          child: GestureDetector(
-                            key: ValueKey('timeline-empty-lane-${track.id}'),
+                        child: GestureDetector(
+                          key: ValueKey('timeline-empty-lane-${track.id}'),
                             behavior: HitTestBehavior.opaque,
                             onTap: () {
                               if (_selectedTrackId != null ||
@@ -3441,7 +3505,6 @@ class _EditorScreenState extends State<EditorScreen>
                               ),
                             ),
                           ),
-                        ),
                       ),
                       ...track.clips.map((clip) {
                         final isSelected = clip.id == _selectedClipId &&
@@ -3464,19 +3527,31 @@ class _EditorScreenState extends State<EditorScreen>
                             children: [
                               Positioned.fill(
                                 child: GestureDetector(
-                                  key: ValueKey('timeline-clip-${clip.id}'),
+                                  key: GlobalObjectKey(
+                                    'timeline-clip-gesture-${clip.id}',
+                                  ),
                                   onTap: () => _selectClip(track.id, clip.id),
                                   onLongPressStart: (_) {
                                     _selectClip(track.id, clip.id);
                                     _clipLongPressLastDx = 0;
-                                    _beginClipDrag();
+                                    _beginClipDrag(
+                                      trackId: track.id,
+                                      clipId: clip.id,
+                                    );
                                   },
                                   onLongPressMoveUpdate: (details) {
+                                    final offset = details.offsetFromOrigin;
                                     final deltaDx =
-                                        details.offsetFromOrigin.dx -
-                                            _clipLongPressLastDx;
-                                    _clipLongPressLastDx =
-                                        details.offsetFromOrigin.dx;
+                                        offset.dx - _clipLongPressLastDx;
+                                    _clipLongPressLastDx = offset.dx;
+                                    if (!_clipDragCreatedLayer &&
+                                        offset.dy.abs() >= 28) {
+                                      _moveClipToLayerDuringDrag(
+                                        track.id,
+                                        clip.id,
+                                        insertAbove: offset.dy < 0,
+                                      );
+                                    }
                                     _moveClipDuringDrag(
                                       track.id,
                                       clip.id,
@@ -3486,6 +3561,7 @@ class _EditorScreenState extends State<EditorScreen>
                                   },
                                   onLongPressEnd: (_) => _finishClipDrag(),
                                   child: Container(
+                                    key: ValueKey('timeline-clip-${clip.id}'),
                                     alignment: Alignment.centerLeft,
                                     padding: const EdgeInsets.symmetric(
                                       horizontal: 8,
@@ -3768,7 +3844,7 @@ class _EditorScreenState extends State<EditorScreen>
         ('Speed Curve', Icons.show_chart_rounded),
         ('Text', Icons.title_rounded),
         ('Effects', Icons.auto_awesome_rounded),
-        ('Layers', Icons.layers_outlined),
+        ('New layer', Icons.layers_outlined),
       ]);
     } else if (selectedTrack.kind == TrackKind.image) {
       tools.addAll([
@@ -3778,7 +3854,7 @@ class _EditorScreenState extends State<EditorScreen>
         ('Transform', Icons.open_in_full_rounded),
         ('Text', Icons.title_rounded),
         ('Effects', Icons.auto_awesome_rounded),
-        ('Layers', Icons.layers_outlined),
+        ('New layer', Icons.layers_outlined),
       ]);
     } else if (selectedTrack.kind == TrackKind.audio) {
       tools.addAll([
@@ -3795,7 +3871,7 @@ class _EditorScreenState extends State<EditorScreen>
         ('Delete', Icons.delete_outline_rounded),
         ('Trim', Icons.tune_rounded),
         ('Transform', Icons.open_in_full_rounded),
-        ('Layers', Icons.layers_outlined),
+        ('New layer', Icons.layers_outlined),
       ]);
     } else if (selectedTrack.kind == TrackKind.shape) {
       tools.addAll([
@@ -3804,7 +3880,7 @@ class _EditorScreenState extends State<EditorScreen>
         ('Trim', Icons.tune_rounded),
         ('Transform', Icons.open_in_full_rounded),
         ('Effects', Icons.auto_awesome_rounded),
-        ('Layers', Icons.layers_outlined),
+        ('New layer', Icons.layers_outlined),
       ]);
     } else {
       tools.addAll([
@@ -3891,6 +3967,9 @@ class _EditorScreenState extends State<EditorScreen>
                             _showMessage(
                               'Effect graph and effect controls are planned for Phase 5.',
                             );
+                            break;
+                          case 'New layer':
+                            _createSelectedClipLayer();
                             break;
                           case 'Layers':
                           case 'Rename track':
