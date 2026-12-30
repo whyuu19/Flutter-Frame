@@ -208,7 +208,7 @@ void main() {
     final selectedObject =
         tester.getRect(find.byKey(const ValueKey('preview-selected-object')));
     expect(previewCanvas.contains(transformControl.center), isTrue);
-    expect(transformControl.width, lessThan(16));
+    expect(transformControl.width, closeTo(36, 0.1));
     expect(transformControl.right, greaterThan(selectedObject.right));
     expect(transformControl.bottom, greaterThan(selectedObject.bottom));
     expect(transformControl.center.dx, closeTo(selectedObject.right, 0.1));
@@ -229,7 +229,9 @@ void main() {
     await tester.pump();
     expect(find.text('Transform mode active'), findsOneWidget);
     expect(
-      find.byTooltip('Drag diagonally to resize • Drag horizontally to rotate'),
+      find.byTooltip(
+        'Drag outward or inward to resize • Move around the center to rotate',
+      ),
       findsOneWidget,
     );
 

@@ -1903,8 +1903,8 @@ class _EditorScreenState extends State<EditorScreen> {
                                           ),
                                           if (selectedClip != null)
                                             Positioned(
-                                              right: 12,
-                                              bottom: 12,
+                                              right: 36,
+                                              bottom: 36,
                                               child: Tooltip(
                                                 message:
                                                     'Drag outward or inward to resize • Move around the center to rotate',
@@ -1925,29 +1925,32 @@ class _EditorScreenState extends State<EditorScreen> {
                                                   child: SizedBox(
                                                     width: 56,
                                                     height: 56,
-                                                    child: Center(
-                                                      child: Container(
-                                                        key: const ValueKey(
-                                                          'preview-unified-transform-control',
-                                                        ),
-                                                        width: 36,
-                                                        height: 36,
-                                                        decoration:
-                                                            BoxDecoration(
-                                                          color: Colors.black
-                                                              .withValues(
-                                                            alpha: 0.62,
+                                                    child: Transform.translate(
+                                                      offset: const Offset(24, 24),
+                                                      child: Center(
+                                                        child: Container(
+                                                          key: const ValueKey(
+                                                            'preview-unified-transform-control',
                                                           ),
-                                                          border: Border.all(
+                                                          width: 36,
+                                                          height: 36,
+                                                          decoration:
+                                                              BoxDecoration(
+                                                            color: Colors.black
+                                                                .withValues(
+                                                              alpha: 0.62,
+                                                            ),
+                                                            border: Border.all(
+                                                              color: Colors.white,
+                                                              width: 1.2,
+                                                            ),
+                                                            shape: BoxShape.circle,
+                                                          ),
+                                                          child: const Icon(
+                                                            Icons.open_in_full_rounded,
+                                                            size: 22,
                                                             color: Colors.white,
-                                                            width: 1.2,
                                                           ),
-                                                          shape: BoxShape.circle,
-                                                        ),
-                                                        child: const Icon(
-                                                          Icons.open_in_full_rounded,
-                                                          size: 22,
-                                                          color: Colors.white,
                                                         ),
                                                       ),
                                                     ),
