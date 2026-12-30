@@ -28,6 +28,7 @@ internal class AndroidFrameBridge : MethodChannel.MethodCallHandler {
         const val CHANNEL_NAME = "com.flutterframe/media_frames"
         private const val TAG = "FlutterFrameMedia"
         private const val MAX_QUEUE_DEPTH = 8
+        private const val MAX_PLAYBACK_SESSIONS = 2
         private const val MAX_DIMENSION = 4096
         private const val DEFAULT_JPEG_QUALITY = 92
     }
@@ -40,8 +41,16 @@ internal class AndroidFrameBridge : MethodChannel.MethodCallHandler {
         val rotationDegrees: Int
     )
 
+    private data class PlaybackDecoder(
+        val assetId: String,
+        val decoder: MediaCodecPlaybackSession
+    )
+
     private val mainHandler = Handler(Looper.getMainLooper())
     private val sessions = mutableMapOf<String, Session>()
+    private val playbackSessions = mutableMapOf<String, PlaybackDecoder>()
+    private val playbackSessionAssets = ConcurrentHashMap<String, String>()
+    private val activePlaybackRequests = ConcurrentHashMap<String, String>()
     private val activeRequests = ConcurrentHashMap<String, AtomicBoolean>()
     private val workers = ThreadPoolExecutor(
         1, 1, 0L, TimeUnit.MILLISECONDS,
@@ -167,6 +176,180 @@ internal class AndroidFrameBridge : MethodChannel.MethodCallHandler {
                     }
                 }
             }
+            "startPlaybackSession" -> {
+                val assetId = call.argument<String>("assetId")
+                val sessionId = call.argument<String>("sessionId")
+                val startTimeUs = call.argument<Number>("startTimeUs")?.toLong() ?: 0L
+                if (assetId.isNullOrBlank() || sessionId.isNullOrBlank() || startTimeUs < 0L) {
+                    result.error(
+                        "invalid_arguments",
+                        "assetId, sessionId and a non-negative startTimeUs are required.",
+                        null
+                    )
+                    return
+                }
+                execute(result) {
+                    if (playbackSessions.containsKey(sessionId)) {
+                        throw IllegalStateException("Playback session ID is already active.")
+                    }
+                    if (playbackSessions.size >= MAX_PLAYBACK_SESSIONS) {
+                        throw IllegalStateException(
+                            "The Android playback session limit ($MAX_PLAYBACK_SESSIONS) is reached."
+                        )
+                    }
+                    val asset = sessions[assetId]
+                        ?: throw IllegalStateException("Video asset has not been opened.")
+                    val decoder = MediaCodecPlaybackSession.open(asset.path, startTimeUs)
+                    playbackSessions[sessionId] = PlaybackDecoder(assetId, decoder)
+                    playbackSessionAssets[sessionId] = assetId
+                    Log.i(
+                        TAG,
+                        "playback_session_started session_id=$sessionId asset_id=$assetId " +
+                            "start_us=$startTimeUs duration_us=${decoder.durationUs} " +
+                            "source=${decoder.sourceWidth}x${decoder.sourceHeight}"
+                    )
+                    mapOf(
+                        "durationUs" to decoder.durationUs,
+                        "sourceWidth" to decoder.sourceWidth,
+                        "sourceHeight" to decoder.sourceHeight,
+                        "rotationDegrees" to decoder.rotationDegrees
+                    )
+                }
+            }
+            "nextPlaybackFrame" -> {
+                val sessionId = call.argument<String>("sessionId")
+                val requestId = call.argument<String>("requestId")
+                val maxWidth = call.argument<Number>("maxWidth")?.toInt()
+                val maxHeight = call.argument<Number>("maxHeight")?.toInt()
+                val quality = call.argument<Number>("jpegQuality")?.toInt() ?: DEFAULT_JPEG_QUALITY
+                if (sessionId.isNullOrBlank() || requestId.isNullOrBlank() ||
+                    maxWidth == null || maxHeight == null
+                ) {
+                    result.error(
+                        "invalid_arguments",
+                        "sessionId, requestId, maxWidth and maxHeight are required.",
+                        null
+                    )
+                    return
+                }
+                if (maxWidth !in 1..MAX_DIMENSION || maxHeight !in 1..MAX_DIMENSION ||
+                    quality !in 50..100
+                ) {
+                    result.error(
+                        "invalid_arguments",
+                        "Playback frame output bounds are invalid.",
+                        null
+                    )
+                    return
+                }
+                if (activePlaybackRequests.putIfAbsent(sessionId, requestId) != null) {
+                    result.error(
+                        "playback_frame_busy",
+                        "Only one next-frame request may be active per playback session.",
+                        null
+                    )
+                    return
+                }
+                val cancellation = AtomicBoolean(false)
+                if (activeRequests.putIfAbsent(requestId, cancellation) != null) {
+                    activePlaybackRequests.remove(sessionId, requestId)
+                    result.error("duplicate_request", "Frame request ID is already active.", null)
+                    return
+                }
+                val receivedAtMs = SystemClock.elapsedRealtime()
+                execute(
+                    result,
+                    onRejected = {
+                        activeRequests.remove(requestId, cancellation)
+                        activePlaybackRequests.remove(sessionId, requestId)
+                    }
+                ) {
+                    val workerStartedAtMs = SystemClock.elapsedRealtime()
+                    try {
+                        val playback = playbackSessions[sessionId]
+                            ?: throw IllegalStateException("Playback decoder session is not open.")
+                        val decoded = if (cancellation.get() || disposed) {
+                            null
+                        } else {
+                            playback.decoder.nextFrame(
+                                maxWidth,
+                                maxHeight,
+                                quality
+                            ) { cancellation.get() || disposed }
+                        }
+                        val finishedAtMs = SystemClock.elapsedRealtime()
+                        if (decoded == null) {
+                            Log.i(
+                                TAG,
+                                "playback_frame_cancelled session_id=$sessionId request_id=$requestId " +
+                                    "elapsed_ms=${finishedAtMs - receivedAtMs}"
+                            )
+                        } else if (decoded["endOfStream"] == true) {
+                            Log.i(
+                                TAG,
+                                "playback_end_of_stream session_id=$sessionId request_id=$requestId " +
+                                    "elapsed_ms=${finishedAtMs - receivedAtMs}"
+                            )
+                        } else {
+                            Log.i(
+                                TAG,
+                                "playback_frame_ready session_id=$sessionId request_id=$requestId " +
+                                    "pts_us=${decoded["timestampUs"]} " +
+                                    "elapsed_ms=${finishedAtMs - receivedAtMs} " +
+                                    "output=${decoded["width"]}x${decoded["height"]}"
+                            )
+                        }
+                        decoded
+                    } catch (error: Throwable) {
+                        Log.e(
+                            TAG,
+                            "playback_frame_failed session_id=$sessionId request_id=$requestId " +
+                                "error=${error.message ?: error.javaClass.simpleName}",
+                            error
+                        )
+                        throw error
+                    } finally {
+                        activeRequests.remove(requestId, cancellation)
+                        activePlaybackRequests.remove(sessionId, requestId)
+                    }
+                }
+            }
+            "seekPlaybackSession" -> {
+                val sessionId = call.argument<String>("sessionId")
+                val timeUs = call.argument<Number>("timeUs")?.toLong()
+                if (sessionId.isNullOrBlank() || timeUs == null || timeUs < 0L) {
+                    result.error(
+                        "invalid_arguments",
+                        "sessionId and a non-negative timeUs are required.",
+                        null
+                    )
+                    return
+                }
+                activePlaybackRequests[sessionId]?.let { requestId ->
+                    activeRequests[requestId]?.set(true)
+                }
+                execute(result) {
+                    val playback = playbackSessions[sessionId]
+                        ?: throw IllegalStateException("Playback decoder session is not open.")
+                    playback.decoder.seekTo(timeUs)
+                    Log.i(TAG, "playback_session_seek session_id=$sessionId time_us=$timeUs")
+                    true
+                }
+            }
+            "closePlaybackSession" -> {
+                val sessionId = call.argument<String>("sessionId")
+                if (sessionId.isNullOrBlank()) {
+                    result.error("invalid_arguments", "sessionId is required.", null)
+                    return
+                }
+                activePlaybackRequests[sessionId]?.let { requestId ->
+                    activeRequests[requestId]?.set(true)
+                }
+                execute(result) {
+                    closePlaybackSession(sessionId)
+                    true
+                }
+            }
             "cancelFrame" -> {
                 val requestId = call.argument<String>("requestId")
                 if (requestId.isNullOrBlank()) {
@@ -187,6 +370,13 @@ internal class AndroidFrameBridge : MethodChannel.MethodCallHandler {
                     result.error("invalid_arguments", "assetId is required.", null)
                     return
                 }
+                playbackSessionAssets.entries
+                    .filter { it.value == assetId }
+                    .forEach { entry ->
+                        activePlaybackRequests[entry.key]?.let { requestId ->
+                            activeRequests[requestId]?.set(true)
+                        }
+                    }
                 execute(result) {
                     closeAsset(assetId)
                     true
@@ -279,7 +469,21 @@ internal class AndroidFrameBridge : MethodChannel.MethodCallHandler {
         "rotationDegrees" to session.rotationDegrees
     )
 
+    private fun closePlaybackSession(sessionId: String) {
+        val playback = playbackSessions.remove(sessionId)
+        playbackSessionAssets.remove(sessionId)
+        playback?.decoder?.close()
+        if (playback != null) {
+            Log.i(TAG, "playback_session_closed session_id=$sessionId asset_id=${playback.assetId}")
+        }
+    }
+
     private fun closeAsset(assetId: String) {
+        val sessionIds = playbackSessions
+            .filterValues { it.assetId == assetId }
+            .keys
+            .toList()
+        sessionIds.forEach { closePlaybackSession(it) }
         sessions.remove(assetId)
     }
 
@@ -298,7 +502,10 @@ internal class AndroidFrameBridge : MethodChannel.MethodCallHandler {
                 Thread.currentThread().interrupt()
                 return@Thread
             }
+            playbackSessions.keys.toList().forEach { closePlaybackSession(it) }
             sessions.clear()
+            activePlaybackRequests.clear()
+            playbackSessionAssets.clear()
             activeRequests.clear()
         }, "FlutterFrameMediaCleanup").apply {
             isDaemon = true
