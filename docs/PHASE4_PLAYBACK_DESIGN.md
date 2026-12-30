@@ -1,6 +1,6 @@
 # Phase 4 — Playback and Frame Scheduling Design
 
-> **Status:** Active. Phase 4.1 and Phase 4.2b are accepted at their recorded gates. The user reported 19/20 Phase 4.2b Android checks passed with no bug notes and confirmed CI #165 was green; optional VFR coverage remains pending. Phase 4.3 has started with random-access seek/scrub Preview integration. Continuous playback and Editor Play remain disabled.
+> **Status:** Active. Phase 4.1 and Phase 4.2b are accepted at their recorded gates. The user reported 19/20 Phase 4.2b Android checks passed with no bug notes and confirmed CI #165 was green; optional VFR coverage remains pending. Phase 4.3 has random-access seek/scrub Preview integration, but the CI #180 device report is blocking: 21/25 passed, 2 failed on mid/end seek Preview refresh, and 2 remain untested. Continuous playback and Editor Play remain disabled.
 > **Phase 3:** Passed for the current checkpoint, not a final/permanent sign-off. It remains reopenable for evidence-backed regressions or acceptance findings.
 > **Reference:** [Comett1225/AbsentMotion](https://github.com/Comett1225/AbsentMotion), studied for architecture and engineering patterns only. Flutter-Frame remains an independent implementation.
 
@@ -121,7 +121,7 @@ These are independent contracts, not an assumption that Flutter-Frame should rep
 **Validation evidence:** the user confirmed CI #165 was green and reported **19/20 device checks passed** with no bug notes. The one unchecked test—VFR when a suitable source is available—remains optional/pending. The decoder is accepted as a random-access frame provider, not as a realtime playback loop.
 
 ### 4.3 — Playback-to-Preview integration
-**Active — first seek/scrub integration slice implemented; CI and device acceptance pending.**
+**Active — CI #180 APK installed; device acceptance blocked (21/25 passed, 2 failed, 2 untested).**
 
 Current implementation:
 - `PreviewFrameController` evaluates active video clips from `EditorProject.evaluateAtFrame` at the canonical integer timeline playhead.
@@ -129,6 +129,11 @@ Current implementation:
 - Latest-wins request identity, cancellation, generation checks, stale-result disposal, previous-frame retention during decode, and source-aware frame cleanup protect seeks and project/source changes.
 - Editor Preview displays decoded JPEG video frames with source rotation metadata and imported still-image layers. Stored video thumbnails provide a transient fallback while a new frame is decoded.
 - Timeline scrub/playhead changes drive this random-access Preview. No continuous playback clock or frame callback driver is connected yet; Editor Play stays disabled.
+
+### CI #180 device acceptance report
+the user installed the CI #180 APK and reported **21/25 passed, 2 failed, 2 not tested**. The failures are Preview not refreshing when seeking to the middle and end of a video clip. Repeated forward/back scrubbing and rapid-scrub stale-frame rejection remain untested. No additional notes were supplied. This is a blocking acceptance finding, not a Phase 4.3 pass. The center playhead is intentionally fixed; the intended scrub gesture is to swipe the ruler/track content horizontally beneath it. Source review found that the existing widget coverage proves timeline scrolling but does not yet assert that a changed scroll position produces a new canonical playhead frame, source timestamp request, and presented Preview frame. The native decoder also JPEG-encodes each pre-target output while searching for the nearest PTS; this is an avoidable-work risk to measure, not a confirmed root cause. Keep Editor Play disabled; next isolate the full timeline-scroll → playhead → frame-request → decoded-frame presentation path before changing playback scope.
+
+Source inspection notes: the playhead line is intentionally non-draggable and remains fixed in the Timeline center; horizontal ruler/track scrolling is the scrub interaction. Existing widget coverage verifies that a horizontal swipe changes the Timeline scroll offset, but it does not assert a changed playhead frame, a corresponding `FrameRequest.sourceTimeMicroseconds`, or a newly presented Preview frame. `MediaCodecFrameDecoder` currently JPEG-encodes each decoded frame before the requested PTS while searching for the nearest candidate. That work may amplify late-seek latency on-device, but no device trace currently establishes it as the cause. The next debugging slice must instrument/test the complete scroll → canonical playhead → source-time request → decode result → Preview presentation chain before any continuous-playback work.
 
 Remaining work:
 - Complete text, shape, and adjustment-layer composition and verify mixed visual-track ordering/transforms.
