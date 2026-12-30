@@ -815,12 +815,110 @@ class _EditorScreenState extends State<EditorScreen>
     }
   }
 
-  void _beginClipDrag() {
+  void _beginClipDrag({String? trackId, String? clipId}) {
     if (_pinchConsumedDrag) return;
     HapticFeedback.selectionClick();
     _dragBefore = _project;
     _dragChanged = false;
     _dragFrameRemainder = 0;
+    _clipDragAxis = null;
+    _clipDragTrackId = trackId;
+    _clipDragClipId = clipId;
+    _clipDragCategory = null;
+    _clipDragStartLaneIndex = -1;
+    _clipDragStartLaneIds = [];
+    _clipDragLastTargetIndex = -1;
+    _clipDragLastDx = 0;
+    if (trackId == null || clipId == null) return;
+    final track = _findTrack(trackId);
+    if (track == null || _isPrimaryVideoTrack(track)) return;
+    final category = _timelineCategoryForTrack(track);
+    final lanes = _orderedTimelineTracks.where(
+      (item) =>
+          _timelineCategoryForTrack(item) == category &&
+          !_isPrimaryVideoTrack(item),
+    );
+    _clipDragCategory = category;
+    _clipDragStartLaneIds = lanes.map((item) => item.id).toList();
+    _clipDragStartLaneIndex = _clipDragStartLaneIds.indexOf(trackId);
+  }
+
+  String _laneNameForCategory(String category, TrackKind kind, int index) {
+    final prefix = switch (category) {
+      'overlay' => kind == TrackKind.video ? 'Overlay video' : 'Overlay',
+      'audio' => 'Audio',
+      'text' => 'Text',
+      'captions' => 'Caption',
+      'effects' => 'Effect',
+      'filter' => 'Filter',
+      _ => kind.name,
+    };
+    return '$prefix $index';
+  }
+
+  void _moveClipToLaneFromOffset(double offsetY) {
+    final category = _clipDragCategory;
+    final sourceTrackId = _clipDragTrackId;
+    final clipId = _clipDragClipId;
+    if (category == null ||
+        sourceTrackId == null ||
+        clipId == null ||
+        _clipDragStartLaneIndex < 0) {
+      return;
+    }
+    const laneExtent = 66.0;
+    final laneDelta = (offsetY / laneExtent).round();
+    if (laneDelta == 0) return;
+    final targetIndex = (_clipDragStartLaneIndex + laneDelta)
+        .clamp(0, _clipDragStartLaneIds.length)
+        .toInt();
+    if (targetIndex == _clipDragLastTargetIndex) return;
+    _clipDragLastTargetIndex = targetIndex;
+    final source = _findTrack(sourceTrackId);
+    final clip = _findClip(sourceTrackId, clipId);
+    if (source == null || clip == null) return;
+
+    final candidates = <String>[
+      for (var i = targetIndex; i < _clipDragStartLaneIds.length; i++)
+        _clipDragStartLaneIds[i],
+    ].where((id) => id != sourceTrackId).toList();
+    final freeTrackId = TimelineEditing.findAvailableTrackId(
+      _project,
+      candidateTrackIds: candidates,
+      startFrame: clip.startFrame,
+      durationFrames: clip.durationFrames,
+      excludingClipId: clipId,
+    );
+    final newTrackId =
+        'track_' + DateTime.now().microsecondsSinceEpoch.toString();
+    final targetTrackId = freeTrackId ?? newTrackId;
+    final next = TimelineEditing.moveClipToTrack(
+      _project,
+      sourceTrackId: sourceTrackId,
+      clipId: clipId,
+      targetTrackId: freeTrackId,
+      newTrackId: freeTrackId == null ? newTrackId : null,
+      newTrackName: freeTrackId == null
+          ? _laneNameForCategory(
+              category,
+              source.kind,
+              _project.tracks
+                      .where((item) =>
+                          _timelineCategoryForTrack(item) == category)
+                      .length +
+                  1,
+            )
+          : null,
+    );
+    if (next.encode() == _project.encode()) return;
+    setState(() {
+      _project = next;
+      _selectedTrackId = targetTrackId;
+      _selectedClipId = clipId;
+      _clipDragTrackId = targetTrackId;
+      _dragChanged = true;
+    });
+    HapticFeedback.selectionClick();
   }
 
   void _moveClipDuringDrag(
@@ -834,12 +932,14 @@ class _EditorScreenState extends State<EditorScreen>
     final deltaFrames = _dragFrameRemainder.truncate();
     _dragFrameRemainder -= deltaFrames;
     if (deltaFrames == 0) return;
-    final clip = _findClip(trackId, clipId);
+    final currentTrackId = _clipDragTrackId ?? trackId;
+    final currentClipId = _clipDragClipId ?? clipId;
+    final clip = _findClip(currentTrackId, currentClipId);
     if (clip == null) return;
     final next = TimelineEditing.moveClip(
       _project,
-      trackId: trackId,
-      clipId: clipId,
+      trackId: currentTrackId,
+      clipId: currentClipId,
       startFrame: clip.startFrame + deltaFrames,
     );
     if (next.encode() != _project.encode()) {
@@ -858,6 +958,14 @@ class _EditorScreenState extends State<EditorScreen>
       _scheduleAutosave();
     }
     _dragChanged = false;
+    _clipDragAxis = null;
+    _clipDragTrackId = null;
+    _clipDragClipId = null;
+    _clipDragCategory = null;
+    _clipDragStartLaneIndex = -1;
+    _clipDragStartLaneIds = [];
+    _clipDragLastTargetIndex = -1;
+    _clipDragLastDx = 0;
   }
 
   void _trimClipStartDuringDrag(
@@ -3597,28 +3705,41 @@ class _EditorScreenState extends State<EditorScreen>
                             children: [
                               Positioned.fill(
                                 child: GestureDetector(
-                                  key: ValueKey('timeline-clip-${clip.id}'),
+                                  key: GlobalObjectKey('timeline-clip-gesture-${clip.id}'),
                                   onTap: () => _selectClip(track.id, clip.id),
                                   onLongPressStart: (_) {
                                     _selectClip(track.id, clip.id);
-                                    _clipLongPressLastDx = 0;
-                                    _beginClipDrag();
+                                    _beginClipDrag(
+                                      trackId: track.id,
+                                      clipId: clip.id,
+                                    );
                                   },
                                   onLongPressMoveUpdate: (details) {
-                                    final deltaDx =
-                                        details.offsetFromOrigin.dx -
-                                            _clipLongPressLastDx;
-                                    _clipLongPressLastDx =
-                                        details.offsetFromOrigin.dx;
-                                    _moveClipDuringDrag(
-                                      track.id,
-                                      clip.id,
-                                      deltaDx,
-                                      scaleWidth,
-                                    );
+                                    final offset = details.offsetFromOrigin;
+                                    if (_clipDragAxis == null &&
+                                        offset.distance >= 12) {
+                                      _clipDragAxis = offset.dy.abs() >
+                                              offset.dx.abs()
+                                          ? 'vertical'
+                                          : 'horizontal';
+                                    }
+                                    if (_clipDragAxis == 'vertical') {
+                                      _moveClipToLaneFromOffset(offset.dy);
+                                    } else if (_clipDragAxis == 'horizontal') {
+                                      final deltaDx =
+                                          offset.dx - _clipDragLastDx;
+                                      _clipDragLastDx = offset.dx;
+                                      _moveClipDuringDrag(
+                                        _clipDragTrackId ?? track.id,
+                                        clip.id,
+                                        deltaDx,
+                                        scaleWidth,
+                                      );
+                                    }
                                   },
                                   onLongPressEnd: (_) => _finishClipDrag(),
                                   child: Container(
+                                    key: ValueKey('timeline-clip-${clip.id}'),
                                     alignment: Alignment.centerLeft,
                                     padding: const EdgeInsets.symmetric(
                                       horizontal: 8,
