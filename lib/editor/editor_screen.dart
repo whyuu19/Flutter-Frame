@@ -962,7 +962,9 @@ class _EditorScreenState extends State<EditorScreen>
     required String trackId,
     required double scaleWidth,
   }) {
-    if (scaleWidth <= 0) return (proposedStartFrame, null);
+    if (scaleWidth <= 0) {
+      return (startFrame: proposedStartFrame, guideFrame: null);
+    }
     final toleranceFrames =
         math.max(1, (10 * _durationFrames / scaleWidth).ceil()).toInt();
     final targets = <int>{0, _safePlayhead, _durationFrames};
