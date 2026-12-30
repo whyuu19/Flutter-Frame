@@ -579,3 +579,14 @@ This is a targeted usability follow-up to the reopened Phase 3 workspace, not a 
 - **2026-12-31 — User correction:** Main Video is topmost in the Timeline but remains the bottom layer in Preview. Category lanes are 33px; Main Video is 47px, with a divider separating the two regions. Same-lane move/trim/add are overlap-safe. Timeline magnet behavior is disabled entirely; Preview centre alignment remains a separate behavior. This supersedes earlier wording that placed Main Video at the bottom of the Timeline.
 
 - **2026-12-31 — User correction: remove all Timeline magnets:** neither clip movement nor Timeline scrubbing should snap to clip edges, ruler ticks, the playhead, or neighbouring clips. The playhead follows the scroll position exactly. Keep overlap/duration safety checks and do not show Timeline alignment guides. This supersedes the earlier playhead-edge magnet refinement; Preview centre alignment remains separate.
+
+### Persistent-session diagnostic — Xiaomi 12 acceptance (2026-12-31)
+
+**User-reported: 25/25 passed, 0 failed, 0 untested.** The checks covered:
+- Opening the diagnostics panel, selecting a video, starting a session, receiving the first and sequential frames, and confirming increasing PTS.
+- Seeking +1 second in-session, checking resulting PTS, stopping, and restarting.
+- EOS, cancellation, background/foreground transitions, panel close, and repeated open/close lifecycle.
+- Observed frame-arrival FPS, pull latency, PTS delta, CPU/RAM, device temperature, and visible frame changes.
+
+This accepts the persistent-session diagnostic harness and the exercised decoder/session lifecycle on the user's Xiaomi 12. The reported FPS is still frame-arrival FPS, not confirmed screen-presented FPS. This test does not measure integrated Preview frame lateness/drop behavior or prove sustained production playback. Keep Editor Play disabled while Phase 4 continues; Phase 3 remains open.
+
