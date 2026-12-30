@@ -139,29 +139,89 @@ class TimelineClip {
   );
 }
 
-class TimelineTrack {
-  const TimelineTrack({required this.id, required this.name,
-    required this.kind, this.visible = true, this.muted = false,
-    this.clips = const []});
-  final String id, name;
-  final TrackKind kind;
-  final bool visible, muted;
-  final List<TimelineClip> clips;
+class TimelineTransition {
+  const TimelineTransition({
+    required this.id,
+    required this.fromClipId,
+    required this.toClipId,
+    required this.durationFrames,
+    this.preset = 'Dissolve',
+  });
+
+  final String id;
+  final String fromClipId;
+  final String toClipId;
+  final int durationFrames;
+  final String preset;
 
   Map<String, Object?> toJson() => {
-    'id': id, 'name': name, 'kind': kind.name, 'visible': visible,
-    'muted': muted, 'clips': clips.map((c) => c.toJson()).toList(),
-  };
+        'id': id,
+        'fromClipId': fromClipId,
+        'toClipId': toClipId,
+        'durationFrames': durationFrames,
+        'preset': preset,
+      };
 
-  factory TimelineTrack.fromJson(Map<String, dynamic> j) => TimelineTrack(
-    id: _string(j, 'id'), name: _string(j, 'name'),
-    kind: _enumValue(TrackKind.values, j['kind']),
-    visible: j['visible'] as bool? ?? true,
-    muted: j['muted'] as bool? ?? false,
-    clips: (j['clips'] as List<dynamic>? ?? const [])
-      .map((c) => TimelineClip.fromJson(Map<String, dynamic>.from(c as Map)))
-      .toList(),
-  );
+  factory TimelineTransition.fromJson(Map<String, dynamic> json) =>
+      TimelineTransition(
+        id: _string(json, 'id'),
+        fromClipId: _string(json, 'fromClipId'),
+        toClipId: _string(json, 'toClipId'),
+        durationFrames: _integer(json, 'durationFrames'),
+        preset: json['preset'] as String? ?? 'Dissolve',
+      );
+}
+
+class TimelineTrack {
+  const TimelineTrack({
+    required this.id,
+    required this.name,
+    required this.kind,
+    this.visible = true,
+    this.muted = false,
+    this.isPrimaryVideo = false,
+    this.clips = const [],
+    this.transitions = const [],
+  });
+
+  final String id;
+  final String name;
+  final TrackKind kind;
+  final bool visible;
+  final bool muted;
+  final bool isPrimaryVideo;
+  final List<TimelineClip> clips;
+  final List<TimelineTransition> transitions;
+
+  Map<String, Object?> toJson() => {
+        'id': id,
+        'name': name,
+        'kind': kind.name,
+        'visible': visible,
+        'muted': muted,
+        'isPrimaryVideo': isPrimaryVideo,
+        'clips': clips.map((clip) => clip.toJson()).toList(),
+        'transitions': transitions.map((transition) => transition.toJson()).toList(),
+      };
+
+  factory TimelineTrack.fromJson(Map<String, dynamic> json) => TimelineTrack(
+        id: _string(json, 'id'),
+        name: _string(json, 'name'),
+        kind: _enumValue(TrackKind.values, json['kind']),
+        visible: json['visible'] as bool? ?? true,
+        muted: json['muted'] as bool? ?? false,
+        isPrimaryVideo: json['isPrimaryVideo'] as bool? ?? false,
+        clips: (json['clips'] as List<dynamic>? ?? const [])
+            .map((clip) => TimelineClip.fromJson(
+                  Map<String, dynamic>.from(clip as Map),
+                ))
+            .toList(),
+        transitions: (json['transitions'] as List<dynamic>? ?? const [])
+            .map((transition) => TimelineTransition.fromJson(
+                  Map<String, dynamic>.from(transition as Map),
+                ))
+            .toList(),
+      );
 }
 
 class EditorProject {
@@ -170,7 +230,7 @@ class EditorProject {
     this.frameRateDenominator = 1, required this.durationFrames,
     this.schemaVersion = currentSchemaVersion, this.tracks = const [],
     this.assets = const []});
-  static const currentSchemaVersion = 2;
+  static const currentSchemaVersion = 3;
 
   final String id, name;
   final int width, height, frameRateNumerator, frameRateDenominator;
@@ -199,8 +259,8 @@ class EditorProject {
 
   factory EditorProject.fromJson(Map<String, dynamic> j) {
     final version = _integer(j, 'schemaVersion');
-    // Schema v1 contained the original project/track/clip/asset fields.
-    // It is upgraded in memory to v2; new asset metadata fields default to null.
+    // Schema v1/v2 remain readable. Schema v3 adds primary-video identity
+    // and independent transition records; missing fields default safely.
     if (version < 1 || version > currentSchemaVersion) {
       throw FormatException('Unsupported project schema version: $version');
     }
@@ -289,6 +349,25 @@ class EditorProject {
         errors.add('Track IDs must be non-empty and unique.');
       }
       if (track.name.trim().isEmpty) errors.add('Track name must not be empty.');
+      if (track.isPrimaryVideo && track.kind != TrackKind.video) {
+        errors.add('Only video tracks can be marked as the primary video.');
+      }
+      final trackClipIds = track.clips.map((clip) => clip.id).toSet();
+      final transitionIds = <String>{};
+      for (final transition in track.transitions) {
+        if (transition.id.trim().isEmpty ||
+            !transitionIds.add(transition.id)) {
+          errors.add('Transition IDs must be non-empty and unique per track.');
+        }
+        if (transition.fromClipId == transition.toClipId ||
+            !trackClipIds.contains(transition.fromClipId) ||
+            !trackClipIds.contains(transition.toClipId)) {
+          errors.add('Transition must reference two clips in its own track.');
+        }
+        if (transition.durationFrames <= 0) {
+          errors.add('Transition duration must be positive.');
+        }
+      }
       for (final clip in track.clips) {
         if (clip.id.trim().isEmpty || !clipIds.add(clip.id)) {
           errors.add('Clip IDs must be non-empty and unique.');

@@ -84,12 +84,13 @@ class TimelineEditing {
         break;
       }
     }
-    if (sourceAsset?.durationFrames != null) {
+    if (sourceAsset?.kind == TrackKind.image) {
+      // Still photos are not source-timed video, even if importer metadata
+      // includes a nominal duration. Their right edge extends freely.
+      maxDuration = clip.durationFrames + mathMax(0, durationDeltaFrames);
+    } else if (sourceAsset?.durationFrames != null) {
       maxDuration = sourceAsset!.durationFrames! - clip.sourceInFrame;
-    } else if (clip.assetId == null ||
-        sourceAsset?.kind == TrackKind.image) {
-      // Text, shape, adjustment, and still-image clips can extend the
-      // composition itself. Their end drag grows the composition duration.
+    } else if (clip.assetId == null) {
       maxDuration = clip.durationFrames + mathMax(0, durationDeltaFrames);
     }
     if (maxDuration < 1) return project;
@@ -160,7 +161,23 @@ class TimelineEditing {
     final clips = [...track.clips]
       ..removeAt(clipIndex)
       ..insertAll(clipIndex, [left, right]);
-    return _replaceTrack(project, trackIndex, _copyTrack(track, clips: clips));
+    final transitions = track.transitions.map((transition) {
+      if (transition.fromClipId == clip.id) {
+        return TimelineTransition(
+          id: transition.id,
+          fromClipId: newClipId,
+          toClipId: transition.toClipId,
+          durationFrames: transition.durationFrames,
+          preset: transition.preset,
+        );
+      }
+      return transition;
+    }).toList();
+    return _replaceTrack(
+      project,
+      trackIndex,
+      _copyTrack(track, clips: clips, transitions: transitions),
+    );
   }
 
   static EditorProject deleteClip(
@@ -173,7 +190,16 @@ class TimelineEditing {
     final track = project.tracks[trackIndex];
     final clips = track.clips.where((clip) => clip.id != clipId).toList();
     if (clips.length == track.clips.length) return project;
-    return _replaceTrack(project, trackIndex, _copyTrack(track, clips: clips));
+    final transitions = track.transitions
+        .where((transition) =>
+            transition.fromClipId != clipId &&
+            transition.toClipId != clipId)
+        .toList();
+    return _replaceTrack(
+      project,
+      trackIndex,
+      _copyTrack(track, clips: clips, transitions: transitions),
+    );
   }
 
   static EditorProject renameTrack(
@@ -334,6 +360,7 @@ class TimelineEditing {
     required String name,
     required TrackKind kind,
     required TimelineClip initialClip,
+    bool isPrimaryVideo = false,
   }) {
     if (trackId.trim().isEmpty ||
         project.tracks.any((track) => track.id == trackId) ||
@@ -341,10 +368,12 @@ class TimelineEditing {
             track.clips.any((clip) => clip.id == initialClip.id))) {
       return project;
     }
+    if (isPrimaryVideo && kind != TrackKind.video) return project;
     final track = TimelineTrack(
       id: trackId,
       name: name,
       kind: kind,
+      isPrimaryVideo: isPrimaryVideo,
       clips: [initialClip],
     );
     return EditorProject(
@@ -357,6 +386,222 @@ class TimelineEditing {
       durationFrames: project.durationFrames,
       schemaVersion: project.schemaVersion,
       tracks: [...project.tracks, track],
+      assets: project.assets,
+    );
+  }
+
+  static String? findAvailableTrackId(
+    EditorProject project, {
+    required Iterable<String> candidateTrackIds,
+    required int startFrame,
+    required int durationFrames,
+    String? excludingClipId,
+  }) {
+    if (durationFrames <= 0) return null;
+    final endFrame = startFrame + durationFrames;
+    for (final trackId in candidateTrackIds) {
+      final track =
+          project.tracks.where((item) => item.id == trackId).firstOrNull;
+      if (track == null) continue;
+      final overlaps = track.clips.any((clip) =>
+          clip.id != excludingClipId &&
+          startFrame < clip.endFrame &&
+          endFrame > clip.startFrame);
+      if (!overlaps) return trackId;
+    }
+    return null;
+  }
+
+  static EditorProject addClipToTrack(
+    EditorProject project, {
+    required String trackId,
+    required TimelineClip clip,
+  }) {
+    final index = project.tracks.indexWhere((track) => track.id == trackId);
+    if (index < 0 ||
+        clip.id.trim().isEmpty ||
+        clip.durationFrames <= 0 ||
+        project.tracks.any(
+          (track) => track.clips.any((item) => item.id == clip.id),
+        )) {
+      return project;
+    }
+    final track = project.tracks[index];
+    final clips = [...track.clips, clip]
+      ..sort((a, b) => a.startFrame.compareTo(b.startFrame));
+    return _withTrackAndDuration(
+      project,
+      index,
+      _copyTrack(track, clips: clips),
+      mathMax(project.durationFrames, clip.endFrame),
+    );
+  }
+
+  static EditorProject moveClipToTrack(
+    EditorProject project, {
+    required String sourceTrackId,
+    required String clipId,
+    String? targetTrackId,
+    String? newTrackId,
+    String? newTrackName,
+  }) {
+    final sourceIndex =
+        project.tracks.indexWhere((track) => track.id == sourceTrackId);
+    if (sourceIndex < 0) return project;
+    final source = project.tracks[sourceIndex];
+    if (source.isPrimaryVideo) return project;
+    final clipIndex = source.clips.indexWhere((clip) => clip.id == clipId);
+    if (clipIndex < 0) return project;
+    final clip = source.clips[clipIndex];
+    final tracks = [...project.tracks];
+    final remaining = [...source.clips]..removeAt(clipIndex);
+    final sourceUpdated = _copyTrack(
+      source,
+      clips: remaining,
+      transitions: source.transitions
+          .where((transition) =>
+              transition.fromClipId != clipId &&
+              transition.toClipId != clipId)
+          .toList(),
+    );
+    final targetIndex = targetTrackId == null
+        ? -1
+        : tracks.indexWhere((track) => track.id == targetTrackId);
+    if (targetTrackId != null && targetIndex < 0) return project;
+    if (targetIndex >= 0) {
+      final target = tracks[targetIndex];
+      if (target.kind != source.kind ||
+          target.isPrimaryVideo ||
+          target.clips.any((item) =>
+              clip.startFrame < item.endFrame &&
+              clip.endFrame > item.startFrame)) {
+        return project;
+      }
+      final targetClips = [...target.clips, clip]
+        ..sort((a, b) => a.startFrame.compareTo(b.startFrame));
+      tracks[targetIndex] = _copyTrack(target, clips: targetClips);
+    } else {
+      final id = newTrackId?.trim() ?? '';
+      final name = newTrackName?.trim() ?? '';
+      if (id.isEmpty || name.isEmpty ||
+          tracks.any((track) => track.id == id)) {
+        return project;
+      }
+      tracks.add(TimelineTrack(
+        id: id,
+        name: name,
+        kind: source.kind,
+        visible: source.visible,
+        muted: source.muted,
+        clips: [clip],
+      ));
+    }
+    if (remaining.isEmpty) {
+      tracks.removeWhere((track) => track.id == sourceTrackId);
+    } else {
+      final currentIndex =
+          tracks.indexWhere((track) => track.id == sourceTrackId);
+      if (currentIndex >= 0) tracks[currentIndex] = sourceUpdated;
+    }
+    return EditorProject(
+      id: project.id,
+      name: project.name,
+      width: project.width,
+      height: project.height,
+      frameRateNumerator: project.frameRateNumerator,
+      frameRateDenominator: project.frameRateDenominator,
+      durationFrames: project.durationFrames,
+      schemaVersion: project.schemaVersion,
+      tracks: tracks,
+      assets: project.assets,
+    );
+  }
+
+  static EditorProject addTransition(
+    EditorProject project, {
+    required String trackId,
+    required TimelineTransition transition,
+  }) {
+    final index = project.tracks.indexWhere((track) => track.id == trackId);
+    if (index < 0) return project;
+    final track = project.tracks[index];
+    final explicitPrimary = project.tracks
+        .where((item) => item.kind == TrackKind.video && item.isPrimaryVideo)
+        .firstOrNull;
+    final legacyPrimary = project.tracks
+            .where((item) =>
+                item.kind == TrackKind.video &&
+                item.clips.any((clip) => clip.assetId != null))
+            .firstOrNull ??
+        project.tracks
+            .where((item) => item.kind == TrackKind.video)
+            .firstOrNull;
+    final isPrimary = explicitPrimary != null
+        ? explicitPrimary.id == track.id
+        : legacyPrimary?.id == track.id;
+    if (track.kind != TrackKind.video || !isPrimary ||
+        transition.id.trim().isEmpty || transition.durationFrames <= 0 ||
+        track.transitions.any((item) =>
+            item.fromClipId == transition.fromClipId &&
+            item.toClipId == transition.toClipId)) {
+      return project;
+    }
+    final from = track.clips
+        .where((clip) => clip.id == transition.fromClipId)
+        .firstOrNull;
+    final to = track.clips
+        .where((clip) => clip.id == transition.toClipId)
+        .firstOrNull;
+    if (from == null || to == null ||
+        from.endFrame != to.startFrame ||
+        transition.durationFrames >
+            mathMin(from.durationFrames, to.durationFrames)) {
+      return project;
+    }
+    return _replaceTrack(
+      project,
+      index,
+      _copyTrack(track, transitions: [...track.transitions, transition]),
+    );
+  }
+
+  static EditorProject removeTransition(
+    EditorProject project, {
+    required String trackId,
+    required String transitionId,
+  }) {
+    final index = project.tracks.indexWhere((track) => track.id == trackId);
+    if (index < 0) return project;
+    final track = project.tracks[index];
+    final transitions = track.transitions
+        .where((transition) => transition.id != transitionId)
+        .toList();
+    if (transitions.length == track.transitions.length) return project;
+    return _replaceTrack(
+      project,
+      index,
+      _copyTrack(track, transitions: transitions),
+    );
+  }
+
+  static EditorProject _withTrackAndDuration(
+    EditorProject project,
+    int index,
+    TimelineTrack track,
+    int durationFrames,
+  ) {
+    final tracks = [...project.tracks];
+    tracks[index] = track;
+    return EditorProject(
+      id: project.id,
+      name: project.name,
+      width: project.width,
+      height: project.height,
+      frameRateNumerator: project.frameRateNumerator,
+      frameRateDenominator: project.frameRateDenominator,
+      durationFrames: durationFrames,
+      schemaVersion: project.schemaVersion,
+      tracks: tracks,
       assets: project.assets,
     );
   }
@@ -443,6 +688,7 @@ TimelineTrack _copyTrack(
   TimelineTrack track, {
   String? name,
   List<TimelineClip>? clips,
+  List<TimelineTransition>? transitions,
 }) {
   return TimelineTrack(
     id: track.id,
@@ -450,7 +696,9 @@ TimelineTrack _copyTrack(
     kind: track.kind,
     visible: track.visible,
     muted: track.muted,
+    isPrimaryVideo: track.isPrimaryVideo,
     clips: clips ?? track.clips,
+    transitions: transitions ?? track.transitions,
   );
 }
 
