@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart' show kDebugMode, kProfileMode;
 import 'package:flutter/gestures.dart';
@@ -11,6 +12,10 @@ import 'package:path_provider/path_provider.dart';
 
 import '../data/media_import_service.dart';
 import '../data/project_repository.dart';
+import '../data/clip_preset_repository.dart';
+import '../data/content_bundle_repository.dart';
+import '../domain/clip_attribute_model.dart';
+import '../domain/animation_effect_model.dart';
 import '../domain/project_model.dart';
 import '../domain/timeline_editing.dart';
 import '../engine/android_frame_provider.dart';
@@ -21,6 +26,42 @@ import '../engine/preview_frame_controller.dart';
 import 'persistent_playback_diagnostics_sheet.dart';
 import 'persistent_preview_playback_sheet.dart';
 import '../widgets/project_setup_dialog.dart';
+import '../widgets/clip_preset_library_sheet.dart';
+import '../widgets/content_bundle_manager_sheet.dart';
+
+
+String _effectPresetFor(EffectGraph graph) {
+  final node = graph.nodes.where((e) =>
+    e.kind != EffectNodeKind.source && e.kind != EffectNodeKind.output).firstOrNull;
+  if (node == null) return 'none';
+  return switch (node.kind) {
+    EffectNodeKind.blur => 'blur',
+    EffectNodeKind.colorAdjust => 'brightness',
+    EffectNodeKind.opacity => 'opacity',
+    _ => 'none',
+  };
+}
+
+EffectGraph _effectGraphFor(String preset, double intensity) {
+  if (preset == 'none') return const EffectGraph();
+  final kind = switch (preset) {
+    'blur' => EffectNodeKind.blur,
+    'brightness' => EffectNodeKind.colorAdjust,
+    'opacity' => EffectNodeKind.opacity,
+    _ => EffectNodeKind.opacity,
+  };
+  final params = switch (preset) {
+    'blur' => {'sigma': 2 + intensity * 14},
+    'brightness' => {'brightness': intensity * .8 - .4},
+    'opacity' => {'opacity': 1 - intensity * .65},
+    _ => const <String,double>{},
+  };
+  return EffectGraph(nodes: [
+    const EffectGraphNode(id:'source',kind:EffectNodeKind.source),
+    EffectGraphNode(id:'effect',kind:kind,inputs:const ['source'],parameters:params),
+    const EffectGraphNode(id:'output',kind:EffectNodeKind.output,inputs:['effect']),
+  ],outputNodeId:'output');
+}
 
 class EditorScreen extends StatefulWidget {
   const EditorScreen({
@@ -56,6 +97,9 @@ class _EditorScreenState extends State<EditorScreen>
   Timer? _autosaveTimer;
   String? _selectedTrackId;
   String? _selectedClipId;
+  final Set<String> _selectedClipIds = {};
+  bool _multiSelectMode = false;
+  ClipAttributeSnapshot? _attributeClipboard;
   String? _focusedTimelineCategory;
   int _playheadFrame = 72;
   String _activeTool = 'Transform';
@@ -456,6 +500,8 @@ class _EditorScreenState extends State<EditorScreen>
   }
 
   void _repairSelection() {
+    final validIds = _project.tracks.expand((track) => track.clips).map((clip) => clip.id).toSet();
+    _selectedClipIds.removeWhere((id) => !validIds.contains(id));
     if (_selectedTrackId == null) return;
     final selectedTrack = _findTrack(_selectedTrackId);
     if (selectedTrack == null) {
@@ -628,6 +674,28 @@ class _EditorScreenState extends State<EditorScreen>
                 title: 'New project',
                 subtitle: 'Start with a fresh canvas and frame rate',
               ),
+              const Divider(color: Colors.white12, height: 22),
+              _editorActionTile(context: sheetContext, value: 'bundle-manager',
+                icon: Icons.inventory_2_outlined, title: 'Content Bundle Manager',
+                subtitle: 'Install offline effects, animations, transitions, text and shapes'),
+              _editorActionTile(context: sheetContext, value: 'preset-library',
+                icon: Icons.bookmarks_outlined, title: 'Clip Preset Library',
+                subtitle: 'Save, favorite and reuse clip attributes'),
+              _editorActionTile(context: sheetContext, value: 'multi-select',
+                icon: Icons.library_add_check_outlined, title: 'Multi-selection',
+                subtitle: _multiSelectMode ? 'Turn off multi-selection' : 'Select multiple timeline clips'),
+              _editorActionTile(context: sheetContext, value: 'copy-attributes',
+                icon: Icons.copy_all_outlined, title: 'Copy Attributes',
+                subtitle: 'Copy visual style from the selected clip'),
+              _editorActionTile(context: sheetContext, value: 'paste-attributes',
+                icon: Icons.content_paste_go_outlined, title: 'Paste Attributes',
+                subtitle: 'Apply copied style to compatible selected clips'),
+              _editorActionTile(context: sheetContext, value: 'delete-selected',
+                icon: Icons.delete_sweep_outlined, title: 'Delete Selected Clips',
+                subtitle: 'Batch delete all unlocked selected clips'),
+              _editorActionTile(context: sheetContext, value: 'duplicate-selected',
+                icon: Icons.control_point_duplicate, title: 'Duplicate Selected Clips',
+                subtitle: 'Duplicate into free space in each lane'),
                 ],
               ),
             ),
@@ -654,6 +722,35 @@ class _EditorScreenState extends State<EditorScreen>
         break;
       case 'new':
         if (_storageReady && !_storageBusy) _newProject();
+        break;
+      case 'bundle-manager':
+        _showBundleManager();
+        break;
+      case 'preset-library':
+        _showPresetLibrary();
+        break;
+      case 'multi-select':
+        setState(() {
+          _multiSelectMode = !_multiSelectMode;
+          if (!_multiSelectMode) {
+            _selectedClipIds
+              ..clear()
+              ..addAll(_selectedClipId == null ? const [] : [_selectedClipId!]);
+          }
+        });
+        _showMessage(_multiSelectMode ? 'Multi-selection aktif. Tap klip untuk memilih beberapa.' : 'Multi-selection nonaktif.');
+        break;
+      case 'copy-attributes':
+        _copySelectedAttributes();
+        break;
+      case 'paste-attributes':
+        _pasteSelectedAttributes();
+        break;
+      case 'delete-selected':
+        _deleteSelectedClips();
+        break;
+      case 'duplicate-selected':
+        _duplicateSelectedClips();
         break;
     }
   }
@@ -831,6 +928,111 @@ class _EditorScreenState extends State<EditorScreen>
     );
   }
 
+
+  List<(TimelineTrack, TimelineClip)> get _selectedClipEntries {
+    final ids = _selectedClipIds.isNotEmpty ? _selectedClipIds :
+      (_selectedClipId == null ? <String>{} : {_selectedClipId!});
+    return [
+      for (final track in _project.tracks)
+        for (final clip in track.clips)
+          if (ids.contains(clip.id)) (track, clip),
+    ];
+  }
+
+  void _copySelectedAttributes() {
+    final entries = _selectedClipEntries;
+    if (entries.isEmpty) { _showMessage('Pilih klip untuk menyalin atribut.'); return; }
+    final source = entries.first;
+    setState(() => _attributeClipboard = ClipAttributeSnapshot.fromClip(source.$1.kind, source.$2));
+    _showMessage('Attributes copied.');
+  }
+
+  void _pasteSelectedAttributes() {
+    final attributes = _attributeClipboard;
+    final entries = _selectedClipEntries;
+    if (attributes == null) { _showMessage('Clipboard atribut masih kosong.'); return; }
+    if (entries.isEmpty) { _showMessage('Pilih klip tujuan terlebih dahulu.'); return; }
+    var next = _project;
+    var count = 0;
+    for (final entry in entries) {
+      if (entry.$1.kind != attributes.kind) continue;
+      final changed = TimelineEditing.pasteClipAttributes(next,
+        trackId: entry.$1.id, clipId: entry.$2.id, attributes: attributes);
+      if (!identical(changed, next)) count++;
+      next = changed;
+    }
+    _applyEdit(next);
+    _showMessage(count == 0 ? 'Tidak ada klip kompatibel.' : 'Attributes ditempel ke $count klip.');
+  }
+
+  void _deleteSelectedClips() {
+    final ids = _selectedClipEntries.map((e) => e.$2.id).toSet();
+    if (ids.isEmpty) { _showMessage('Belum ada klip yang dipilih.'); return; }
+    final lockedCount = _selectedClipEntries.where((e) => e.$1.locked || e.$2.locked).length;
+    final next = TimelineEditing.deleteClips(_project, clipIds: ids);
+    _applyEdit(next);
+    setState(() {
+      _selectedClipIds.removeWhere((id) =>
+        !_project.tracks.any((track) => track.clips.any((clip) => clip.id == id)));
+      _selectedClipId = _selectedClipIds.firstOrNull;
+      if (_selectedClipId == null) _selectedTrackId = null;
+    });
+    _showMessage('Batch delete selesai. $lockedCount klip terkunci dilewati.');
+  }
+
+  void _duplicateSelectedClips() {
+    final entries = List<(TimelineTrack,TimelineClip)>.from(_selectedClipEntries);
+    if (entries.isEmpty) { _showMessage('Pilih klip yang ingin diduplikasi.'); return; }
+    var next = _project;
+    var count = 0;
+    final nonce = DateTime.now().microsecondsSinceEpoch;
+    for (var i = 0; i < entries.length; i++) {
+      final e = entries[i];
+      final changed = TimelineEditing.duplicateClip(next,
+        trackId: e.$1.id, clipId: e.$2.id,
+        newClipId: '${e.$2.id}_copy_${nonce}_$i');
+      if (!identical(changed, next)) count++;
+      next = changed;
+    }
+    _applyEdit(next);
+    _showMessage(count == 0 ? 'Tidak ada ruang kosong untuk duplikasi.' : '$count klip berhasil diduplikasi.');
+  }
+
+  Future<void> _showBundleManager() async {
+    final documents = await getApplicationDocumentsDirectory();
+    if (!mounted) return;
+    final repository = ContentBundleRepository(
+      directory: Directory('${documents.path}/flutter_frame/content_bundles'),
+    );
+    await showModalBottomSheet<void>(
+      context: context, isScrollControlled: true,
+      backgroundColor: const Color(0xFF1D1C26),
+      builder: (_) => ContentBundleManagerSheet(repository: repository),
+    );
+  }
+
+  Future<void> _showPresetLibrary() async {
+    final entries = _selectedClipEntries;
+    if (entries.isEmpty) { _showMessage('Pilih klip terlebih dahulu untuk membuka preset.'); return; }
+    final selected = entries.first;
+    final documents = await getApplicationDocumentsDirectory();
+    if (!mounted) return;
+    final repository = ClipPresetRepository(
+      directory: Directory('${documents.path}/flutter_frame/presets'),
+    );
+    final applied = await showModalBottomSheet<ClipAttributeSnapshot>(
+      context: context, isScrollControlled: true,
+      backgroundColor: const Color(0xFF1D1C26),
+      builder: (_) => ClipPresetLibrarySheet(
+        repository: repository, currentKind: selected.$1.kind,
+        currentSnapshot: ClipAttributeSnapshot.fromClip(selected.$1.kind, selected.$2),
+      ),
+    );
+    if (applied == null || !mounted) return;
+    _applyEdit(TimelineEditing.pasteClipAttributes(_project,
+      trackId: selected.$1.id, clipId: selected.$2.id, attributes: applied));
+  }
+
   Future<void> _newProject() async {
     _pausePlayback();
     final setup = await showProjectSetupDialog(
@@ -921,6 +1123,7 @@ class _EditorScreenState extends State<EditorScreen>
         _playheadFrame = 0;
         _selectedTrackId = null;
         _selectedClipId = null;
+        _selectedClipIds.clear();
         _focusedTimelineCategory = null;
       });
       _scrollTimelineToFrame(0);
@@ -936,6 +1139,15 @@ class _EditorScreenState extends State<EditorScreen>
     setState(() {
       _selectedTrackId = trackId;
       _selectedClipId = clipId;
+      if (_multiSelectMode) {
+        if (_selectedClipIds.contains(clipId)) {
+          _selectedClipIds.remove(clipId);
+        } else {
+          _selectedClipIds.add(clipId);
+        }
+      } else {
+        _selectedClipIds..clear()..add(clipId);
+      }
       _focusedTimelineCategory =
           track == null ? null : _timelineCategoryForTrack(track);
       _activeTool = 'Transform';
@@ -2641,6 +2853,82 @@ class _EditorScreenState extends State<EditorScreen>
                         onChangeEnd: (value) => updateTextStyle(letterSpacing: value),
                       ),
                     ],
+
+                    if (currentTrack.kind == TrackKind.shape) ...[
+                      const SizedBox(height: 18),
+                      const Text('SHAPE STYLE', style: TextStyle(
+                        fontSize: 10, color: Colors.white54, letterSpacing: 1.2,
+                        fontWeight: FontWeight.w800)),
+                      const SizedBox(height: 8),
+                      DropdownButtonFormField<String>(
+                        value: currentClip.shapeType,
+                        decoration: const InputDecoration(labelText: 'Geometry', isDense: true, border: OutlineInputBorder()),
+                        dropdownColor: const Color(0xFF282633),
+                        items: const [
+                          DropdownMenuItem(value:'rectangle',child:Text('Rectangle')),
+                          DropdownMenuItem(value:'roundedRectangle',child:Text('Rounded rectangle')),
+                          DropdownMenuItem(value:'ellipse',child:Text('Ellipse')),
+                        ],
+                        onChanged: (value) {
+                          if (value != null) setSheetState(() => _applyEdit(TimelineEditing.updateClipShapeStyle(
+                            _project,trackId:trackId,clipId:clipId,shapeType:value)));
+                        },
+                      ),
+                      const SizedBox(height: 10),
+                      const Text('Fill color',style:TextStyle(color:Colors.white70,fontSize:12)),
+                      const SizedBox(height: 7),
+                      Wrap(spacing:9,children:[
+                        for(final value in const [0xFF8B7CFF,0xFFFFD166,0xFFFF6B6B,0xFF7BDFF2,0xFF48C78E,0xFFFFFFFF,0xFF171717])
+                          InkWell(onTap:()=>setSheetState(()=>_applyEdit(TimelineEditing.updateClipShapeStyle(
+                            _project,trackId:trackId,clipId:clipId,fillColor:value))),
+                            child:Container(width:27,height:27,decoration:BoxDecoration(
+                              color:Color(value),shape:BoxShape.circle,
+                              border:Border.all(color:currentClip.shapeFillColor==value?_accent:Colors.white38,
+                                width:currentClip.shapeFillColor==value?3:1)))),
+                      ]),
+                      Row(children:[
+                        const Expanded(child:Text('Stroke width',style:TextStyle(color:Colors.white70))),
+                        Text(currentClip.shapeStrokeWidth.toStringAsFixed(1),style:const TextStyle(color:Colors.white54,fontSize:11)),
+                      ]),
+                      Slider(value:currentClip.shapeStrokeWidth.clamp(0.0,20.0).toDouble(),
+                        min:0,max:20,divisions:20,onChanged:(_){},
+                        onChangeEnd:(v)=>setSheetState(()=>_applyEdit(TimelineEditing.updateClipShapeStyle(
+                          _project,trackId:trackId,clipId:clipId,strokeWidth:v)))),
+                      if(currentClip.shapeType!='ellipse') ...[
+                        Row(children:[
+                          const Expanded(child:Text('Corner radius',style:TextStyle(color:Colors.white70))),
+                          Text(currentClip.shapeCornerRadius.toStringAsFixed(0),style:const TextStyle(color:Colors.white54,fontSize:11)),
+                        ]),
+                        Slider(value:currentClip.shapeCornerRadius.clamp(0.0,120.0).toDouble(),
+                          min:0,max:120,divisions:24,onChanged:(_){},
+                          onChangeEnd:(v)=>setSheetState(()=>_applyEdit(TimelineEditing.updateClipShapeStyle(
+                            _project,trackId:trackId,clipId:clipId,cornerRadius:v)))),
+                      ],
+                    ],
+                    if ({TrackKind.video,TrackKind.image,TrackKind.text,TrackKind.shape}.contains(currentTrack.kind)) ...[
+                      const SizedBox(height: 18),
+                      const Text('EFFECT STACK',style:TextStyle(
+                        fontSize:10,color:Colors.white54,letterSpacing:1.2,fontWeight:FontWeight.w800)),
+                      const SizedBox(height:8),
+                      DropdownButtonFormField<String>(
+                        value:_effectPresetFor(currentClip.effectGraph),
+                        decoration:const InputDecoration(labelText:'Preview effect',isDense:true,border:OutlineInputBorder()),
+                        dropdownColor:const Color(0xFF282633),
+                        items:const [
+                          DropdownMenuItem(value:'none',child:Text('None')),
+                          DropdownMenuItem(value:'blur',child:Text('Soft blur')),
+                          DropdownMenuItem(value:'brightness',child:Text('Brightness')),
+                          DropdownMenuItem(value:'opacity',child:Text('Effect opacity')),
+                        ],
+                        onChanged:(value) {
+                          if(value!=null) setSheetState(()=>_applyEdit(TimelineEditing.updateClipEffectGraph(
+                            _project,trackId:trackId,clipId:clipId,effectGraph:_effectGraphFor(value,.35))));
+                        },
+                      ),
+                      const SizedBox(height:5),
+                      const Text('Saved to the project and applied in Preview. Bundle presets are managed separately.',
+                        style:TextStyle(color:Colors.white38,fontSize:10)),
+                    ],
                     if (currentTrack.kind == TrackKind.audio) ...[
                       const SizedBox(height: 16),
                       const Text('AUDIO TRACK', style: TextStyle(
@@ -2886,6 +3174,33 @@ class _EditorScreenState extends State<EditorScreen>
     );
   }
 
+
+  Widget _applyClipEffectGraph(Widget child, TimelineClip clip) {
+    if (clip.effectGraph.nodes.isEmpty || clip.effectGraph.validate().isNotEmpty) return child;
+    for (final node in clip.effectGraph.topologicalOrder()) {
+      switch (node.kind) {
+        case EffectNodeKind.source:
+        case EffectNodeKind.output:
+        case EffectNodeKind.blend:
+          break;
+        case EffectNodeKind.blur:
+          final sigma = (node.parameters['sigma'] ?? 4).clamp(0.0,24.0).toDouble();
+          child = ImageFiltered(imageFilter:ui.ImageFilter.blur(sigmaX:sigma,sigmaY:sigma),child:child);
+          break;
+        case EffectNodeKind.opacity:
+          child = Opacity(opacity:(node.parameters['opacity'] ?? 1).clamp(0.0,1.0).toDouble(),child:child);
+          break;
+        case EffectNodeKind.colorAdjust:
+          final offset = (node.parameters['brightness'] ?? 0).clamp(-1.0,1.0) * 255;
+          child = ColorFiltered(colorFilter:ColorFilter.matrix([
+            1,0,0,0,offset, 0,1,0,0,offset, 0,0,1,0,offset, 0,0,0,1,0,
+          ]),child:child);
+          break;
+      }
+    }
+    return child;
+  }
+
   Widget _previewMediaLayer(EvaluatedClip evaluated) {
     final asset = _findAsset(evaluated.clip.assetId);
     if (asset == null) return const SizedBox.shrink();
@@ -2983,7 +3298,7 @@ class _EditorScreenState extends State<EditorScreen>
                                     displayAspectRatio > 0
                                 ? displayAspectRatio
                                 : 1,
-                            child: orientedMedia,
+                            child: _applyClipEffectGraph(orientedMedia, evaluated.clip),
                           ),
                         ),
                         ),
@@ -3021,7 +3336,6 @@ class _EditorScreenState extends State<EditorScreen>
     final isSelected = evaluated.track.id == _selectedTrackId &&
         evaluated.clip.id == _selectedClipId;
     final transform = evaluated.clip.transform;
-    final borderRadius = BorderRadius.circular(isText ? 8 : 16);
     final Widget content = isText
         ? ConstrainedBox(
             constraints: const BoxConstraints(
@@ -3116,18 +3430,19 @@ class _EditorScreenState extends State<EditorScreen>
                               key: isSelected ? _previewSelectedObjectKey : null,
                             width: isText ? null : 220,
                             decoration: BoxDecoration(
-                              color: isText
-                                  ? Colors.transparent
-                                  : _trackColor(kind).withValues(alpha: 0.82),
-                              borderRadius: borderRadius,
-                              border: isSelected
-                                  ? Border.all(
-                                      color: Colors.white,
-                                      width: 1.2,
-                                    )
-                                  : null,
+                              color: isText ? Colors.transparent : Color(evaluated.clip.shapeFillColor),
+                              shape: evaluated.clip.shapeType == 'ellipse' ? BoxShape.circle : BoxShape.rectangle,
+                              borderRadius: evaluated.clip.shapeType == 'ellipse'
+                                  ? null
+                                  : BorderRadius.circular(
+                                      evaluated.clip.shapeType == 'rectangle' ? 0 : evaluated.clip.shapeCornerRadius,
+                                    ),
+                              border: evaluated.clip.shapeStrokeWidth > 0
+                                  ? Border.all(color:Color(evaluated.clip.shapeStrokeColor),
+                                      width:evaluated.clip.shapeStrokeWidth)
+                                  : isSelected ? Border.all(color:Colors.white,width:1.2) : null,
                             ),
-                              child: content,
+                              child: _applyClipEffectGraph(content, evaluated.clip),
                             ),
                           ),
                         ),
@@ -4447,8 +4762,8 @@ class _EditorScreenState extends State<EditorScreen>
                           ),
                       ),
                       ...track.clips.map((clip) {
-                        final isSelected = clip.id == _selectedClipId &&
-                            track.id == _selectedTrackId;
+                        final isSelected = _selectedClipIds.contains(clip.id) ||
+                            (clip.id == _selectedClipId && track.id == _selectedTrackId);
                         final left = centerOffset +
                             clip.startFrame / _durationFrames * scaleWidth;
                         final clipWidth = math.max(
@@ -4480,6 +4795,9 @@ class _EditorScreenState extends State<EditorScreen>
                                     setState(() {
                                       _selectedTrackId = track.id;
                                       _selectedClipId = clip.id;
+                                      if (!_multiSelectMode) {
+                                        _selectedClipIds..clear()..add(clip.id);
+                                      }
                                       _activeTool = 'Transform';
                                     });
                                   },

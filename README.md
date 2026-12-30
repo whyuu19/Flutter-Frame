@@ -366,3 +366,8 @@ This is a foundation slice, not Phase 3 completion. The Bundle Manager, broader 
 - **2026-12-31 — CI #396 analyzer repair:** the Home Screen metric label used an unavailable `Colors.white45` constant. Replaced it with supported `Colors.white54`; no behavior or layout changed. The feature slice remains pending a fresh full CI run and Xiaomi 12 regression.
 
 - **2026-12-31 — CI #397 widget-test repair:** adding searchable Home Screen fields moved the empty-state widget below the initial ListView viewport and introduced a second TextField. Updated the empty-state test to scroll into view and the create-project test to target the dialog's last TextField; added regression coverage for name/canvas-size search. No test assertions were weakened.
+
+
+## Phase 3 consolidated workspace tools — 2026-12-31
+
+Implemented in one changeset: a local declarative Content Bundle Manager for seven bundle families, JSON manifest preview/import, schema/dependency validation, bounded app-private offline install/uninstall, clip multi-selection with batch duplicate/delete, compatible style-only Copy/Paste Attributes, stable Favorites/Recent clip presets, persisted Shape geometry/fill/stroke styling, and Preview-applied blur/brightness/opacity effects. Attribute transfer deliberately preserves clip identity, timing, source offsets and text content. Bundle packages reject executable scripts, plugins and native payloads. The Home Screen search test now scrolls lazy content into view before asserting results. CI and Xiaomi 12 device acceptance remain required before Phase 3 closeout.

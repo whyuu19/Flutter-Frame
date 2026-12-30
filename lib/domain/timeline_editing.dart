@@ -1,4 +1,6 @@
 import '../domain/project_model.dart';
+import '../domain/animation_effect_model.dart';
+import '../domain/clip_attribute_model.dart';
 
 bool _isVisualTrackKind(TrackKind kind) => kind == TrackKind.video || kind == TrackKind.image || kind == TrackKind.text || kind == TrackKind.shape;
 
@@ -231,6 +233,11 @@ class TimelineEditing {
       textAlign: clip.textAlign,
       letterSpacing: clip.letterSpacing,
       isItalic: clip.isItalic,
+      shapeType: clip.shapeType,
+      shapeFillColor: clip.shapeFillColor,
+      shapeStrokeColor: clip.shapeStrokeColor,
+      shapeStrokeWidth: clip.shapeStrokeWidth,
+      shapeCornerRadius: clip.shapeCornerRadius,
     );
 
     final clips = [...track.clips]
@@ -257,6 +264,113 @@ class TimelineEditing {
       _copyTrack(track, clips: clips, transitions: transitions),
       visualStackOrder: stackIndex >= 0 ? nextStackOrder : null,
     );
+  }
+
+
+  static EditorProject duplicateClip(
+    EditorProject project, {
+    required String trackId, required String clipId, required String newClipId,
+  }) {
+    final index = project.tracks.indexWhere((item) => item.id == trackId);
+    if (index < 0 || newClipId.trim().isEmpty ||
+        project.tracks.any((t) => t.clips.any((c) => c.id == newClipId))) return project;
+    final track = project.tracks[index];
+    final source = track.clips.where((c) => c.id == clipId).firstOrNull;
+    if (source == null || track.locked || source.locked) return project;
+    final others = track.clips.where((c) => c.id != clipId).toList()
+      ..sort((a,b) => a.startFrame.compareTo(b.startFrame));
+    final candidates = <int>[source.endFrame, 0];
+    var cursor = 0;
+    for (final item in others) {
+      if (item.startFrame - cursor >= source.durationFrames) candidates.add(cursor);
+      if (item.endFrame > cursor) cursor = item.endFrame;
+    }
+    if (project.durationFrames - cursor >= source.durationFrames) candidates.add(cursor);
+    int? start;
+    for (final candidate in candidates.toSet()) {
+      if (candidate < 0 || candidate + source.durationFrames > project.durationFrames) continue;
+      if (!others.any((other) => candidate < other.endFrame &&
+          candidate + source.durationFrames > other.startFrame)) {
+        start = candidate; break;
+      }
+    }
+    if (start == null) return project;
+    final duplicate = _copyClip(source, id: newClipId, startFrame: start);
+    final clips = [...track.clips, duplicate]
+      ..sort((a,b) => a.startFrame.compareTo(b.startFrame));
+    final stack = [...project.visualStackOrder];
+    final stackIndex = stack.indexOf(source.id);
+    if (stackIndex >= 0) stack.insert(stackIndex + 1, newClipId);
+    return _replaceTrack(project, index, _copyTrack(track, clips: clips),
+      visualStackOrder: stackIndex >= 0 ? stack : null);
+  }
+
+  static EditorProject deleteClips(EditorProject project, {required Set<String> clipIds}) {
+    var next = project;
+    for (final track in project.tracks) {
+      for (final clip in track.clips) {
+        if (clipIds.contains(clip.id)) next = deleteClip(next, trackId: track.id, clipId: clip.id);
+      }
+    }
+    return next;
+  }
+
+  static EditorProject updateClipShapeStyle(
+    EditorProject project, {
+    required String trackId, required String clipId, String? shapeType,
+    int? fillColor, int? strokeColor, double? strokeWidth, double? cornerRadius,
+  }) {
+    final track = project.tracks.where((t) => t.id == trackId).firstOrNull;
+    if (track == null || track.kind != TrackKind.shape || track.locked) return project;
+    final clip = track.clips.where((c) => c.id == clipId).firstOrNull;
+    if (clip == null || clip.locked) return project;
+    final type = shapeType ?? clip.shapeType;
+    final width = strokeWidth ?? clip.shapeStrokeWidth;
+    final radius = cornerRadius ?? clip.shapeCornerRadius;
+    if (!const {'rectangle','roundedRectangle','ellipse'}.contains(type) ||
+        !width.isFinite || !radius.isFinite) return project;
+    return _mapClip(project, trackId, clipId, (c) => _copyClip(
+      c, shapeType: type, shapeFillColor: fillColor,
+      shapeStrokeColor: strokeColor,
+      shapeStrokeWidth: width.clamp(0.0,80.0).toDouble(),
+      shapeCornerRadius: radius.clamp(0.0,240.0).toDouble(),
+    ));
+  }
+
+  static EditorProject updateClipEffectGraph(
+    EditorProject project, {
+    required String trackId, required String clipId,
+    required EffectGraph effectGraph,
+  }) {
+    if (effectGraph.validate().isNotEmpty) return project;
+    final track = project.tracks.where((t) => t.id == trackId).firstOrNull;
+    if (track == null || track.locked ||
+        !{TrackKind.video,TrackKind.image,TrackKind.text,TrackKind.shape}.contains(track.kind)) return project;
+    final clip = track.clips.where((c) => c.id == clipId).firstOrNull;
+    if (clip == null || clip.locked) return project;
+    return _mapClip(project, trackId, clipId, (c) => _copyClip(c,effectGraph: effectGraph));
+  }
+
+  static EditorProject pasteClipAttributes(
+    EditorProject project, {
+    required String trackId, required String clipId,
+    required ClipAttributeSnapshot attributes,
+  }) {
+    final track = project.tracks.where((t) => t.id == trackId).firstOrNull;
+    if (track == null || track.locked || track.kind != attributes.kind) return project;
+    final clip = track.clips.where((c) => c.id == clipId).firstOrNull;
+    if (clip == null || clip.locked) return project;
+    return _mapClip(project,trackId,clipId,(c) => _copyClip(
+      c, transform: attributes.transform, fontFamily: attributes.fontFamily,
+      fontSize: attributes.fontSize, fontWeight: attributes.fontWeight,
+      textColor: attributes.textColor, textAlign: attributes.textAlign,
+      letterSpacing: attributes.letterSpacing, isItalic: attributes.isItalic,
+      effects: attributes.effects, effectGraph: attributes.effectGraph,
+      shapeType: attributes.shapeType, shapeFillColor: attributes.shapeFillColor,
+      shapeStrokeColor: attributes.shapeStrokeColor,
+      shapeStrokeWidth: attributes.shapeStrokeWidth,
+      shapeCornerRadius: attributes.shapeCornerRadius,
+    ));
   }
 
   static EditorProject deleteClip(
@@ -920,6 +1034,7 @@ TimelineTrack _copyTrack(
 
 TimelineClip _copyClip(
   TimelineClip clip, {
+  String? id,
   int? startFrame,
   int? durationFrames,
   int? sourceInFrame,
@@ -934,9 +1049,16 @@ TimelineClip _copyClip(
   String? textAlign,
   double? letterSpacing,
   bool? isItalic,
+  List<Map<String, Object?>>? effects,
+  EffectGraph? effectGraph,
+  String? shapeType,
+  int? shapeFillColor,
+  int? shapeStrokeColor,
+  double? shapeStrokeWidth,
+  double? shapeCornerRadius,
 }) {
   return TimelineClip(
-    id: clip.id,
+    id: id ?? clip.id,
     startFrame: startFrame ?? clip.startFrame,
     durationFrames: durationFrames ?? clip.durationFrames,
     assetId: clip.assetId,
@@ -950,9 +1072,14 @@ TimelineClip _copyClip(
     textAlign: textAlign ?? clip.textAlign,
     letterSpacing: letterSpacing ?? clip.letterSpacing,
     isItalic: isItalic ?? clip.isItalic,
-    effects: clip.effects,
+    effects: effects ?? clip.effects,
     animationTracks: clip.animationTracks,
-    effectGraph: clip.effectGraph,
+    effectGraph: effectGraph ?? clip.effectGraph,
+    shapeType: shapeType ?? clip.shapeType,
+    shapeFillColor: shapeFillColor ?? clip.shapeFillColor,
+    shapeStrokeColor: shapeStrokeColor ?? clip.shapeStrokeColor,
+    shapeStrokeWidth: shapeStrokeWidth ?? clip.shapeStrokeWidth,
+    shapeCornerRadius: shapeCornerRadius ?? clip.shapeCornerRadius,
     visible: visible ?? clip.visible,
     locked: locked ?? clip.locked,
   );

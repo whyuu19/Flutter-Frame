@@ -132,3 +132,8 @@ Manifest and safety contract:
 - [ ] Existing Preview, Timeline, trim, drag, track reorder, selection, persistence, seek/scrub, and lifecycle tests remain green.
 - [ ] Formatting, static analysis, automated tests, and Android Debug/Profile builds pass.
 - [ ] Xiaomi 12 device acceptance passes before Phase 3 is considered complete.
+
+
+## Consolidated implementation update — 2026-12-31
+
+One changeset implements the declarative bundle catalogue/import/offline installer, multi-selection and batch operations, compatible style-only Copy/Paste Attributes, Favorites/Recent clip presets, persisted Shape styling, and a small Preview-applied effect graph. The lazy Home Screen search widget test now explicitly scrolls the project card and empty state into view. CI Debug/Profile builds and Xiaomi 12 acceptance remain release gates; Phase 3 remains OPEN.

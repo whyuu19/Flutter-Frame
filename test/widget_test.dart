@@ -1847,19 +1847,18 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    final scrollable = find.byType(Scrollable).first;
+    await tester.scrollUntilVisible(find.text('Portrait edit'), 260, scrollable: scrollable);
     expect(find.text('Portrait edit'), findsOneWidget);
-    await tester.enterText(
-      find.byKey(const ValueKey('home-project-search-field')),
-      '1080x1920',
-    );
+    await tester.ensureVisible(find.byKey(const ValueKey('home-project-search-field')));
+    await tester.enterText(find.byKey(const ValueKey('home-project-search-field')), '1080x1920');
     await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('Portrait edit'), 220, scrollable: scrollable);
     expect(find.text('Portrait edit'), findsOneWidget);
-
-    await tester.enterText(
-      find.byKey(const ValueKey('home-project-search-field')),
-      'no matching draft',
-    );
+    await tester.ensureVisible(find.byKey(const ValueKey('home-project-search-field')));
+    await tester.enterText(find.byKey(const ValueKey('home-project-search-field')), 'no matching draft');
     await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('No matching projects'), 220, scrollable: scrollable);
     expect(find.text('No matching projects'), findsOneWidget);
   });
 

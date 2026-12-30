@@ -119,6 +119,11 @@ class TimelineClip {
     this.textAlign = 'center', this.letterSpacing = 0,
     this.isItalic = false, this.effects = const [],
     this.animationTracks = const [], this.effectGraph = const EffectGraph(),
+    this.shapeType = 'roundedRectangle',
+    this.shapeFillColor = 0xFF8B7CFF,
+    this.shapeStrokeColor = 0xFFFFFFFF,
+    this.shapeStrokeWidth = 0,
+    this.shapeCornerRadius = 14,
     this.visible = true, this.locked = false});
   final String id;
   final int startFrame, durationFrames, sourceInFrame;
@@ -134,6 +139,10 @@ class TimelineClip {
   final List<Map<String, Object?>> effects;
   final List<AnimationKeyframeTrack> animationTracks;
   final EffectGraph effectGraph;
+  /// Persisted declarative Shape presentation.
+  final String shapeType;
+  final int shapeFillColor, shapeStrokeColor;
+  final double shapeStrokeWidth, shapeCornerRadius;
   final bool visible;
   final bool locked;
   int get endFrame => startFrame + durationFrames;
@@ -160,6 +169,11 @@ class TimelineClip {
     'transform': transform.toJson(), 'effects': effects,
     'animationTracks': animationTracks.map((track) => track.toJson()).toList(),
     'effectGraph': effectGraph.toJson(),
+    'shapeType': shapeType,
+    'shapeFillColor': shapeFillColor,
+    'shapeStrokeColor': shapeStrokeColor,
+    'shapeStrokeWidth': shapeStrokeWidth,
+    'shapeCornerRadius': shapeCornerRadius,
     'visible': visible,
     'locked': locked,
   };
@@ -188,6 +202,11 @@ class TimelineClip {
     effectGraph: EffectGraph.fromJson(Map<String, dynamic>.from(
       j['effectGraph'] as Map? ?? const {},
     )),
+    shapeType: j['shapeType'] as String? ?? 'roundedRectangle',
+    shapeFillColor: _integer(j, 'shapeFillColor', fallback: 0xFF8B7CFF),
+    shapeStrokeColor: _integer(j, 'shapeStrokeColor', fallback: 0xFFFFFFFF),
+    shapeStrokeWidth: _number(j, 'shapeStrokeWidth', 0),
+    shapeCornerRadius: _number(j, 'shapeCornerRadius', 14),
     visible: j['visible'] as bool? ?? true,
     locked: j['locked'] as bool? ?? false,
   );
@@ -288,7 +307,7 @@ class EditorProject {
     this.frameRateDenominator = 1, required this.durationFrames,
     this.schemaVersion = currentSchemaVersion, this.tracks = const [],
     this.assets = const [], this.visualStackOrder = const []});
-  static const currentSchemaVersion = 6;
+  static const currentSchemaVersion = 7;
 
   final String id, name;
   final int width, height, frameRateNumerator, frameRateDenominator;
@@ -348,9 +367,9 @@ class EditorProject {
 
   factory EditorProject.fromJson(Map<String, dynamic> j) {
     final version = _integer(j, 'schemaVersion');
-    // Schemas v1-v5 remain readable. Schema v4 added typed animation/effect data,
-    // schema v5 added Visual Stack and schema v6 added optional text typography.
-    // Missing typography fields resolve to stable platform-safe defaults.
+    // Schemas v1-v6 remain readable. v4 added animation/effect data, v5 Visual
+    // Stack, v6 text typography, and v7 persisted Shape styling. Missing fields
+    // use deterministic defaults so existing projects remain readable.
     if (version < 1 || version > currentSchemaVersion) {
       throw FormatException('Unsupported project schema version: $version');
     }
@@ -506,6 +525,16 @@ class EditorProject {
         errors.addAll(clip.effectGraph.validate().map(
           (error) => 'Clip ${clip.id}: $error',
         ));
+        if (track.kind == TrackKind.shape) {
+          if (!const {'rectangle', 'roundedRectangle', 'ellipse'}.contains(clip.shapeType)) {
+            errors.add('Clip ${clip.id}: unsupported shape type.');
+          }
+          if (!clip.shapeStrokeWidth.isFinite || !clip.shapeCornerRadius.isFinite ||
+              clip.shapeStrokeWidth < 0 || clip.shapeStrokeWidth > 80 ||
+              clip.shapeCornerRadius < 0 || clip.shapeCornerRadius > 240) {
+            errors.add('Clip ${clip.id}: invalid shape dimensions.');
+          }
+        }
         final transform = clip.transform;
         final values = [transform.x, transform.y, transform.scaleX,
           transform.scaleY, transform.rotationDegrees, transform.opacity];
