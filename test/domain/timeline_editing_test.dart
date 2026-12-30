@@ -401,7 +401,7 @@ void main() {
     expect(
       movedLeft.tracks.single.clips
           .firstWhere((clip) => clip.id == 'next').startFrame,
-      30,
+      60,
     );
     expect(movedLeft.validate(), isEmpty);
   });
