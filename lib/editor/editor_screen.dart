@@ -2176,26 +2176,6 @@ class _EditorScreenState extends State<EditorScreen> {
                     onPressed: () => _scrollTimelineToFrame(0),
                     icon: const Icon(Icons.skip_previous_rounded),
                   ),
-                  IconButton(
-                    key: const ValueKey('playhead-keyframe-control'),
-                    tooltip: 'Keyframe at ${_formatFrame(_safePlayhead)}',
-                    visualDensity: VisualDensity.compact,
-                    padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints.tightFor(
-                      width: 36,
-                      height: 36,
-                    ),
-                    onPressed: _selectedClipId == null
-                        ? null
-                        : () => _showMessage(
-                              'Keyframe control is anchored to the playhead. The keyframe engine remains Phase 5.',
-                            ),
-                    icon: const Icon(
-                      Icons.diamond_outlined,
-                      size: 17,
-                      color: _accent,
-                    ),
-                  ),
                   IconButton.filled(
                     key: const ValueKey('transport-play'),
                     tooltip: 'Playback not implemented',
@@ -2371,6 +2351,48 @@ class _EditorScreenState extends State<EditorScreen> {
                       Column(
                         children: [
                           SizedBox(
+                            key: const ValueKey('timeline-keyframe-row'),
+                            height: 24,
+                            child: Stack(
+                              fit: StackFit.expand,
+                              children: [
+                                Positioned(
+                                  left: gutterWidth + centerOffset - 14,
+                                  top: 0,
+                                  child: SizedBox(
+                                    width: 28,
+                                    height: 24,
+                                    child: IconButton(
+                                      key: const ValueKey(
+                                        'playhead-keyframe-control',
+                                      ),
+                                      tooltip:
+                                          'Keyframe at ${_formatFrame(_safePlayhead)}',
+                                      visualDensity: VisualDensity.compact,
+                                      padding: EdgeInsets.zero,
+                                      constraints:
+                                          const BoxConstraints.tightFor(
+                                        width: 28,
+                                        height: 24,
+                                      ),
+                                      onPressed: _selectedClipId == null
+                                          ? null
+                                          : () => _showMessage(
+                                                'Keyframe control is anchored to the center playhead. The keyframe engine remains Phase 5.',
+                                              ),
+                                      icon: const Icon(
+                                        Icons.diamond_outlined,
+                                        size: 15,
+                                        color: _accent,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          SizedBox(
+                            key: const ValueKey('timeline-ruler-row'),
                             height: 25,
                             child: Row(
                               children: [
@@ -2558,7 +2580,7 @@ class _EditorScreenState extends State<EditorScreen> {
                       ),
                       Positioned(
                         left: gutterWidth + centerOffset - 1,
-                        top: 0,
+                        top: 24,
                         bottom: 23,
                         child: IgnorePointer(
                           child: Container(

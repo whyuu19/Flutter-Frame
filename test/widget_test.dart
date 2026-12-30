@@ -320,7 +320,7 @@ void main() {
     expect(transform.rotationDegrees, isNot(0));
   });
 
-  testWidgets('keyframe control is restored to the centered transport group',
+  testWidgets('keyframe sits above centered ruler and transport stays centered',
       (tester) async {
     final repository = _MemoryProjectStore();
     await tester.pumpWidget(
@@ -330,22 +330,26 @@ void main() {
 
     final transport =
         tester.getRect(find.byKey(const ValueKey('transport-controls')));
-    final goToStart =
-        tester.getRect(find.byKey(const ValueKey('transport-go-to-start')));
+    final ruler =
+        tester.getRect(find.byKey(const ValueKey('timeline-ruler-row')));
     final keyframe =
         tester.getRect(find.byKey(const ValueKey('playhead-keyframe-control')));
+    final playhead =
+        tester.getRect(find.byKey(const ValueKey('timeline-center-playhead')));
+    final goToStart =
+        tester.getRect(find.byKey(const ValueKey('transport-go-to-start')));
     final play =
         tester.getRect(find.byKey(const ValueKey('transport-play')));
     final goToEnd =
         tester.getRect(find.byKey(const ValueKey('transport-go-to-end')));
 
-    expect(goToStart.center.dx, lessThan(keyframe.center.dx));
-    expect(keyframe.center.dx, lessThan(play.center.dx));
+    expect(keyframe.bottom, lessThanOrEqualTo(ruler.top + 0.1));
+    expect(keyframe.center.dx, closeTo(playhead.center.dx, 0.1));
+    expect(transport.contains(keyframe.center), isFalse);
+
+    expect(goToStart.center.dx, lessThan(play.center.dx));
     expect(play.center.dx, lessThan(goToEnd.center.dx));
-    expect(
-      (keyframe.center.dx + play.center.dx) / 2,
-      closeTo(transport.center.dx, 8),
-    );
+    expect(play.center.dx, closeTo(transport.center.dx, 8));
   });
 
   testWidgets('bottom toolbar stays fixed and adapts to the selected track',
