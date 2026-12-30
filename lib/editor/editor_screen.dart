@@ -1855,60 +1855,63 @@ class _EditorScreenState extends State<EditorScreen> {
                                       child: Stack(
                                         clipBehavior: Clip.none,
                                         children: [
-                                          Listener(
-                                            key: const ValueKey(
-                                              'preview-selected-object',
-                                            ),
-                                            behavior: HitTestBehavior.opaque,
-                                            onPointerDown:
-                                                _handleObjectPointerDown,
-                                            onPointerMove:
-                                                _handleObjectPointerMove,
-                                            onPointerUp:
-                                                _handleObjectPointerEnd,
-                                            onPointerCancel:
-                                                _handleObjectPointerEnd,
-                                            child: Container(
-                                              key: _previewSelectedObjectKey,
-                                              constraints: const BoxConstraints(
-                                                minWidth: 100,
-                                                maxWidth: 300,
+                                          Padding(
+                                            padding: const EdgeInsets.all(16),
+                                            child: Listener(
+                                              key: const ValueKey(
+                                                'preview-selected-object',
                                               ),
-                                              padding:
-                                                  const EdgeInsets.symmetric(
-                                                horizontal: 14,
-                                                vertical: 12,
-                                              ),
-                                              decoration: BoxDecoration(
-                                                color: selectedTrack?.kind ==
-                                                        TrackKind.text
-                                                    ? Colors.transparent
-                                                    : objectColor.withValues(
-                                                        alpha: 0.72,
-                                                      ),
-                                                borderRadius:
-                                                    BorderRadius.circular(8),
-                                                border: Border.all(
-                                                  color: Colors.white,
-                                                  width: 1.2,
+                                              behavior: HitTestBehavior.opaque,
+                                              onPointerDown:
+                                                  _handleObjectPointerDown,
+                                              onPointerMove:
+                                                  _handleObjectPointerMove,
+                                              onPointerUp:
+                                                  _handleObjectPointerEnd,
+                                              onPointerCancel:
+                                                  _handleObjectPointerEnd,
+                                              child: Container(
+                                                key: _previewSelectedObjectKey,
+                                                constraints: const BoxConstraints(
+                                                  minWidth: 100,
+                                                  maxWidth: 300,
                                                 ),
-                                              ),
-                                              child: Text(
-                                                previewText,
-                                                textAlign: TextAlign.center,
-                                                style: const TextStyle(
-                                                  fontSize: 20,
-                                                  height: 1.08,
-                                                  fontWeight: FontWeight.w900,
-                                                  color: Colors.white,
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                  horizontal: 14,
+                                                  vertical: 12,
+                                                ),
+                                                decoration: BoxDecoration(
+                                                  color: selectedTrack?.kind ==
+                                                          TrackKind.text
+                                                      ? Colors.transparent
+                                                      : objectColor.withValues(
+                                                          alpha: 0.72,
+                                                        ),
+                                                  borderRadius:
+                                                      BorderRadius.circular(8),
+                                                  border: Border.all(
+                                                    color: Colors.white,
+                                                    width: 1.2,
+                                                  ),
+                                                ),
+                                                child: Text(
+                                                  previewText,
+                                                  textAlign: TextAlign.center,
+                                                  style: const TextStyle(
+                                                    fontSize: 20,
+                                                    height: 1.08,
+                                                    fontWeight: FontWeight.w900,
+                                                    color: Colors.white,
+                                                  ),
                                                 ),
                                               ),
                                             ),
                                           ),
                                           if (selectedClip != null)
                                             Positioned(
-                                              right: -8,
-                                              bottom: -8,
+                                              right: 0,
+                                              bottom: 0,
                                               child: Tooltip(
                                                 message:
                                                     'Drag diagonally to resize • Drag horizontally to rotate',
@@ -1927,8 +1930,8 @@ class _EditorScreenState extends State<EditorScreen> {
                                                   onPointerCancel:
                                                       _cancelTransformHandleDrag,
                                                   child: SizedBox(
-                                                      width: 20,
-                                                      height: 20,
+                                                    width: 32,
+                                                    height: 32,
                                                       child: Center(
                                                         child: Container(
                                                         key: const ValueKey(
@@ -1952,7 +1955,7 @@ class _EditorScreenState extends State<EditorScreen> {
                                                                   .circular(5),
                                                         ),
                                                         child: const Icon(
-                                                          Icons.open_with_rounded,
+                                                          Icons.open_in_full_rounded,
                                                           size: 10,
                                                           color: Colors.white,
                                                         ),
@@ -3055,7 +3058,7 @@ class _EditorScreenState extends State<EditorScreen> {
         ('Split', Icons.content_cut_rounded),
         ('Delete', Icons.delete_outline_rounded),
         ('Trim', Icons.tune_rounded),
-        ('Transform', Icons.open_with_rounded),
+        ('Transform', Icons.open_in_full_rounded),
         ('Speed', Icons.speed_rounded),
         ('Slow Motion', Icons.slow_motion_video_rounded),
         ('Speed Curve', Icons.show_chart_rounded),
@@ -3068,7 +3071,7 @@ class _EditorScreenState extends State<EditorScreen> {
         ('Split', Icons.content_cut_rounded),
         ('Delete', Icons.delete_outline_rounded),
         ('Trim', Icons.tune_rounded),
-        ('Transform', Icons.open_with_rounded),
+        ('Transform', Icons.open_in_full_rounded),
         ('Text', Icons.title_rounded),
         ('Effects', Icons.auto_awesome_rounded),
         ('Layers', Icons.layers_outlined),
@@ -3087,7 +3090,7 @@ class _EditorScreenState extends State<EditorScreen> {
         ('Split', Icons.content_cut_rounded),
         ('Delete', Icons.delete_outline_rounded),
         ('Trim', Icons.tune_rounded),
-        ('Transform', Icons.open_with_rounded),
+        ('Transform', Icons.open_in_full_rounded),
         ('Layers', Icons.layers_outlined),
       ]);
     } else if (selectedTrack.kind == TrackKind.shape) {
@@ -3095,7 +3098,7 @@ class _EditorScreenState extends State<EditorScreen> {
         ('Split', Icons.content_cut_rounded),
         ('Delete', Icons.delete_outline_rounded),
         ('Trim', Icons.tune_rounded),
-        ('Transform', Icons.open_with_rounded),
+        ('Transform', Icons.open_in_full_rounded),
         ('Effects', Icons.auto_awesome_rounded),
         ('Layers', Icons.layers_outlined),
       ]);

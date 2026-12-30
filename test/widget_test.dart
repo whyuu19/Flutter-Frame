@@ -339,6 +339,8 @@ void main() {
     var saved = await repository.load(projectId);
     expect(saved, isNotNull);
     var transform = saved!.tracks.first.clips.first.transform;
+    final initialX = transform.x;
+    final initialY = transform.y;
 
     final handle =
         find.byKey(const ValueKey('preview-transform-handle-hitbox'));
@@ -351,6 +353,8 @@ void main() {
     expect(transform.scaleX, greaterThan(1));
     expect(transform.scaleY, greaterThan(1));
     expect(transform.rotationDegrees, closeTo(0, 0.1));
+    expect(transform.x, closeTo(initialX, 0.001));
+    expect(transform.y, closeTo(initialY, 0.001));
 
     final enlargedScale = transform.scaleX;
     await tester.drag(handle, const Offset(-16, -16));
@@ -372,6 +376,8 @@ void main() {
     expect(transform.rotationDegrees, lessThan(0));
     expect(transform.scaleX, closeTo(beforeRotationScale, 0.001));
     expect(transform.scaleY, closeTo(beforeRotationScale, 0.001));
+    expect(transform.x, closeTo(initialX, 0.001));
+    expect(transform.y, closeTo(initialY, 0.001));
   });
 
   testWidgets('tapping empty track space deselects without seeking or jumping',

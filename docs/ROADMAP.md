@@ -1,6 +1,6 @@
 # Flutter-Frame Development Roadmap
 
-> Status: Phase 1 target-device force-stop/relaunch persistence is confirmed passed; Phase 2's user-reported device checklist passed 7/7 including persistence; Phase 3 refinement is active by user direction. CI run #75 was manually cancelled and is not a pass or a code failure.
+> Status: Phase 1 target-device force-stop/relaunch persistence is confirmed passed; Phase 2's user-reported device checklist passed 7/7 including persistence; Phase 3 refinement is active. CI #148 (`52695228152`) passed format/analyze but failed one Transform-handle hit-test assertion (47/48 tests); the hit-area correction and icon update are now prepared for full CI revalidation.
 > Last updated: 2026-12-30
 
 ## Overall phase tracker
@@ -19,7 +19,7 @@ There are **9 phases in total: Phase 0–Phase 8**. Completion is based on demon
 | 7 | Audio and export pipeline | **Not started** |
 | 8 | Stabilization and performance | **Not started** |
 
-Execution order: Phase 2's user-reported device checklist is 7/7 passed, including force-stop/relaunch persistence. Phase 3 refinement is active. The latest follow-up CI run `52679594554` failed during analysis because of one unused local variable in `_timeline()`; that variable has now been removed. Tests, APK builds, and device acceptance remain unverified. If the user cancels a CI run intentionally, treat it as intentional cancellation and do not investigate or rerun it. Complete the Phase 3 backlog and Android device acceptance before Phase 4. Then progress through Phases 4–8 in order.
+Execution order: Phase 2's user-reported device checklist is 7/7 passed, including force-stop/relaunch persistence. Phase 3 refinement is active. CI #148 passed format and analysis but failed the Transform-handle widget test because the negative-positioned handle was visually painted outside the parent's hit-test bounds; the correction expands the local Stack hit area and updates the icon and no-translation regression assertions. The corrected revision still requires full format/analyze/test/Debug/Profile validation and Android device acceptance. Complete the Phase 3 backlog before Phase 4, then progress through Phases 4–8 in order.
 
 ## Product north star
 - **Workspace/UX:** CapCut-inspired mobile editing workflow.
@@ -197,13 +197,13 @@ This is the consolidated scope from the latest user device review. Preserve work
 30. Place Keyframe in its own compact row directly above the Timeline ruler, centered on the fixed playhead line. Restore the separate centered transport group to Go to Start, Play, Go to End in that order; keyframe evaluation/interpolation remains Phase 5.
 31. Prefer contextual/collapsible controls over permanently visible panels; every control must justify its workspace cost.
 32. Group Preview pan/lock and zoom controls in a collapsible smart tools panel anchored at the lower-right of the Preview workspace.
-33. Keep a compact Transform handle at the selected object's lower-right corner inside Preview. Diagonal/radial drag scales uniformly outward/inward; horizontal drag rotates, with leftward drag rotating counter-clockwise. Do not translate the object from this handle.
+33. Keep a compact Transform handle at the selected object's lower-right corner inside Preview. Diagonal/radial drag scales uniformly outward/inward; horizontal drag rotates, with leftward drag rotating counter-clockwise. Do not translate the object from this handle. Use an expand/resize glyph rather than a four-way move icon, and retain a 32px touch target within the Stack's actual hit-test bounds.
 34. Offer optional 3×3 composition grid, center guides, and safe-area overlay in the smart panel. Guide overlays must not intercept object gestures.
 35. Keep the smart panel collapsed by default; expand it only when requested so the canvas remains clear.
 
 **Phase boundary:** thumbnail display and supporting bounded extraction/cache are Phase 3 presentation work. Playback/frame scheduling is Phase 4. Keyframe engine is Phase 5. Speed/slow-motion/curve controls may be UI-only in Phase 3.
 
-**Implementation and validation status (2026-12-30):** The latest UI direction remains: CapCut-inspired centered Preview, fixed persistent track-adaptive bottom toolbar, a collapsible lower-right Preview smart panel for pan/lock, zoom, 3×3 grid, center guides, and safe-area overlay; a smaller object-transform affordance inside the Preview canvas but outside the selected object; centered Go to Start/Keyframe/Play/Go to End controls; horizontal Timeline swipes scroll through clips, deliberate long-press moves clips, and close zoom exposes per-frame ruler ticks, and continuous bounded Timeline resizing. CI run `52679213867` passed format and analysis but failed 3/43 widget tests due to a stale Clip inspector assertion, legacy Split/Delete tooltip expectations, and toolbar coupling to the body Column. The corrective revision removes the duplicate inspector header control, keeps the inspector available through Trim, restores stable tooltip labels, pins the toolbar in Scaffold's bottomNavigationBar slot, and updates widget tests. New CI validation and physical-device acceptance are pending.
+**Implementation and validation status (2026-12-30):** The latest UI direction remains: CapCut-inspired centered Preview, fixed persistent track-adaptive bottom toolbar, a collapsible lower-right Preview smart panel for pan/lock, zoom, 3×3 grid, center guides, and safe-area overlay; a smaller object-transform affordance attached to the selected object's lower-right corner, with a 32px hit target inside the local Stack's actual hit-test bounds; centered Go to Start/Keyframe/Play/Go to End controls; horizontal Timeline swipes scroll through clips, deliberate long-press moves clips, and close zoom exposes per-frame ruler ticks, and continuous bounded Timeline resizing. CI run `52679213867` passed format and analysis but failed 3/43 widget tests due to a stale Clip inspector assertion, legacy Split/Delete tooltip expectations, and toolbar coupling to the body Column. The corrective revision removes the duplicate inspector header control, keeps the inspector available through Trim, restores stable tooltip labels, pins the toolbar in Scaffold's bottomNavigationBar slot, and updates widget tests. New CI validation and physical-device acceptance are pending.
 
 Terminology: a **track** is the horizontal lane; a **clip** is the item inside it. Trim changes clip boundaries; Transform changes object geometry.
 
@@ -299,3 +299,5 @@ Phase 8 Stabilization
 - Added a widget assertion that the project-name field is focused after the dialog opens.
 - This change is intended to make focus timing deterministic; it does not prove Android IME startup latency is fixed. Verify first-open and subsequent-open keyboard latency and dialog positioning on a physical Android device.
 - Latest known CI run for this change: [workflow #51](https://github.com/whyuu19/Flutter-Frame/actions/runs/52587059110). Its final result was not yet confirmed at the time of this documentation update.
+
+- **2026-12-30:** CI #148 (`52695228152`) passed formatting and static analysis but failed 1/48 widget tests. The test's drag center was outside the actual hit-test bounds because a negative `Positioned` offset only painted overflow beyond the selected-object Stack; the visible Listener therefore did not receive the gesture. The correction adds symmetric 16px padding around the object (preserving its visual center), positions a 32px hit area over the lower-right corner inside the Stack bounds, changes the misleading move icon to `open_in_full_rounded`, and asserts x/y remain unchanged during scale/rotate. Full CI and Android device verification are pending.
