@@ -3047,7 +3047,7 @@ class _EditorScreenState extends State<EditorScreen>
       itemCount: tracks.length + (emptyCategory ? 1 : 0),
       itemBuilder: (context, index) {
         if (emptyCategory && index == tracks.length) {
-          final label = _timelineCategoryLabel(focus);
+          final label = _timelineCategoryLabel(focus!);
           return SizedBox(
             height: 54,
             child: Align(
