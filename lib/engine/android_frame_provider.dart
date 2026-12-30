@@ -108,10 +108,32 @@ class AndroidPlaybackFrameResult {
   final bool isEndOfStream;
 }
 
+/// Contract for the persistent sequential decoder used by integrated playback.
+abstract interface class PersistentPlaybackFrameSource {
+  Future<void> openPlaybackSession({
+    required String assetId,
+    required String sessionId,
+    int startTimeMicroseconds = 0,
+  });
+
+  Future<AndroidPlaybackFrameResult?> nextPlaybackFrame({
+    required String sessionId,
+    required String requestId,
+    required FrameCancellation cancellation,
+  });
+
+  Future<void> seekPlaybackSession({
+    required String sessionId,
+    required int timeMicroseconds,
+  });
+
+  Future<void> closePlaybackSession(String sessionId);
+}
+
 /// Android frame provider using MediaExtractor and MediaCodec. Random-access
 /// decoding remains the seek/scrub path; persistent sessions are an isolated
 /// pull API whose sustained presentation performance must be validated.
-class AndroidFrameProvider implements FrameProvider {
+class AndroidFrameProvider implements FrameProvider, PersistentPlaybackFrameSource {
   AndroidFrameProvider({
     required this.sourceResolver,
     AndroidFrameChannel? channel,
