@@ -119,6 +119,7 @@ class _EditorScreenState extends State<EditorScreen>
 
   static const _accent = Color(0xFFB9AEFF);
   static const _panel = Color(0xFF181A22);
+  static const double _previewCenterSnapRadius = 5.0;
 
   int get _fps => (_project.frameRateNumerator /
           _project.frameRateDenominator)
@@ -1010,7 +1011,29 @@ class _EditorScreenState extends State<EditorScreen>
     }
     final toleranceFrames =
         math.max(1, (10 * _durationFrames / scaleWidth).ceil()).toInt();
-    final targets = <int>{0, _safePlayhead, _durationFrames};
+
+    // The fixed center playhead is the primary alignment target. Check it
+    // before ruler ticks and neighboring clip edges so a nearby tick cannot
+    // steal a drag that is intentionally being lined up with the center line.
+    final playheadFrame = _safePlayhead;
+    final playheadStartDistance =
+        (proposedStartFrame - playheadFrame).abs();
+    final playheadEndStart = playheadFrame - clip.durationFrames;
+    final playheadEndDistance =
+        (proposedStartFrame - playheadEndStart).abs();
+    if (playheadStartDistance <= toleranceFrames ||
+        playheadEndDistance <= toleranceFrames) {
+      final snappedStart = playheadEndDistance < playheadStartDistance
+          ? playheadEndStart
+          : playheadFrame;
+      final safeStart = snappedStart.clamp(0, _durationFrames).toInt();
+      return (
+        startFrame: safeStart,
+        guideFrame: safeStart == snappedStart ? playheadFrame : null,
+      );
+    }
+
+    final targets = <int>{0, _durationFrames};
 
     for (final track in _project.tracks) {
       for (final other in track.clips) {
@@ -1313,9 +1336,9 @@ class _EditorScreenState extends State<EditorScreen>
           math.atan2(startVector.dy, startVector.dx);
     }
 
-    // TransformData x/y are offsets from the canvas centre. Snap each axis
-    // independently when the object comes within a 10 logical-pixel radius.
-    final snapThreshold = 10.0 / zoom;
+    // TransformData x/y are offsets from the canvas centre. Keep the magnet
+    // precise: snap only inside a 5 logical-pixel radius on each axis.
+    final snapThreshold = _previewCenterSnapRadius / zoom;
     final snapX = x.abs() <= snapThreshold;
     final snapY = y.abs() <= snapThreshold;
     if (snapX) x = 0;
@@ -4000,14 +4023,14 @@ class _EditorScreenState extends State<EditorScreen>
                         ],
                       ),
                       Positioned(
-                        left: gutterWidth + centerOffset - 1,
+                        left: gutterWidth + centerOffset - 0.25,
                         top: 24,
                         bottom: 23,
                         child: IgnorePointer(
                           child: Container(
                             key: const ValueKey('timeline-center-playhead'),
-                            width: 2,
-                            color: const Color(0xFFFF6F91),
+                            width: 0.5,
+                            color: Colors.white,
                           ),
                         ),
                       ),
