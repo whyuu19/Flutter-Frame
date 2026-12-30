@@ -294,7 +294,7 @@ Implemented:
 - Per-clip latest-wins tickets, generation invalidation, cooperative cancellation, stale-result disposal, previous-frame retention during decode, and source-aware frame cleanup protect timeline scrubs and project/source changes.
 - Editor Preview displays decoded JPEG video frames, imported still-image layers, source rotation metadata, and the stored video thumbnail while a new frame is decoding.
 - Timeline scrub/playhead changes drive this random-access Preview. Continuous playback and Editor Play remain disabled.
-- Diagnostic chain: [FlutterFrameTimeline] records scroll offset and canonical frame; [FlutterFramePreview] records target source frame/time, returned PTS, latency, controller errors, and stale/cancelled results; [FlutterFramePreviewUI] records Preview synchronization and listener notifications; native FlutterFrameMedia records request arrival, queue wait, actual PTS/delta, worker/decode duration, output geometry, cancellation, and exceptions. CI #184 passed the timestamp-handoff widget test; CI #185 is validating this instrumentation and regenerated Android Kotlin host.
+- Diagnostic chain: [FlutterFrameTimeline] records scroll offset and canonical frame; [FlutterFramePreview] records target source frame/time, returned PTS, latency, controller errors, and stale/cancelled results; [FlutterFramePreviewUI] records Preview synchronization and listener notifications; native FlutterFrameMedia records request arrival, queue wait, actual PTS/delta, worker/decode duration, output geometry, cancellation, and exceptions. CI #184 passed the timestamp-handoff widget test and Debug/Profile packaging. The follow-up frame-driver/editor-ticker implementation is under CI #200.
 
 - **2026-12-30 — Phase 4.3 Android acceptance completed:** the user completed all 25 device checks and reported **25/25 passed, 0 failed, 0 untested**. Mid/end seeking, repeated forward/back scrubbing, rapid scrubbing, final-frame correspondence, and stale-result rejection all passed. The earlier CI #180 report (21/25, 2 failed, 2 untested) remains historical; the user clarified that the apparent mid/end seek failures were a test misunderstanding and confirmed those seeks work. Phase 4.3 seek/scrub is accepted for this checkpoint. Continuous playback remains deferred; Editor Play stays disabled until a monotonic frame driver and sustained playback validation are complete.
 
@@ -302,8 +302,9 @@ Implemented:
 
 Remaining 4.3 scope:
 - Complete mixed-layer composition for text, shapes, and adjustment tracks, including ordering and transform behavior.
-- Add widget/integration regressions for Preview correspondence, rapid scrubs, multiple video layers, clip/source replacement, and project switches.
-- Add a monotonic frame callback driver around `PlaybackScheduler`, then connect Play/Pause only after Preview can sustain frame updates under real decoder latency.
+- Add widget/integration regressions for Preview correspondence, multiple video layers, clip/source replacement, and project switches.
+- **Frame-clock driver first slice implemented:** `PlaybackFrameDriver` samples `PlaybackScheduler` from the editor's Flutter `Ticker`; frame snapshots keep the fixed playhead and synchronized timeline content aligned. Manual timeline interaction, edits, and app lifecycle changes pause the driver. Deterministic driver tests and an explicit locked-Play widget test are included; CI #200 is pending.
+- The driver is not yet evidence of realtime video playback. The current MediaCodec bridge is a random-access decode service. Keep Play/Pause disabled until continuous decode/presentation can sustain the project's frame cadence and is accepted on the target device.
 - Validate background/foreground, repeated editor lifecycle, missing/corrupt sources, cancellation, and memory cleanup on the target Android device.
 
 ### 4.4 — prefetch, memory, and metrics
