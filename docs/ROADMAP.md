@@ -308,10 +308,13 @@ Remaining 4.3 scope:
 - Validate background/foreground, repeated editor lifecycle, missing/corrupt sources, cancellation, and memory cleanup on the target Android device.
 
 ### 4.4 — prefetch, memory, and metrics
-- Add a small bounded directional prefetch window only after real decoder latency is measured.
-- Bound pending/in-flight work, decoder instances, decoded frames, and resident bytes.
-- Measure decode latency, frame lateness, dropped/stale/cancelled frames, queue depth, and memory estimates.
-- Add pre-render/cache handoff only if device measurements justify it; do not copy reference cache constants.
+
+**Initial bounded decode-handoff slice implemented; the sub-phase is not complete.**
+- `FrameDecodeQueue` serializes platform decode work to one active request and at most two pending requests. It coalesces superseded work for the same clip, cancels discarded tickets, bounds the queue, and ranks visible-frame work ahead of future forward/reverse prefetch requests.
+- `PreviewFrameController` now uses that queue and retains decoded frames in LRU order under a configurable resident-frame budget (32 MiB default, approximately four 1280×1280 RGBA estimates). Over-budget frames are explicitly disposed; current/peak estimated bytes and eviction counts are exposed through `PlaybackMetricsSnapshot`.
+- Queue diagnostics expose active/pending depth, peak pending depth, starts/completions, replacements, capacity drops, and cancelled-before-start work. Recent decode-latency samples remain bounded.
+- Unit tests cover single-worker serialization, priority under capacity pressure, pending cancellation/coalescing, disposal, stale-result rejection, previous-frame lifetime, and memory-budget eviction.
+- **Still open:** actual directional prefetch is intentionally not scheduled until physical-device decode latency is measured. The native bridge still creates a random-access MediaCodec decode per request; this Dart queue does not turn it into a persistent realtime decoder. Frame lateness and sustained presentation metrics require a true playback stream. Keep Play locked.
 
 ### 4.5 — Android acceptance
 - Imported video play/pause/resume, exact seek, continuous/rapid scrub, clip/composition end, and multiple active video layers.
@@ -436,3 +439,7 @@ Phase 8 Stabilization
 
 - **2026-12-30 — Phase 4.2b accepted:** user-reported device validation 19/20 with no bug notes; CI was confirmed green by the user. VFR coverage remains an optional pending check.
 - **2026-12-30 — Phase 4.3 started:** connected MediaCodec frame requests to editor Preview for seek/scrub, added decoded video and still-image layer presentation, stale-result rejection, and explicit frame-resource disposal. Continuous playback remains deferred.
+
+
+- **2026-12-30 — Phase 4.4 regression acceptance:** the user reported all 22 device regression checks passed. Scope was startup/integration, Timeline/Preview, editor interaction, app lifecycle, and confirmation that Play remains disabled; this does not close continuous playback acceptance.
+- **2026-12-30 — Bounded decode queue first slice:** serialized Android frame-provider calls behind one active decode and two pending slots, added per-clip coalescing/cancellation and visible-frame priority, and added an LRU retained-frame budget plus resident/peak-byte and eviction metrics. Automated queue and controller tests were added. Persistent MediaCodec playback, measured directional prefetch, sustained frame presentation, and target-device playback acceptance remain outstanding.
