@@ -237,6 +237,33 @@ internal object MediaCodecFrameDecoder {
         }
     }
 
+    internal fun encodeOutputFrame(
+        codec: MediaCodec,
+        outputIndex: Int,
+        presentationTimeUs: Long,
+        maxWidth: Int,
+        maxHeight: Int,
+        jpegQuality: Int,
+        rotationDegrees: Int
+    ): Map<String, Any> {
+        val candidate = encodeCandidate(
+            codec,
+            outputIndex,
+            presentationTimeUs,
+            maxWidth,
+            maxHeight,
+            jpegQuality
+        )
+        return mapOf(
+            "bytes" to candidate.bytes,
+            "timestampUs" to candidate.presentationTimeUs,
+            "timestampIsExact" to true,
+            "width" to candidate.width,
+            "height" to candidate.height,
+            "rotationDegrees" to rotationDegrees
+        )
+    }
+
     private fun encodeCandidate(
         codec: MediaCodec,
         outputIndex: Int,
