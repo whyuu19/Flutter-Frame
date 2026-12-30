@@ -258,7 +258,7 @@ Implemented:
 **CI evidence:** [run #155](https://github.com/whyuu19/Flutter-Frame/actions/runs/52704886981) and [run #156](https://github.com/whyuu19/Flutter-Frame/actions/runs/52705250635) completed all steps for Phase 4.1. The Editor Play button remains disabled because no playback-to-Preview integration exists.
 
 ### 4.2 — Android frame provider
-**Status: ACTIVE — 4.2a extraction baseline implemented; CI #161 passed all steps; first device report 19/21, with two coverage gaps classified below.**
+**Historical baseline — superseded by the accepted Phase 4.2b MediaCodec decoder.** The 4.2a build had a partial 19/21 device report; its original test interpretation is retained below.
 
 #### 4.2a — native extraction baseline
 - Added `tool/android/MainActivity.kt` and `tool/android/AndroidFrameBridge.kt`. `tool/bootstrap_android.sh` applies these templates after generating the Flutter Android host project, so CI and local bootstrap retain the native bridge even though generated `android/` files are not stored in Git.
@@ -270,10 +270,10 @@ Implemented:
 - **CI/device report:** [CI #161](https://github.com/whyuu19/Flutter-Frame/actions/runs/52708156026) passed format, analysis, automated tests, Debug/Profile APK builds, and artifact uploads. The first user-reported device checklist recorded 19/21 items as passed. No reproducible crash or resource leak was reported.
 
 #### 4.2a physical-device checklist interpretation (2026-12-30)
-- **Portrait/landscape coverage — NOT TESTED:** this is not a project-creation mode selector. It means validating separately imported portrait-source and landscape-source video files. The user had not tested both orientations yet; keep this open until suitable source clips are exercised.
-- **Different request positions produce visually corresponding frames — DEFERRED / NOT OBSERVABLE IN CURRENT UI:** the current editor Preview is not connected to `AndroidFrameProvider`; it displays media identity/name rather than the decoded frame. This is expected before Phase 4.3 playback-to-Preview integration. The provider returns JPEG bytes to its caller, but the current UI does not present them. A frame diagnostic/test harness or Phase 4.3 Preview handoff is needed to verify requested-time correspondence visually.
+- **Portrait/landscape coverage — NOT TESTED in the 4.2a baseline:** this is a source-media orientation check, not a project-creation mode selector. The later 4.2b device checklist reported portrait and landscape processing passed.
+- **Different request positions produce visually corresponding frames — DEFERRED in the 4.2a build:** that revision's Preview was not connected to `AndroidFrameProvider`, so the imported filename did not demonstrate decoded output. Phase 4.3 now adds seek/scrub presentation; verify visual correspondence on the new APK rather than retroactively attributing it to 4.2a.
 - The user marked frame extraction and byte readability as passed. Treat those as device-verified only to the extent they were observed through a separate diagnostic/log/test path; seeing only the imported filename in Preview is not evidence that a decoded frame was displayed.
-- These two gaps are not recorded as decoder defects. 4.2a remains partially device-validated (19/21 reported checks), not fully device-accepted; CI #161 passed all build and test steps.
+- These two gaps were not recorded as decoder defects. The 4.2a baseline remains a historical partial report (19/21); the later 4.2b decoder was separately accepted with 19/20 device checks.
 
 #### 4.2b — MediaExtractor/MediaCodec PTS-aware extraction
 - Added `tool/android/MediaCodecFrameDecoder.kt`: select the video track, seek to the previous sync sample, decode forward with MediaCodec, and choose the closest actual output PTS before/after the requested source time.
