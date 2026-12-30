@@ -1,6 +1,6 @@
 # Phase 4 — Playback and Frame Scheduling Design
 
-> **Status:** Active. Phase 4.1 and Phase 4.2b are accepted at their recorded gates. The user reported 19/20 Phase 4.2b Android checks passed with no bug notes and confirmed the latest CI was green; optional VFR coverage remains pending. Phase 4.3 has started with random-access seek/scrub Preview integration. Continuous playback and Editor Play remain disabled.
+> **Status:** Active. Phase 4.1 and Phase 4.2b are accepted at their recorded gates. The user reported 19/20 Phase 4.2b Android checks passed with no bug notes and confirmed CI #165 was green; optional VFR coverage remains pending. Phase 4.3 has started with random-access seek/scrub Preview integration. Continuous playback and Editor Play remain disabled.
 > **Phase 3:** Passed for the current checkpoint, not a final/permanent sign-off. It remains reopenable for evidence-backed regressions or acceptance findings.
 > **Reference:** [Comett1225/AbsentMotion](https://github.com/Comett1225/AbsentMotion), studied for architecture and engineering patterns only. Flutter-Frame remains an independent implementation.
 
@@ -92,7 +92,7 @@ These are independent contracts, not an assumption that Flutter-Frame should rep
 - No UI Play enablement and no real decoding in this sub-phase.
 
 ### 4.2 — Android frame provider
-**Accepted for this checkpoint.** The user reported 19/20 Phase 4.2b Android checks passed with no bug notes and confirmed the latest CI run was green. Optional VFR coverage remains pending until a suitable sample is available; it is not a failure.
+**Accepted for this checkpoint.** The user reported 19/20 Phase 4.2b Android checks passed with no bug notes and confirmed CI #165 was green. Optional VFR coverage remains pending until a suitable sample is available; it is not a failure.
 
 #### 4.2a — MediaMetadataRetriever extraction baseline
 - `tool/android/AndroidFrameBridge.kt` is installed into the generated Android host by `tool/bootstrap_android.sh`; `MainActivity` exposes it through `com.flutterframe/media_frames`.
@@ -118,7 +118,7 @@ These are independent contracts, not an assumption that Flutter-Frame should rep
 - `tool/bootstrap_android.sh` installs the new decoder template into the generated Android host used by CI and local builds.
 - Added Dart contract coverage for actual PTS reporting, rotation metadata, and cancellation while a native request is in flight.
 
-**Validation evidence:** the user confirmed the latest CI run was green and reported **19/20 device checks passed** with no bug notes. The one unchecked test—VFR when a suitable source is available—remains optional/pending. The decoder is accepted as a random-access frame provider, not as a realtime playback loop.
+**Validation evidence:** the user confirmed CI #165 was green and reported **19/20 device checks passed** with no bug notes. The one unchecked test—VFR when a suitable source is available—remains optional/pending. The decoder is accepted as a random-access frame provider, not as a realtime playback loop.
 
 ### 4.3 — Playback-to-Preview integration
 **Active — first seek/scrub integration slice implemented; CI and device acceptance pending.**
