@@ -507,9 +507,16 @@ Phase 8 Stabilization
 - [ ] Verify object selection and gestures on the Xiaomi 12 before acceptance.
 
 
-## Phase 3 — Independent clip layers and timeline handles (2026-12-30)
 
-- [ ] Vertical long-press on one split clip moves only that clip into an adjacent track, preserving its sibling and timing.
-- [ ] New layer is available as an explicit action for selected visual clips.
-- [ ] Retain one visible timeline track-order handle; remove the duplicate grip from the track-name gutter and avoid whole-lane reorder gesture conflicts.
-- [ ] Verify undo/redo, horizontal movement, and vertical track reorder on Xiaomi 12 before acceptance.
+
+## Phase 3 — Category-focused timeline architecture (2026-12-30)
+
+- [ ] Default overview orders tracks as primary video, Overlay, Audio, Text, Effects, Captions and Filter.
+- [ ] The bottom main toolbar navigates the same categories and changes to the category's subtoolbar when one is selected.
+- [ ] Selecting a non-video category focuses its complete track collection while keeping the primary video row pinned above it for timing context.
+- [ ] Selecting the primary video clip keeps the full composition overview visible and shows video-clip-specific tools.
+- [ ] Selecting an overlay/audio/text/effect/caption/filter clip focuses only the primary video row plus that category's complete track collection and shows the matching clip tools.
+- [ ] The left track-gutter icons are category navigation controls, not duplicate drag grips.
+- [ ] Clip dragging remains horizontal within its own lane; vertical clip drag must not create a track or move a clip into another category.
+- [ ] Empty categories display a clear empty state while preserving the primary video row and the category subtoolbar.
+- [ ] Verify category navigation, track grouping, clip selection, Split/Delete/Undo/Redo, horizontal clip movement and trimming on Xiaomi 12 before accepting Phase 3.
