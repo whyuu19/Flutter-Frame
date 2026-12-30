@@ -84,6 +84,8 @@ The architecture is the foundation underneath the experience:
 
 ## Direction-change log
 
+- **2026-12-31 — Timeline row-order and density correction:** supersedes the earlier interpretation that Main Video belongs at the bottom of the Timeline. Main Video must be the **top row** in the Timeline, followed by category lanes, with a clear divider between them. Category lanes are reduced from 66px to **33px** (half height); the Main Video row remains 78px. Vertical clip-to-lane drag uses the same 33px row extent. This changes Timeline presentation only: Preview still composites Main Video first, keeping it as the bottom/background visual layer beneath overlays, adjustments, effects and text. Add widget coverage for row order, row heights and divider placement. CI and Xiaomi 12 verification remain pending.
+
 - **2026-12-30 — Phase 3 stacked-lane refinement:** the primary video is the bottom/base lane, never above overlays. Preview composition order is now explicit and independent of project insertion order: main video first, then overlay media, then adjustment/effect/text layers. New Text, Captions, Effects, Filters and imported media search for a time interval that does not collide with existing clips before creating another lane. Clips can be long-pressed and dragged vertically to another lane inside the same category; horizontal movement remains a separate axis. Reparenting preserves clip transform data. Still-image right trims may extend the composition even when source metadata has a nominal duration. The main-video lane stores transitions as separate objects, distinct from clip animations. Lane spacing and the resize strip were adjusted while the keyframe position and major/minor ruler lines were retained. CI and Xiaomi 12 acceptance are still required.
 
 
@@ -279,14 +281,14 @@ Flutter-Frame has **9 phases total (Phase 0 through Phase 8)**:
 | 0 | Repository and build baseline | Complete |
 | 1 | Project model and timebase | Implementation and target-device restart acceptance passed |
 | 2 | Media library and import | Device checklist 7/7 passed, including confirmed force-stop/relaunch persistence |
-| 3 | CapCut-inspired editing workspace | Current checkpoint passed; not final, may reopen |
+| 3 | CapCut-inspired editing workspace | Reopened — Main Video-first Timeline layout and compact lanes; CI/device checks pending |
 | 4 | Playback and frame scheduling | Active — 4.1–4.2b accepted; 4.3 blocked by 2 device failures; diagnostics/CI #185 pending |
 | 5 | Animation and effect graph | Not started |
 | 6 | Native renderer and GPU resource management | Not started |
 | 7 | Audio and export pipeline | Not started |
 | 8 | Stabilization and performance | Not started |
 
-**Current execution order:** Phase 3 is reopened for a category-focused timeline redesign after reviewing the ordered reference screenshots; the earlier flat-track and clip-to-new-layer interpretation is superseded. Phase 4 remains gated behind Phase 3 timeline and Preview acceptance. Phase 4.1–4.2b are accepted at their recorded gates; 4.2b passed 19/20 user-reported Android checks with no bug notes. VFR remains optional pending coverage. Phase 4.3 presents decoded video and imported images during seek/scrub, but CI #180 device acceptance reported two Preview refresh failures. CI #184 passed the timestamp-handoff integration test; native/Dart diagnostic logging is committed and CI #185 is pending. Editor Play remains disabled until the seek path and later continuous playback are verified. See [the full roadmap](docs/ROADMAP.md) and [Phase 4 playback design](docs/PHASE4_PLAYBACK_DESIGN.md).
+**Current execution order:** Phase 3 is reopened for the corrected Timeline layout: Main Video is the top row in the Timeline, category lanes follow beneath a dedicated divider, and category lanes are compacted from 66px to 33px. Preview compositing remains intentionally independent: Main Video is painted first and therefore sits behind overlays/effects/text. Phase 4 remains gated behind Phase 3 timeline and Preview acceptance. Phase 4.1–4.2b are accepted at their recorded gates; 4.2b passed 19/20 user-reported Android checks with no bug notes. VFR remains optional pending coverage. Phase 4.3 presents decoded video and imported images during seek/scrub, but CI #180 device acceptance reported two Preview refresh failures. CI #184 passed the timestamp-handoff integration test; native/Dart diagnostic logging is committed and CI #185 is pending. Editor Play remains disabled until the seek path and later continuous playback are verified. See [the full roadmap](docs/ROADMAP.md) and [Phase 4 playback design](docs/PHASE4_PLAYBACK_DESIGN.md).
 
 ### Current keyboard responsiveness investigation
 
