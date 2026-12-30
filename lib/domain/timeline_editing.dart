@@ -449,7 +449,21 @@ class TimelineEditing {
         project.tracks.indexWhere((track) => track.id == sourceTrackId);
     if (sourceIndex < 0) return project;
     final source = project.tracks[sourceIndex];
-    if (source.isPrimaryVideo) return project;
+    final explicitPrimary = project.tracks
+        .where((track) => track.kind == TrackKind.video && track.isPrimaryVideo)
+        .firstOrNull;
+    final legacyPrimary = project.tracks
+            .where((track) =>
+                track.kind == TrackKind.video &&
+                track.clips.any((clip) => clip.assetId != null))
+            .firstOrNull ??
+        project.tracks
+            .where((track) => track.kind == TrackKind.video)
+            .firstOrNull;
+    final isPrimaryVideo = explicitPrimary != null
+        ? explicitPrimary.id == source.id
+        : legacyPrimary?.id == source.id;
+    if (isPrimaryVideo) return project;
     final clipIndex = source.clips.indexWhere((clip) => clip.id == clipId);
     if (clipIndex < 0) return project;
     final clip = source.clips[clipIndex];
