@@ -8,10 +8,12 @@ class PersistentPreviewPlaybackSheet extends StatelessWidget {
     super.key,
     required this.controller,
     required this.onStop,
+    required this.onSeekForward,
   });
 
   final PersistentPreviewPlaybackController controller;
   final VoidCallback onStop;
+  final VoidCallback onSeekForward;
 
   @override
   Widget build(BuildContext context) {
@@ -80,6 +82,15 @@ class PersistentPreviewPlaybackSheet extends StatelessWidget {
                       _metric('Last PTS', m.lastPtsUs == null ? '—' : m.lastPtsUs.toString() + ' µs'),
                       _metric('PTS delta', m.lastPtsDeltaUs == null ? '—' : m.lastPtsDeltaUs.toString() + ' µs'),
                     ],
+                  ),
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      onPressed: m.isRunning ? onSeekForward : null,
+                      icon: const Icon(Icons.forward_10_rounded),
+                      label: const Text('Seek +1 second in same decoder session'),
+                    ),
                   ),
                   const SizedBox(height: 12),
                   const Text(
