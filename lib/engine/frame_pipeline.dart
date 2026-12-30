@@ -187,10 +187,13 @@ class FrameRequestGate {
   }
 
   void _cancelActive() {
-    for (final ticket in _active.values) {
+    // Clear ownership before notifying cancellation listeners. Queue cleanup
+    // may call back into cancel(), so iterating the live map would be unsafe.
+    final tickets = _active.values.toList(growable: false);
+    _active.clear();
+    for (final ticket in tickets) {
       ticket.cancellation.cancel();
     }
-    _active.clear();
   }
 
   void _ensureOpen() {
