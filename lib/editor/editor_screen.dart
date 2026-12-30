@@ -723,7 +723,13 @@ class _EditorScreenState extends State<EditorScreen>
                 .clamp(evaluated.clip.startFrame, evaluated.clip.endFrame - 1)
                 .toInt();
             unawaited(
-              controller.seekToFrame(target).catchError((error) {
+              controller.seekToFrame(target).then((_) {
+                if (mounted &&
+                    controller.isRunning &&
+                    !_playbackTicker.isActive) {
+                  _playbackTicker.start();
+                }
+              }).catchError((error) {
                 _showMessage('Persistent seek failed: ' + error.toString());
               }),
             );
