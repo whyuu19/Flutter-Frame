@@ -720,27 +720,40 @@ void main() {
   });
 
   testWidgets(
-    'clip edges snap to the fixed center playhead from both drag directions',
+    'category-lane clips follow horizontal drag without clip snapping',
     (tester) async {
       final repository = _MemoryProjectStore();
       const project = EditorProject(
-        id: 'center-playhead-clip-snap',
-        name: 'Center playhead snap',
+        id: 'free-category-clip-drag',
+        name: 'Free category clip drag',
         width: 1920,
         height: 1080,
         frameRateNumerator: 30,
         durationFrames: 300,
         tracks: [
           TimelineTrack(
-            id: 'center-snap-track',
+            id: 'main-video',
+            name: 'Main video',
+            kind: TrackKind.video,
+            isPrimaryVideo: true,
+            clips: [
+              TimelineClip(
+                id: 'main-video-clip',
+                startFrame: 0,
+                durationFrames: 300,
+              ),
+            ],
+          ),
+          TimelineTrack(
+            id: 'caption-lane',
             name: 'Caption',
             kind: TrackKind.text,
             clips: [
               TimelineClip(
-                id: 'center-snap-clip',
-                startFrame: 30,
+                id: 'free-drag-caption',
+                startFrame: 60,
                 durationFrames: 30,
-                text: 'Snap to center',
+                text: 'Move freely',
               ),
             ],
           ),
@@ -756,49 +769,98 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      final clipFinder =
-          find.byKey(const ValueKey('timeline-clip-center-snap-clip'));
-      final playheadFinder =
-          find.byKey(const ValueKey('timeline-center-playhead'));
-      final initialClip = tester.getRect(clipFinder);
-      final playhead = tester.getRect(playheadFinder);
-      final moveRightToCenter = Offset(playhead.center.dx - initialClip.left, 0);
+      final clip = find.byKey(
+        const ValueKey('timeline-clip-free-drag-caption'),
+      );
+      final clipRect = tester.getRect(clip);
+      final pixelsPerFrame = clipRect.width / 30;
+      // Start near the right side, not at the centre or the Main Video row.
+      final startPoint = Offset(
+        clipRect.left + clipRect.width * 0.72,
+        clipRect.center.dy,
+      );
+      const dragPixels = 44.0;
+      final gesture = await tester.startGesture(startPoint);
+      await tester.pump(const Duration(milliseconds: 550));
+      await gesture.moveBy(const Offset(dragPixels, 0));
+      await tester.pump();
+      await gesture.up();
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 800));
 
-      Future<void> dragClipBy(Offset delta) async {
-        final start = tester.getRect(clipFinder).center;
-        final gesture = await tester.startGesture(start);
-        await tester.pump(const Duration(milliseconds: 550));
-        await gesture.moveBy(delta);
-        await tester.pump();
-        await gesture.up();
-        await tester.pumpAndSettle();
-        await tester.pump(const Duration(milliseconds: 800));
+      final saved = await repository.load(project.id);
+      expect(saved, isNotNull);
+      final moved = saved!.tracks
+          .expand((track) => track.clips)
+          .singleWhere((clip) => clip.id == 'free-drag-caption');
+      final expectedStart =
+          60 + (dragPixels / pixelsPerFrame).truncate();
+      expect(moved.startFrame, closeTo(expectedStart, 1));
+    },
+  );
+
+  testWidgets(
+    'timeline scrubbing snaps the fixed playhead to a clip boundary',
+    (tester) async {
+      const project = EditorProject(
+        id: 'playhead-clip-edge-magnet',
+        name: 'Playhead clip edge magnet',
+        width: 1920,
+        height: 1080,
+        frameRateNumerator: 30,
+        durationFrames: 300,
+        tracks: [
+          TimelineTrack(
+            id: 'caption-edge-lane',
+            name: 'Caption',
+            kind: TrackKind.text,
+            clips: [
+              TimelineClip(
+                id: 'caption-edge-clip',
+                startFrame: 120,
+                durationFrames: 30,
+                text: 'Edge target',
+              ),
+            ],
+          ),
+        ],
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: EditorScreen(
+            repository: _MemoryProjectStore(),
+            initialProject: project,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final clip = find.byKey(
+        const ValueKey('timeline-clip-caption-edge-clip'),
+      );
+      final playhead = find.byKey(
+        const ValueKey('timeline-center-playhead'),
+      );
+      final ruler = find.descendant(
+        of: find.byKey(const ValueKey('timeline-ruler-scroll')),
+        matching: find.byType(Scrollable),
+      ).first;
+      final distanceToEdge =
+          tester.getRect(clip).left - tester.getRect(playhead).center.dx;
+      expect(distanceToEdge, greaterThan(12));
+
+      final gesture = await tester.startGesture(tester.getRect(ruler).center);
+      for (var i = 0; i < 4; i++) {
+        await gesture.moveBy(Offset(-distanceToEdge / 4, 0));
+        await tester.pump(const Duration(milliseconds: 250));
       }
+      await gesture.up();
+      await tester.pumpAndSettle();
 
-      Future<int> savedStartFrame() async {
-        final saved = await repository.load(project.id);
-        expect(saved, isNotNull);
-        return saved!.tracks
-            .expand((track) => track.clips)
-            .singleWhere((clip) => clip.id == 'center-snap-clip')
-            .startFrame;
-      }
-
-      // Approach the center line from the left and let the clip's leading
-      // edge attach to the fixed playhead.
-      await dragClipBy(moveRightToCenter);
-      expect(await savedStartFrame(), 72);
-
-      // Move to the right of the playhead, then return from the right. The
-      // drag remains bidirectional and the center line wins over ruler ticks.
-      final movedClip = tester.getRect(clipFinder);
-      final pixelsPerFrame = movedClip.width / 30;
-      final moveAway = Offset(pixelsPerFrame * 18, 0);
-      await dragClipBy(moveAway);
-      expect(await savedStartFrame(), greaterThan(72));
-
-      await dragClipBy(-moveAway);
-      expect(await savedStartFrame(), 72);
+      expect(
+        tester.getRect(clip).left,
+        closeTo(tester.getRect(playhead).center.dx, 1.0),
+      );
     },
   );
 
