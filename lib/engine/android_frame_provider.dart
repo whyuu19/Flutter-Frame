@@ -109,27 +109,23 @@ class AndroidPlaybackFrameResult {
 
 /// Contract for the persistent sequential decoder used by integrated playback.
 abstract interface class PersistentPlaybackFrameSource {
-  @override
   Future<void> openPlaybackSession({
     required String assetId,
     required String sessionId,
     int startTimeMicroseconds = 0,
   });
 
-  @override
   Future<AndroidPlaybackFrameResult?> nextPlaybackFrame({
     required String sessionId,
     required String requestId,
     required FrameCancellation cancellation,
   });
 
-  @override
   Future<void> seekPlaybackSession({
     required String sessionId,
     required int timeMicroseconds,
   });
 
-  @override
   Future<void> closePlaybackSession(String sessionId);
 }
 
@@ -314,6 +310,7 @@ class AndroidFrameProvider implements FrameProvider, PersistentPlaybackFrameSour
   /// The imported asset is metadata-opened first. The native bridge enforces a
   /// small global session cap; callers must close sessions when clips leave the
   /// active Preview composition.
+  @override
   Future<void> openPlaybackSession({
     required String assetId,
     required String sessionId,
@@ -352,6 +349,7 @@ class AndroidFrameProvider implements FrameProvider, PersistentPlaybackFrameSour
 
   /// Pulls exactly one decoded frame. Only one call may be outstanding for a
   /// given session. Null means cancelled; an explicit result marks end-of-stream.
+  @override
   Future<AndroidPlaybackFrameResult?> nextPlaybackFrame({
     required String sessionId,
     required String requestId,
@@ -424,6 +422,7 @@ class AndroidFrameProvider implements FrameProvider, PersistentPlaybackFrameSour
   }
 
   /// Repositions the existing decoder without opening a new MediaCodec.
+  @override
   Future<void> seekPlaybackSession({
     required String sessionId,
     required int timeMicroseconds,
@@ -442,6 +441,7 @@ class AndroidFrameProvider implements FrameProvider, PersistentPlaybackFrameSour
   }
 
   /// Closes the persistent decoder and releases its extractor/codec resources.
+  @override
   Future<void> closePlaybackSession(String sessionId) async {
     if (!_playbackSessionIds.remove(sessionId)) return;
     await _channel.invokeMethod('closePlaybackSession', {'sessionId': sessionId});
