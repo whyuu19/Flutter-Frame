@@ -66,6 +66,8 @@ class _EditorScreenState extends State<EditorScreen>
   EditorProject? _objectDragBefore;
   bool _objectDragChanged = false;
   TransformData? _objectGestureStartTransform;
+  String? _objectGestureTrackId;
+  String? _objectGestureClipId;
   TransformData? _transformHandleStart;
   final GlobalKey _previewSelectedObjectKey = GlobalKey();
   Offset? _transformHandleStartPointer;
@@ -969,14 +971,18 @@ class _EditorScreenState extends State<EditorScreen>
     HapticFeedback.selectionClick();
   }
 
-  void _updateSelectedTransform(TransformData transform) {
-    final trackId = _selectedTrackId;
-    final clipId = _selectedClipId;
-    if (trackId == null || clipId == null) return;
+  void _updateSelectedTransform(
+    TransformData transform, {
+    String? trackId,
+    String? clipId,
+  }) {
+    final targetTrackId = trackId ?? _selectedTrackId;
+    final targetClipId = clipId ?? _selectedClipId;
+    if (targetTrackId == null || targetClipId == null) return;
     final next = TimelineEditing.updateClipTransform(
       _project,
-      trackId: trackId,
-      clipId: clipId,
+      trackId: targetTrackId,
+      clipId: targetClipId,
       transform: transform,
     );
     if (next.encode() == _project.encode()) return;
@@ -984,11 +990,34 @@ class _EditorScreenState extends State<EditorScreen>
     _objectDragChanged = true;
   }
 
-  void _handleObjectPointerDown(PointerDownEvent event) {
-    if (_activeTool != 'Transform' || _previewPanMode) return;
-    final clip = _findClip(_selectedTrackId, _selectedClipId);
+  void _handleObjectPointerDown(
+    PointerDownEvent event,
+    String trackId,
+    String clipId,
+  ) {
+    if (_previewPanMode) return;
+    final clip = _findClip(trackId, clipId);
     if (clip == null) return;
-    if (_objectPointers.isEmpty) _beginObjectDrag();
+    if (_objectPointers.isNotEmpty &&
+        (_objectGestureTrackId != trackId ||
+            _objectGestureClipId != clipId)) {
+      return;
+    }
+    if (_objectPointers.isEmpty) {
+      _objectGestureTrackId = trackId;
+      _objectGestureClipId = clipId;
+      _beginObjectDrag();
+      if (_selectedTrackId != trackId ||
+          _selectedClipId != clipId ||
+          _activeTool != 'Transform') {
+        setState(() {
+          _selectedTrackId = trackId;
+          _selectedClipId = clipId;
+          _activeTool = 'Transform';
+          _previewPanMode = false;
+        });
+      }
+    }
     _objectPointers[event.pointer] = event.position;
     _objectGestureStartTransform = clip.transform;
     _objectGestureStartPointers = Map<int, Offset>.from(_objectPointers);
@@ -1001,7 +1030,11 @@ class _EditorScreenState extends State<EditorScreen>
       return;
     }
     final start = _objectGestureStartTransform;
-    if (start == null) return;
+    final targetTrackId = _objectGestureTrackId;
+    final targetClipId = _objectGestureClipId;
+    if (start == null || targetTrackId == null || targetClipId == null) {
+      return;
+    }
     _objectPointers[event.pointer] = event.position;
     final pointerIds = _objectPointers.keys.take(2).toList();
     if (pointerIds.isEmpty) return;
@@ -1058,6 +1091,8 @@ class _EditorScreenState extends State<EditorScreen>
         rotationDegrees: start.rotationDegrees + rotation * 180 / math.pi,
         opacity: start.opacity,
       ),
+      trackId: targetTrackId,
+      clipId: targetClipId,
     );
   }
 
@@ -1068,10 +1103,12 @@ class _EditorScreenState extends State<EditorScreen>
       _objectGestureStartTransform = null;
       _objectGestureStartPointers.clear();
       _finishObjectDrag();
+      _objectGestureTrackId = null;
+      _objectGestureClipId = null;
       return;
     }
 
-    final clip = _findClip(_selectedTrackId, _selectedClipId);
+    final clip = _findClip(_objectGestureTrackId, _objectGestureClipId);
     _objectGestureStartTransform = clip?.transform;
     _objectGestureStartPointers = Map<int, Offset>.from(_objectPointers);
   }
@@ -2073,8 +2110,8 @@ class _EditorScreenState extends State<EditorScreen>
           child: Center(
             child: Container(
               key: const ValueKey('preview-unified-transform-control'),
-              width: 36,
-              height: 36,
+              width: 28,
+              height: 28,
               decoration: BoxDecoration(
                 color: Colors.black.withValues(alpha: 0.62),
                 border: Border.all(color: Colors.white, width: 1.2),
@@ -2082,7 +2119,7 @@ class _EditorScreenState extends State<EditorScreen>
               ),
               child: const Icon(
                 Icons.open_in_full_rounded,
-                size: 22,
+                size: 16,
                 color: Colors.white,
               ),
             ),
@@ -2181,13 +2218,13 @@ class _EditorScreenState extends State<EditorScreen>
                   clipBehavior: Clip.none,
                   children: [
                     IgnorePointer(
-                      ignoring: !isSelected,
+                      ignoring: false,
                       child: Listener(
-                        key: isSelected
-                            ? const ValueKey('preview-selected-object')
-                            : ValueKey('preview-media-' + evaluated.clip.id),
+                        key: ValueKey(
+                          'preview-object-interaction-' + evaluated.clip.id,
+                        ),
                         behavior: HitTestBehavior.opaque,
-                        onPointerDown: _handleObjectPointerDown,
+                        onPointerDown: (event) => _handleObjectPointerDown(event, evaluated.track.id, evaluated.clip.id),
                         onPointerMove: _handleObjectPointerMove,
                         onPointerUp: _handleObjectPointerEnd,
                         onPointerCancel: _handleObjectPointerEnd,
@@ -2310,15 +2347,13 @@ class _EditorScreenState extends State<EditorScreen>
                     Padding(
                       padding: const EdgeInsets.all(40),
                       child: IgnorePointer(
-                        ignoring: !isSelected,
+                        ignoring: false,
                         child: Listener(
-                          key: isSelected
-                              ? const ValueKey('preview-selected-object')
-                              : ValueKey(
-                                  'preview-generated-${evaluated.clip.id}',
-                                ),
+                          key: ValueKey(
+                            'preview-object-interaction-' + evaluated.clip.id,
+                          ),
                           behavior: HitTestBehavior.opaque,
-                          onPointerDown: _handleObjectPointerDown,
+                          onPointerDown: (event) => _handleObjectPointerDown(event, evaluated.track.id, evaluated.clip.id),
                           onPointerMove: _handleObjectPointerMove,
                           onPointerUp: _handleObjectPointerEnd,
                           onPointerCancel: _handleObjectPointerEnd,
