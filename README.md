@@ -283,14 +283,22 @@ Flutter-Frame has **9 phases total (Phase 0 through Phase 8)**:
 | 0 | Repository and build baseline | Complete |
 | 1 | Project model and timebase | Implementation and target-device restart acceptance passed |
 | 2 | Media library and import | Device checklist 7/7 passed, including confirmed force-stop/relaunch persistence |
-| 3 | CapCut-inspired editing workspace | Reopened — compact Main Video row, all-lane drag/overlap repair, Timeline/Preview snapping and ruler refinement; CI/device checks pending |
+| 3 | CapCut-inspired editing workspace | Reopened — compact Main Video row, all-lane drag/overlap repair, centered playhead hairline/edge snapping, and gentler Preview magnet; CI/device checks pending |
 | 4 | Playback and frame scheduling | Active — 4.1–4.2b accepted; 4.3 blocked by 2 device failures; diagnostics/CI #185 pending |
 | 5 | Animation and effect graph | Not started |
 | 6 | Native renderer and GPU resource management | Not started |
 | 7 | Audio and export pipeline | Not started |
 | 8 | Stabilization and performance | Not started |
 
-**Current execution order:** Phase 3 is reopened for the corrected Timeline layout: Main Video is the top row at 47px, category lanes follow beneath a dedicated divider at 33px, and Timeline row order remains separate from Preview compositing (Main Video is still painted first as the bottom/background layer). The active refinement also prevents same-lane clip overlaps during move/trim/add, repairs compatible vertical lane dragging, adds edge/playhead/ruler magnetic snapping with a visible alignment guide, uses a white 0.5px ruler, and snaps Preview objects to the canvas center with a visible center marker. Phase 4 remains gated behind Phase 3 timeline and Preview acceptance. Phase 4.1–4.2b are accepted at their recorded gates; 4.2b passed 19/20 user-reported Android checks with no bug notes. VFR remains optional pending coverage. Phase 4.3 presents decoded video and imported images during seek/scrub, but CI #180 device acceptance reported two Preview refresh failures. CI #184 passed the timestamp-handoff integration test; native/Dart diagnostic logging is committed and CI #185 is pending. Editor Play remains disabled until the seek path and later continuous playback are verified. See [the full roadmap](docs/ROADMAP.md) and [Phase 4 playback design](docs/PHASE4_PLAYBACK_DESIGN.md).
+**Current execution order:** Phase 3 is reopened for the corrected Timeline layout: Main Video is the top row at 47px, category lanes follow beneath a dedicated divider at 33px, and Timeline row order remains separate from Preview compositing (Main Video is still painted first as the bottom/background layer). The active refinement also prevents same-lane clip overlaps during move/trim/add, repairs compatible vertical lane dragging, keeps Major/Minor ruler ticks unchanged, renders the fixed playhead directly beneath Keyframe as a white 0.5px hairline, prioritizes clip-edge snapping to that center line from either drag direction, and reduces the Preview center-magnet radius to 5 logical pixels so objects are not pulled in too early. Phase 4 remains gated behind Phase 3 timeline and Preview acceptance. Phase 4.1–4.2b are accepted at their recorded gates; 4.2b passed 19/20 user-reported Android checks with no bug notes. VFR remains optional pending coverage. Phase 4.3 presents decoded video and imported images during seek/scrub, but CI #180 device acceptance reported two Preview refresh failures. CI #184 passed the timestamp-handoff integration test; native/Dart diagnostic logging is committed and CI #185 is pending. Editor Play remains disabled until the seek path and later continuous playback are verified. See [the full roadmap](docs/ROADMAP.md) and [Phase 4 playback design](docs/PHASE4_PLAYBACK_DESIGN.md).
+
+### Timeline center-playhead and Preview magnet refinement — 2026-12-31
+
+- Keep the center playhead fixed beneath the dedicated Keyframe control; make its vertical stroke white and 0.5 logical pixels wide.
+- Leave all existing Major/Minor ruler tick geometry, spacing, and colors unchanged.
+- Give the fixed center playhead priority when a clip's leading or trailing edge is dragged into alignment, whether the clip approaches from the left or right. Preserve full pointer tracking outside the clip's original hitbox and keep project-duration and same-lane overlap validation intact.
+- Reduce Preview center snapping from a 10px to a 5px per-axis radius so the magnet assists precise alignment without pulling objects from too far away.
+- Added widget regression coverage for the hairline appearance, reverse Timeline scrubbing, and clip alignment from both drag directions. CI and physical-device verification are pending.
 
 ### Current keyboard responsiveness investigation
 
