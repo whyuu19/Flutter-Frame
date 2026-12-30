@@ -24,6 +24,24 @@ class _FakeChannel implements AndroidFrameChannel {
         'rotationDegrees': 0,
       };
     }
+    if (method == 'startPlaybackSession') {
+      return <Object?, Object?>{
+        'durationUs': 4000000,
+        'sourceWidth': 1920,
+        'sourceHeight': 1080,
+        'rotationDegrees': 0,
+      };
+    }
+    if (method == 'nextPlaybackFrame') {
+      return <Object?, Object?>{
+        'bytes': Uint8List.fromList(<int>[5, 6, 7, 8]),
+        'timestampUs': 33333,
+        'timestampIsExact': true,
+        'width': 640,
+        'height': 360,
+        'rotationDegrees': 0,
+      };
+    }
     if (method == 'decodeFrame') {
       return <Object?, Object?>{
         'bytes': Uint8List.fromList(<int>[1, 2, 3, 4]),
@@ -127,6 +145,77 @@ void main() {
         expect(channel.methods.last, 'closeAsset');
       },
     );
+
+    test('keeps one persistent session across sequential frame pulls and seek', () async {
+      final channel = _FakeChannel();
+      final provider = AndroidFrameProvider(
+        sourceResolver: const MapAndroidFrameSourceResolver({
+          'asset-1': AndroidFrameSource(path: '/app/media/source.mp4'),
+        }),
+        channel: channel,
+      );
+
+      await provider.openPlaybackSession(
+        assetId: 'asset-1',
+        sessionId: 'preview-clip-1',
+      );
+      final first = await provider.nextPlaybackFrame(
+        sessionId: 'preview-clip-1',
+        requestId: 'playback-1',
+        cancellation: FrameCancellation(),
+      );
+      final second = await provider.nextPlaybackFrame(
+        sessionId: 'preview-clip-1',
+        requestId: 'playback-2',
+        cancellation: FrameCancellation(),
+      );
+      await provider.seekPlaybackSession(
+        sessionId: 'preview-clip-1',
+        timeMicroseconds: 900000,
+      );
+
+      expect(first?.frame?.presentationTimeMicroseconds, 33333);
+      expect(second?.frame?.presentationTimeMicroseconds, 33333);
+      expect(
+        channel.methods.where((method) => method == 'startPlaybackSession').length,
+        1,
+      );
+      expect(
+        channel.methods.where((method) => method == 'nextPlaybackFrame').length,
+        2,
+      );
+      expect(
+        channel.methods.where((method) => method == 'openAsset').length,
+        1,
+      );
+
+      first?.frame?.dispose();
+      second?.frame?.dispose();
+      await provider.closePlaybackSession('preview-clip-1');
+      await provider.dispose();
+      expect(channel.methods, contains('seekPlaybackSession'));
+      expect(channel.methods, contains('closePlaybackSession'));
+      expect(channel.methods.last, 'closeAsset');
+    });
+
+    test('closes persistent playback sessions during provider disposal', () async {
+      final channel = _FakeChannel();
+      final provider = AndroidFrameProvider(
+        sourceResolver: const MapAndroidFrameSourceResolver({
+          'asset-1': AndroidFrameSource(path: '/app/media/source.mp4'),
+        }),
+        channel: channel,
+      );
+      await provider.openPlaybackSession(
+        assetId: 'asset-1',
+        sessionId: 'preview-clip-1',
+      );
+
+      await provider.dispose();
+
+      expect(channel.methods, contains('closePlaybackSession'));
+      expect(channel.methods.last, 'closeAsset');
+    });
 
     test('returns null without platform work when ticket is cancelled', () async {
       final channel = _FakeChannel();
