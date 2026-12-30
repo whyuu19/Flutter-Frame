@@ -1,5 +1,5 @@
-# Flutter-Frame Development Roadmap
-
+> Status: Phase 1 restart acceptance and Phase 2's user-reported 7/7 device checklist are confirmed passed. Phase 3 passed its current checkpoint after CI #154, but remains reopenable. Phase 4.1 passed CI/build and the user-reported Android checklist 23/23. Phase 4.2a is implemented and CI #161 passed formatting, analysis, tests, Debug/Profile APK builds, and artifact uploads; the first physical-device report recorded 19/21 passes. Portrait/landscape source coverage remains untested, and visual requested-frame verification is deferred until a diagnostic/Preview presentation path exists. PTS-aware decode and Preview playback are not claimed.
+> Last updated: 2026-12-30
 > Status: Phase 1 restart acceptance and Phase 2's user-reported 7/7 device checklist are confirmed passed. Phase 3 passed its current checkpoint after CI #154, but is not final/permanently closed. Phase 4.1 passed CI/build validation and the user-reported Android checklist 23/23. Phase 4.2 is active: a first Android MediaMetadataRetriever frame-extraction adapter is implemented; its CI and device validation are pending, and exact PTS decoding/Preview playback are not claimed.
 > Last updated: 2026-12-30
 
@@ -13,13 +13,13 @@ There are **9 phases in total: Phase 0–Phase 8**. Completion is based on demon
 | 1 | Project model and timebase | **Implementation and target-device restart acceptance passed** |
 | 2 | Media library and import | **User-reported device checklist 7/7 passed; CI closeout separate** |
 | 3 | Editing workspace | **Current checkpoint passed; not final, may reopen** |
-| 4 | Playback and frame scheduling | **Active — 4.1 accepted; 4.2a Android frame extraction** |
+| 4 | Playback and frame scheduling | **Active — 4.1 accepted; 4.2a baseline CI passed; device validation partial (19/21)** |
 | 5 | Animation and effect graph | **Not started** |
 | 6 | Native renderer and GPU resource management | **Not started** |
 | 7 | Audio and export pipeline | **Not started** |
 | 8 | Stabilization and performance | **Not started** |
 
-Execution order: Phase 1 and Phase 2 acceptance are confirmed. Phase 3 passed its current checkpoint after CI #154; it remains reopenable for later evidence-backed regressions. Phase 4.1 is accepted after green CI/build runs #155 and #156 and the user's 23/23 Android checklist. Phase 4.2a's initial Android extraction adapter is implemented; its own CI and device checks are pending. Real-time, PTS-exact playback and Preview handoff remain later Phase 4 gates.
+Execution order: Phase 1 and Phase 2 acceptance are confirmed. Phase 3 passed its current checkpoint after CI #154 and remains reopenable for evidence-backed regressions. Phase 4.1 is accepted after CI/build runs #155 and #156 and the user's 23/23 Android checklist. Phase 4.2a's native baseline passed CI #161 including APK builds/uploads. The first device report recorded 19/21 passes; portrait/landscape source media remains untested, and frame-to-request visual verification is deferred because Preview is not yet wired to the provider. PTS-aware decoding and Preview handoff remain later Phase 4 gates.
 
 ## Product north star
 - **Workspace/UX:** CapCut-inspired mobile editing workflow.
@@ -222,7 +222,7 @@ Still pending:
 All timeline edits must continue to mutate the shared project model. Placeholder starter clips remain editing fixtures only, not imported media.
 
 ## Phase 4 — Playback and frame scheduling
-**Status: ACTIVE — 4.1 ACCEPTED; 4.2 ANDROID FRAME PROVIDER IN PROGRESS.** AbsentMotion's architecture study and the Flutter-Frame source audit are recorded in [docs/PHASE4_PLAYBACK_DESIGN.md](PHASE4_PLAYBACK_DESIGN.md). Phase 3 passed the current checkpoint, not final; it remains reopenable if later playback integration exposes an editing regression.
+**Status: ACTIVE — 4.1 ACCEPTED; 4.2a baseline CI passed, physical-device validation partial (19/21).** AbsentMotion's architecture study and the Flutter-Frame source audit are recorded in [docs/PHASE4_PLAYBACK_DESIGN.md](PHASE4_PLAYBACK_DESIGN.md). Phase 3 passed the current checkpoint, not final; it remains reopenable if later playback integration exposes an editing regression.
 
 ### AbsentMotion study — architecture findings (2026-12-30)
 - `PlaybackLoop` in shared Compose editor code uses monotonic frame callbacks and an anchored start frame/time/FPS/speed model, with optional audio-position sync. It derives position instead of accumulating rounded frame durations.
@@ -257,10 +257,10 @@ Implemented:
 - `lib/engine/frame_pipeline.dart`: per-clip latest-wins frame tickets; session generations; cooperative cancellation; async `FrameProvider`/`FrameResult` contracts; explicit decoded-frame disposal; bounded playback counters and latency samples.
 - Tests in `test/engine/playback_scheduler_test.dart` and `test/engine/frame_pipeline_test.dart` cover rational 30000/1001 timing, ten-minute drift, transitions, speed changes, reverse/end boundaries, stale requests, cancellation, independent clip streams, resource disposal, and bounded metrics.
 
-**CI evidence:** [run #155](https://github.com/whyuu19/Flutter-Frame/actions/runs/52704886981) passed Format, Analyze, and Test. At the latest check, Build debug APK was still in progress and Profile APK packaging had not started. The Editor Play button remains disabled; no real video decoding has been implemented.
+**CI evidence:** [run #155](https://github.com/whyuu19/Flutter-Frame/actions/runs/52704886981) and [run #156](https://github.com/whyuu19/Flutter-Frame/actions/runs/52705250635) completed all steps for Phase 4.1. The Editor Play button remains disabled because no playback-to-Preview integration exists.
 
 ### 4.2 — Android frame provider
-**Status: ACTIVE — 4.2a first Android extraction adapter implemented; CI and device validation pending.**
+**Status: ACTIVE — 4.2a extraction baseline implemented; CI #161 passed all steps; first device report 19/21, with two coverage gaps classified below.**
 
 #### 4.2a — native extraction baseline
 - Added `tool/android/MainActivity.kt` and `tool/android/AndroidFrameBridge.kt`. `tool/bootstrap_android.sh` applies these templates after generating the Flutter Android host project, so CI and local bootstrap retain the native bridge even though generated `android/` files are not stored in Git.
@@ -268,9 +268,17 @@ Implemented:
 - Native extraction uses `MediaMetadataRetriever` on a bounded worker (one active worker, queue capacity eight), keeps one retriever session per imported asset, validates app-owned absolute file paths, limits output dimensions, returns JPEG bytes, and releases retrievers on asset/provider teardown.
 - Frame requests now optionally carry `sourceTimeMicroseconds`; this initial Android provider requires it so timestamp conversion remains an upstream responsibility and can later account for variable-frame-rate media.
 - `timestampIsExact` is always false for this adapter. Android documents `OPTION_CLOSEST` as returning a representative nearby frame and does not guarantee that a frame exists at the requested timestamp. This baseline must not be described as PTS-exact decoding or real-time playback. See the [Android MediaMetadataRetriever API](https://developer.android.com/reference/android/media/MediaMetadataRetriever).
-- Dart tests cover asset session reuse, requested timestamp forwarding, cancellation before native work, timestamp-accuracy marking, explicit byte ownership, and idempotent disposal. CI/build and real-device extraction tests are pending.
+- Dart tests cover asset session reuse, requested timestamp forwarding, cancellation before native work, timestamp-accuracy marking, explicit byte ownership, and idempotent disposal.
+- **CI/device report:** [CI #161](https://github.com/whyuu19/Flutter-Frame/actions/runs/52708156026) passed format, analysis, automated tests, Debug/Profile APK builds, and artifact uploads. The first user-reported device checklist recorded 19/21 items as passed. No reproducible crash or resource leak was reported.
 
-#### Remaining 4.2 work — PTS-aware decode
+#### 4.2a physical-device checklist interpretation (2026-12-30)
+- **Portrait/landscape coverage — NOT TESTED:** this is not a project-creation mode selector. It means validating separately imported portrait-source and landscape-source video files. The user had not tested both orientations yet; keep this open until suitable source clips are exercised.
+- **Different request positions produce visually corresponding frames — DEFERRED / NOT OBSERVABLE IN CURRENT UI:** the current editor Preview is not connected to `AndroidFrameProvider`; it displays media identity/name rather than the decoded frame. This is expected before Phase 4.3 playback-to-Preview integration. The provider returns JPEG bytes to its caller, but the current UI does not present them. A frame diagnostic/test harness or Phase 4.3 Preview handoff is needed to verify requested-time correspondence visually.
+- The user marked frame extraction and byte readability as passed. Treat those as device-verified only to the extent they were observed through a separate diagnostic/log/test path; seeing only the imported filename in Preview is not evidence that a decoded frame was displayed.
+- These two gaps are not recorded as decoder defects. 4.2a remains partially device-validated, not fully accepted. CI/build and real-device extraction tests are pending.
+
+#### Remaining 4.2 work — PTS-aware decode and device validation
+- Add an instrumentation/diagnostic path to inspect returned frame bytes and compare multiple requested positions against the source, including portrait/landscape source clips.
 - Evaluate and implement a MediaExtractor/MediaCodec decoder path that can report actual output presentation timestamps and select the correct decoded frame, including variable-frame-rate and sync-sample behavior.
 - Keep codec work off the UI thread, bound in-flight requests and decoded resources, reject obsolete requests, and make frame/buffer ownership and decoder release explicit.
 - Validate a real app-imported video on the target Android device. A test fake or successful compile is not device acceptance evidence.
@@ -404,3 +412,6 @@ Phase 8 Stabilization
 
 
 - **2026-12-30:** Phase 4.1 Android device acceptance reported by the user: all 23 checks passed with no written issue notes. Closed the 4.1 acceptance gate and began Phase 4.2a. Added a generated-host Kotlin bridge and Dart FrameProvider using bounded `MediaMetadataRetriever` extraction; timestamps are explicitly marked approximate. MediaCodec/MediaExtractor PTS-exact decoding, real-device extraction validation, and Preview integration remain outstanding.
+
+
+- **2026-12-30 — Phase 4.2a device report:** CI #161 passed all steps. The user's first device checklist reported 19/21 marked passed. Portrait/landscape coverage is still untested and does not require a composition mode picker; use separate source clips. The visual frame-position check is deferred because decoded provider output is not shown in the filename-only Preview before Phase 4.3 or a dedicated diagnostic harness. These are classified as untested/deferred rather than confirmed code failures.
