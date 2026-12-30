@@ -4,8 +4,7 @@ import 'package:flutter_frame/engine/frame_pipeline.dart';
 class _FakeDecodedFrame implements DecodedVideoFrame {
   _FakeDecodedFrame({
     this.presentationTimeMicroseconds = 0,
-    this.estimatedBytes = 1024,
-  });
+  }) : estimatedBytes = 1024;
 
   @override
   final int presentationTimeMicroseconds;
