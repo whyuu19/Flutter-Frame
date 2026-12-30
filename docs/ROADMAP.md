@@ -1,11 +1,68 @@
 > Status: Phase 1 restart acceptance and Phase 2's user-reported 7/7 device checklist are confirmed passed. Phase 3 remains **OPEN by explicit user direction** and its backlog must be preserved. Phase 4 is **COMPLETE for the agreed single-active-video playback scope**: the user reported 41/41 Xiaomi 12 integrated playback checks passed, CI #381 completed successfully including tests and Debug/Profile APK builds, and the user confirmed closeout. CI runs #382–#384 were intentionally cancelled by the user to conserve usage and are not failures. Optional VFR coverage, directional prefetch, and multi-video overlap are deferred follow-ups. Phase 5 is **ACTIVE — manual device acceptance deferred by user**: the first one-commit domain foundation adds typed clip-local keyframes, deterministic scalar interpolation, a validated effect-graph DAG, schema-v4 persistence, and tests; those tests were added but not run in that commit, and manual APK testing is now explicitly deferred. Phase 5 is not accepted or complete. Phase 6 is **ACTIVE — P6.2–P6.5 source foundations implemented in one consolidated changeset** after a user-authorized sequencing exception. The opt-in GLES3/EGL backend and Flutter SurfaceProducer texture, constrained RGBA8 HardwareBuffer/EGLImage importer with native reference ownership and completion wait, memory-class-derived resource budget with LRU/pinning/deferred release/trim, and event-driven surface lifecycle/recreation hooks are present. The native importer is not yet integrated with MediaCodec/ImageReader or full scene sampling. P6.6 physical acceptance on Xiaomi 12 and a lower-memory device is pending; JPEG Preview remains the production route. CI #387 passed Flutter format/analyze and 129 tests but failed the Android NDK compile because native_renderer_jni.cpp did not include GLES2/gl2ext.h; the missing extension declaration is fixed in the follow-up commit and CI must be rerun.
-> Last updated: 2026-12-31
+> Last updated: 2026-12-31 — Phase 3 Editor Workspace Upgrade scope authorized
 
 > **Phase 3 UX repair scope (2026-12-30):** add project name/resolution/FPS setup; replace the stock editor overflow popup; enable direct Preview object selection/transforms; support moving a single split clip into its own track; remove duplicate track drag affordances; clarify Android multi-file import without broad storage permission. Acceptance remains open pending CI and Xiaomi 12 regression.
 
 ## Latest Timeline interaction update — 2026-12-31
 
-Timeline interaction is fully non-magnetic: clips follow the pointer and the fixed playhead follows the scroll position without snapping to clip starts/ends, ruler ticks, or neighbouring clips. Category clips must be draggable from any point inside the clip, with global pointer-coordinate tracking and only 2px axis-lock slop. Same-lane overlap and project-duration checks remain separate safety constraints. Transient pale-white drag guides are removed. Preview centre alignment remains a separate Preview behavior. The user installed the latest APK and reports the current tests are safe; Phase 3 nevertheless stays open for later refinements, by explicit instruction.
+The previous fully non-magnetic rule is superseded by the 2026-12-31 Phase 3 Editor Workspace Upgrade: while dragging a clip, a soft and user-toggleable magnet may align either the clip start or end edge to the fixed Playhead within a zoom-aware screen-space threshold. Attraction must be subtle and easy to break away; ruler ticks and neighbouring clips remain non-magnetic, and scrubbing the Playhead itself never snaps. Preserve same-lane overlap and project-duration checks as independent safety constraints, keep transient pale-white drag guides removed unless a minimal snap-state cue is needed, and retain Preview centre alignment as a separate behavior. Category clips remain draggable from any point inside the clip, with global pointer-coordinate tracking and 2px axis-lock slop. Phase 3 remains open.
+
+
+## Phase 3 — Editor Workspace Upgrade (2026-12-31)
+
+**Status: AUTHORIZED SCOPE — OPEN; documentation only in this changeset.** The user approved the consolidated plan. This commit records requirements and phase boundaries; it does not claim that any listed feature is implemented, tested, or accepted.
+
+The detailed specification and acceptance matrix live in [docs/PHASE3_EDITOR_WORKSPACE_SCOPE.md](PHASE3_EDITOR_WORKSPACE_SCOPE.md).
+
+### 1. Soft Magnetic Playhead
+- During deliberate horizontal clip movement, allow either the clip's start edge or end edge to attract gently to the fixed Timeline Playhead.
+- Use a zoom-aware threshold expressed in screen-space distance so behavior feels consistent across Timeline zoom levels.
+- Attraction must be subtle, reversible, and easy to pull away from; do not make the clip feel locked to the Playhead.
+- Provide an explicit Snap On/Off control with a clear state.
+- Do not add ruler-tick or neighbouring-clip snapping. Do not snap Playhead scrubbing; the user must retain exact scrub positioning.
+- Preserve 2px axis-lock slop, global pointer tracking, all-point clip drag hit testing, overlap validation, and project-duration bounds.
+
+### 2. Independent Visual Stack
+- Keep Group Lane/category membership unchanged: Main Video, Overlay, Audio/Music, Text, Shape, Effects, Captions, Filters/Adjustments, and other categories continue to organize editing content by type.
+- Add a separate visual compositing order for renderable visual clips/layers. Reordering visual stack entries must never move a clip to another Group Lane or alter its timing, source, or category.
+- Provide Bring to Front, Send to Back, Move Forward, and Move Backward operations, with deterministic tie-breaking and persistence in the canonical project model.
+- Audio/Music entries are not visual-stack entries. They remain in their audio Group Lane and are mixed by the audio pipeline.
+- Effects/filters that modify other visual content must retain explicit target/scope semantics; do not pretend every effect is a standalone drawable layer. Main Video remains the default base visual layer unless a deliberate supported operation changes visual compositing order.
+- Keep track visibility, clip visibility, track lock, and clip lock distinct from selection. Hidden/locked state must not be confused with moving or reordering.
+
+### 3. Professional clip-aware editing tools
+- Keep the fixed bottom Quick Toolbar compact and contextual; its actions must match selected clip kind and state.
+- Add an Advanced Inspector for detailed parameters without permanently consuming Preview/Timeline space.
+- Organize tool families: Basic (split/delete/duplicate/copy/paste), Transform (position/scale/rotation/crop/flip), Video (speed/freeze/opacity/blend where supported), Text (font/size/alignment/spacing/stroke/shadow), Shape (fill/stroke/border/opacity), Effects (parameters/intensity), Animation (in/out/loop/presets/easing), Audio (volume/fade/mute), and Layer (order/lock/visibility).
+- Only expose operations that are implemented and connected to the canonical project model. UI-only placeholders must be clearly marked or withheld; do not present non-functional professional controls as working features.
+- Add multi-selection where operations are valid, Copy/Paste Attributes for supported properties, and consistent Undo/Redo coverage for edits and layer ordering.
+- Add Favorites and Recent Presets for faster access; preserve preset identity and compatibility.
+- Existing Split/Delete contextual actions and accepted toolbar placement must be preserved rather than redesigned unnecessarily.
+
+### 4. Content Bundle Manager
+- Add a catalog/manager for Effects, Animations, Transitions, Filters, Text styles/templates, Shapes, and Overlays.
+- Bundle manifests must be declarative and versioned, describing stable asset IDs, package version, supported app/schema versions, dependencies, asset paths, metadata, preview references, and licensing/provenance.
+- Support preview-before-install, size information, install/update/uninstall, installed/available/update status, and offline use after installation.
+- Installation must be integrity-checked, bounded, recoverable/atomic, and stored in app-private storage; project references must remain stable across app restart and bundle updates. Define safe behavior when a referenced bundle is missing or incompatible.
+- No downloaded bundle may execute arbitrary code, scripts, native libraries, or dynamic plugins. Bundles supply validated declarative data/assets only.
+- Keep bundle download/network work asynchronous and cancellable; avoid blocking the editor UI. Define storage-budget and cleanup behavior before large catalogs are introduced.
+
+### Phase boundaries and dependencies
+- Phase 3 owns Timeline interaction, stack-order UX/model persistence, editing toolbar/inspector workflows, bundle catalog/installation/storage, and their UI/domain contracts.
+- Phase 5 owns reusable keyframe evaluation and effect-graph semantics. Phase 3 may expose animation/effect controls and preset selection, but must not duplicate the engine or claim unsupported rendering.
+- Phase 6 owns native rendering and GPU execution. Bundle assets must use renderer-independent declarative contracts until the renderer supports them.
+- Phase 7 owns audio decode/mix/preview/export. Audio controls may be surfaced in Phase 3, but production audio behavior belongs to Phase 7.
+- All operations must preserve the canonical project model, deterministic frame/timebase rules, async bounded work, and Undo/Redo semantics.
+
+### Acceptance gates
+- Soft snap independently aligns clip start and end to Playhead, has a stable zoom-aware threshold, can be disabled, is easy to break away from, and never affects scrubbing/ruler/neighbor behavior.
+- Visual stack reordering changes Preview compositing order without changing Group Lane, clip timing/source, or audio placement; save/reopen preserves order.
+- Audio is excluded from visual stacking; effect target/scope semantics remain explicit; hidden and locked states behave independently from selection.
+- Quick Toolbar and Advanced Inspector show only relevant, functional controls for each clip type; multi-select and Copy/Paste Attributes respect supported property types.
+- Preset favorites/recent entries resolve stable preset identities; Undo/Redo restores all supported operations.
+- Bundle install/update/uninstall, integrity/version checks, offline reopening, missing/incompatible references, cancellation, and cleanup are covered by automated tests.
+- Existing Preview, Timeline, trim, drag, track reorder, selection, persistence, playback seek/scrub, and lifecycle regressions remain green.
+- Run format, analysis, unit/widget tests, Android Debug/Profile builds, then Xiaomi 12 device acceptance. Phase 3 remains OPEN until required gates are demonstrated.
 
 ## Overall phase tracker
 
