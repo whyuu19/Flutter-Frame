@@ -631,6 +631,21 @@ void main() {
     expect(find.byKey(emptyLaneKey), findsOneWidget);
   });
 
+  testWidgets('transport Play stays locked before device playback acceptance',
+      (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(home: EditorScreen(repository: _MemoryProjectStore())),
+    );
+    await tester.pumpAndSettle();
+
+    final play = tester.widget<IconButton>(
+      find.byKey(const ValueKey('transport-play')),
+    );
+    expect(play.onPressed, isNull);
+    expect(play.tooltip, 'Playback pending decoder validation');
+    expect(find.byIcon(Icons.play_arrow_rounded), findsOneWidget);
+  });
+
   testWidgets('keyframe sits above centered ruler and transport stays centered',
       (tester) async {
     final repository = _MemoryProjectStore();
