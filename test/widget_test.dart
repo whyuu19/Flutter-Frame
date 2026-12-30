@@ -207,8 +207,16 @@ void main() {
     final selectedObject =
         tester.getRect(find.byKey(const ValueKey('preview-selected-object')));
     expect(previewCanvas.contains(transformControl.center), isTrue);
-    expect(transformControl.overlaps(selectedObject), isFalse);
-    expect(transformControl.width, lessThan(24));
+    expect(transformControl.width, lessThan(18));
+    expect(transformControl.left, greaterThanOrEqualTo(selectedObject.right));
+    expect(transformControl.top, greaterThanOrEqualTo(selectedObject.bottom));
+    final transformHandle =
+        find.byKey(const ValueKey('preview-transform-handle-hitbox'));
+    await tester.tap(transformHandle);
+    await tester.pump();
+    expect(find.text('Transform mode active'), findsOneWidget);
+    await tester.drag(transformHandle, const Offset(20, 14));
+    await tester.pump();
     expect(find.byTooltip('Open preview tools'), findsOneWidget);
 
     await tester.tap(find.byTooltip('Open preview tools'));
@@ -312,7 +320,7 @@ void main() {
     expect(transform.rotationDegrees, isNot(0));
   });
 
-  testWidgets('transport controls stay centered with keyframe on the right',
+  testWidgets('keyframe control is restored to the centered transport group',
       (tester) async {
     final repository = _MemoryProjectStore();
     await tester.pumpWidget(
@@ -324,18 +332,20 @@ void main() {
         tester.getRect(find.byKey(const ValueKey('transport-controls')));
     final goToStart =
         tester.getRect(find.byKey(const ValueKey('transport-go-to-start')));
+    final keyframe =
+        tester.getRect(find.byKey(const ValueKey('playhead-keyframe-control')));
     final play =
         tester.getRect(find.byKey(const ValueKey('transport-play')));
     final goToEnd =
         tester.getRect(find.byKey(const ValueKey('transport-go-to-end')));
-    final keyframe =
-        tester.getRect(find.byKey(const ValueKey('playhead-keyframe-control')));
 
-    expect(goToStart.center.dx, lessThan(play.center.dx));
+    expect(goToStart.center.dx, lessThan(keyframe.center.dx));
+    expect(keyframe.center.dx, lessThan(play.center.dx));
     expect(play.center.dx, lessThan(goToEnd.center.dx));
-    expect(play.center.dx, closeTo(transport.center.dx, 8));
-    expect(keyframe.left, greaterThan(goToEnd.right));
-    expect(keyframe.right, lessThanOrEqualTo(transport.right));
+    expect(
+      (keyframe.center.dx + play.center.dx) / 2,
+      closeTo(transport.center.dx, 8),
+    );
   });
 
   testWidgets('bottom toolbar stays fixed and adapts to the selected track',
@@ -559,6 +569,75 @@ void main() {
       await mediaFile.parent.delete(recursive: true);
     });
   }, timeout: const Timeout(Duration(seconds: 45)));
+
+  testWidgets('horizontal swipe over a clip scrolls timeline without moving clip',
+      (tester) async {
+    final repository = _MemoryProjectStore();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: EditorScreen(
+          repository: repository,
+          autoSaveNewProject: true,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 800));
+
+    final projectIds = await repository.listProjectIds();
+    expect(projectIds, hasLength(1));
+    final beforeProject = await repository.load(projectIds.single);
+    expect(beforeProject, isNotNull);
+    final firstClip = beforeProject!.tracks
+        .expand((track) => track.clips)
+        .first;
+    final clipFinder =
+        find.byKey(ValueKey('timeline-clip-${firstClip.id}'));
+    await tester.ensureVisible(clipFinder);
+    await tester.pumpAndSettle();
+
+    final rulerScrollable = find.descendant(
+      of: find.byKey(const ValueKey('timeline-ruler-scroll')),
+      matching: find.byType(Scrollable),
+    );
+    final beforeOffset =
+        tester.state<ScrollableState>(rulerScrollable).position.pixels;
+    await tester.drag(clipFinder, const Offset(-72, 0));
+    await tester.pumpAndSettle();
+    final afterOffset =
+        tester.state<ScrollableState>(rulerScrollable).position.pixels;
+    expect(afterOffset, greaterThan(beforeOffset + 20));
+
+    await tester.pump(const Duration(milliseconds: 800));
+    final afterProject = await repository.load(projectIds.single);
+    expect(afterProject, isNotNull);
+    final afterClip = afterProject!.tracks
+        .expand((track) => track.clips)
+        .firstWhere((clip) => clip.id == firstClip.id);
+    expect(afterClip.startFrame, firstClip.startFrame);
+  });
+
+  testWidgets('timeline ruler shows individual frame ticks at maximum zoom',
+      (tester) async {
+    final repository = _MemoryProjectStore();
+    await tester.pumpWidget(
+      MaterialApp(home: EditorScreen(repository: repository)),
+    );
+    await tester.pumpAndSettle();
+
+    final zoomIn = find.byKey(const ValueKey('timeline-zoom-control'));
+    for (var i = 0; i < 40; i++) {
+      await tester.tap(zoomIn);
+      await tester.pump();
+    }
+
+    final zoomLabel = tester.widget<Text>(
+      find.byKey(const ValueKey('timeline-zoom-value')),
+    );
+    expect(int.parse(zoomLabel.data!.replaceAll('%', '')), greaterThan(400));
+    expect(find.byKey(const ValueKey('timeline-frame-tick-1')), findsOneWidget);
+    expect(find.byKey(const ValueKey('timeline-frame-tick-2')), findsOneWidget);
+  });
 
   testWidgets('timeline supports pinch zoom in and out', (tester) async {
     final repository = _MemoryProjectStore();

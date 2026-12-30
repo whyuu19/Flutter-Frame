@@ -157,14 +157,14 @@ Implemented foundation:
 This is the consolidated scope from the latest user device review. Preserve working implementation and refine incrementally. The workspace constraint is a clean Preview, fixed persistent track-adaptive toolbar, continuously resizable Timeline, and usable touch targets.
 
 #### Timeline and tracks
-1. Ruler labels and major/minor ticks synchronize with timeline zoom.
+1. Ruler labels and major/minor ticks synchronize with timeline zoom; draw one minor tick per frame once zoom provides at least 7 logical pixels per frame, with stronger marks at five-frame/one-second intervals.
 2. Thin center playhead stays fixed and aligned with Play; ruler and tracks scroll underneath.
 3. Direct track-row reordering with short haptic feedback at drag start.
 4. Compact, optionally hideable track header.
 5. Selecting a track must not hide other tracks; selection must not be conflated with visibility.
 6. Tapping empty workspace clears selection.
 7. Video clips display recognizable frame thumbnails/filmstrip imagery rather than plain color. Current implementation reuses the imported asset's stored thumbnail on video clip tiles; verify rendering on-device. Any future extraction/cache work must be asynchronous and bounded. Playback is not a prerequisite.
-8. Drag clip edges to trim/extend within source bounds and minimum duration.
+8. Drag clip edges to trim/extend within source bounds and minimum duration. A horizontal swipe over a clip scrolls the Timeline; moving a clip requires a deliberate long-press drag.
 9. Add a wide draggable `=`-style divider for smooth, continuous Timeline-height resizing with minimum and maximum limits.
 10. Preview follows a clean CapCut-inspired stage: centered project-aspect-ratio canvas on a neutral dark workspace, without decorative debug overlays. Preview and Timeline remain edge-to-edge, without outer frames/side gutters and with only essential internal padding.
 
@@ -194,7 +194,7 @@ This is the consolidated scope from the latest user device review. Preserve work
 #### Layout and controls
 28. Resolve crowded/overlapping top app-bar actions. The app bar now uses compact action targets and a single-line title/project-name row; verify on narrow devices.
 29. Reduce wasted top-area height to maximize usable Preview/Timeline space. App bar height has been reduced to 44 logical pixels.
-30. Place the Keyframe entry at the far right of the transport row; keep Go to Start, Play, and Go to End in a balanced, horizontally centered cluster. Keyframe evaluation/interpolation remains Phase 5.
+30. Keep Keyframe inside the balanced, horizontally centered transport group beside Play; keyframe evaluation/interpolation remains Phase 5.
 31. Prefer contextual/collapsible controls over permanently visible panels; every control must justify its workspace cost.
 32. Group Preview pan/lock and zoom controls in a collapsible smart tools panel anchored at the lower-right of the Preview workspace.
 33. Attach the selected-object transform affordance just outside the selected object's top edge while keeping it inside the Preview canvas; never move it outside Preview.
@@ -203,7 +203,7 @@ This is the consolidated scope from the latest user device review. Preserve work
 
 **Phase boundary:** thumbnail display and supporting bounded extraction/cache are Phase 3 presentation work. Playback/frame scheduling is Phase 4. Keyframe engine is Phase 5. Speed/slow-motion/curve controls may be UI-only in Phase 3.
 
-**Implementation and validation status (2026-12-30):** The latest UI direction remains: CapCut-inspired centered Preview, fixed persistent track-adaptive bottom toolbar, a collapsible lower-right Preview smart panel for pan/lock, zoom, 3×3 grid, center guides, and safe-area overlay; a smaller object-transform affordance inside the Preview canvas but outside the selected object; centered Go to Start/Play/Go to End controls, Keyframe at the far right of the transport row, and continuous bounded Timeline resizing. CI run `52679213867` passed format and analysis but failed 3/43 widget tests due to a stale Clip inspector assertion, legacy Split/Delete tooltip expectations, and toolbar coupling to the body Column. The corrective revision removes the duplicate inspector header control, keeps the inspector available through Trim, restores stable tooltip labels, pins the toolbar in Scaffold's bottomNavigationBar slot, and updates widget tests. New CI validation and physical-device acceptance are pending.
+**Implementation and validation status (2026-12-30):** The latest UI direction remains: CapCut-inspired centered Preview, fixed persistent track-adaptive bottom toolbar, a collapsible lower-right Preview smart panel for pan/lock, zoom, 3×3 grid, center guides, and safe-area overlay; a smaller object-transform affordance inside the Preview canvas but outside the selected object; centered Go to Start/Keyframe/Play/Go to End controls; horizontal Timeline swipes scroll through clips, deliberate long-press moves clips, and close zoom exposes per-frame ruler ticks, and continuous bounded Timeline resizing. CI run `52679213867` passed format and analysis but failed 3/43 widget tests due to a stale Clip inspector assertion, legacy Split/Delete tooltip expectations, and toolbar coupling to the body Column. The corrective revision removes the duplicate inspector header control, keeps the inspector available through Trim, restores stable tooltip labels, pins the toolbar in Scaffold's bottomNavigationBar slot, and updates widget tests. New CI validation and physical-device acceptance are pending.
 
 Terminology: a **track** is the horizontal lane; a **clip** is the item inside it. Trim changes clip boundaries; Transform changes object geometry.
 
@@ -256,6 +256,7 @@ Phase 8 Stabilization
 - **2026-12-30:** CI run #132 passed formatting and analysis but failed one Preview widget test because the new Pan row was still queried using its former toolbar tooltip. Added tooltips to smart-panel action rows and changed the test to use the stable Pan action key; CI run #134 will validate the correction.
 - **2026-12-30:** CI run #133 passed formatting and analysis but the grid overlay widget assertion failed because the test attempted to interact with a scrollable panel row outside its visible viewport. Prioritized composition guides at the top of the panel, exposed a keyed scroll surface, and changed tests to ensure each action is visible before tapping. CI run #135 validates this follow-up.
 - **2026-12-30:** Corrected the transform-handle widget hierarchy so its small visual handle is a sibling of the selected object in a local Stack. It follows the object's transform, sits just above its bounds, remains inside the Preview canvas, and ignores pointer input so direct object gestures are unaffected. CI validation pending.
+- **2026-12-30:** Phase 3 interaction refinement: shrink the Transform handle and attach it just outside the selected object's lower-right corner inside Preview; tapping activates Transform mode and dragging the handle moves the object. Restore Keyframe to the centered transport group. Change clip body movement to long-press drag so ordinary horizontal swipes over clips scroll the Timeline; move track reorder initiation to the track header. Increase the Timeline zoom ceiling proportionally to project frame count/visible lane width and display per-frame ruler ticks at close zoom, with stronger five-frame and one-second marks. Add widget tests for handle interaction, transport placement, swipe-versus-move behavior, and frame ticks. CI verification pending.
 ## Decision log
 - **2026-12-30:** Preview/transport layout revision: moved Preview pan and zoom controls into a dedicated strip above/outside the project canvas; moved and reduced the selected-object transform affordance so it no longer sits over the object; centered the Go to Start/Play/Go to End cluster and moved Keyframe to the right end. Added widget geometry assertions for these placement rules. CI and device verification are pending.
 - **2026-12-30:** CI investigation: run `52679213867` passed format and static analysis but failed 3/43 widget tests. Failures came from a stale Clip inspector assertion, legacy Split/Delete tooltip expectations, and toolbar placement inside the resizable body Column. Fixes: remove duplicate Clip inspector entry (Trim opens the inspector), restore Split/Delete tooltip labels, anchor toolbar via Scaffold `bottomNavigationBar`, and update regression tests. Corrective CI validation and device acceptance are pending.

@@ -58,6 +58,7 @@ class _EditorScreenState extends State<EditorScreen> {
   EditorProject? _objectDragBefore;
   bool _objectDragChanged = false;
   TransformData? _objectGestureStartTransform;
+  TransformData? _transformHandleStart;
   final Map<int, Offset> _objectPointers = {};
   Map<int, Offset> _objectGestureStartPointers = {};
   double _previewZoom = 1;
@@ -71,6 +72,7 @@ class _EditorScreenState extends State<EditorScreen> {
   EditorProject? _dragBefore;
   bool _dragChanged = false;
   double _dragFrameRemainder = 0;
+  double _clipLongPressLastDx = 0;
   final Map<int, Offset> _timelinePointers = {};
   double _pinchStartDistance = 0;
   double _pinchStartZoom = 1;
@@ -92,6 +94,13 @@ class _EditorScreenState extends State<EditorScreen> {
       _playheadFrame.clamp(0, _durationFrames).toInt();
   double get _timelineScaleWidth =>
       math.max(1.0, _timelineLaneWidth * _timelineZoom).toDouble();
+
+  // Target roughly 8 logical pixels per frame at maximum zoom so the ruler
+  // can expose individual frames while keeping the zoom limit project-aware.
+  double get _maxTimelineZoom =>
+      (8.0 * _durationFrames / math.max(90.0, _timelineLaneWidth))
+          .clamp(4.0, 128.0)
+          .toDouble();
   static const double _timelineGutterWidth = 64;
   bool _trackHeadersVisible = true;
 
@@ -163,7 +172,7 @@ class _EditorScreenState extends State<EditorScreen> {
 
   void _changeTimelineZoom(double zoom) {
     final frameAtCenter = _safePlayhead;
-    setState(() => _timelineZoom = zoom.clamp(0.5, 4).toDouble());
+    setState(() => _timelineZoom = zoom.clamp(0.5, _maxTimelineZoom).toDouble());
     _scrollTimelineToFrame(frameAtCenter);
   }
 
@@ -182,6 +191,15 @@ class _EditorScreenState extends State<EditorScreen> {
       if (step * pixelsPerSecond >= 58) return step;
     }
     return 1800;
+  }
+
+  int _rulerFrameTickStep(double scaleWidth) {
+    final pixelsPerFrame =
+        scaleWidth / math.max(1, _durationFrames).toDouble();
+    if (pixelsPerFrame >= 7) return 1;
+    if (pixelsPerFrame >= 3.5) return 2;
+    if (pixelsPerFrame >= 1.5) return 5;
+    return 0;
   }
 
   @override
@@ -510,7 +528,7 @@ class _EditorScreenState extends State<EditorScreen> {
     final currentDistance = (points[0] - points[1]).distance;
     if (currentDistance <= 0) return;
     final nextZoom = (_pinchStartZoom * currentDistance / _pinchStartDistance)
-        .clamp(0.5, 4.0)
+        .clamp(0.5, _maxTimelineZoom)
         .toDouble();
     if ((nextZoom - _timelineZoom).abs() < 0.005) return;
     _changeTimelineZoom(nextZoom);
@@ -731,6 +749,48 @@ class _EditorScreenState extends State<EditorScreen> {
     final clip = _findClip(_selectedTrackId, _selectedClipId);
     _objectGestureStartTransform = clip?.transform;
     _objectGestureStartPointers = Map<int, Offset>.from(_objectPointers);
+  }
+
+  void _activateTransformHandle() {
+    setState(() {
+      _activeTool = 'Transform';
+      _previewPanMode = false;
+    });
+    _showMessage('Transform mode active');
+  }
+
+  void _startTransformHandleDrag(DragStartDetails details) {
+    final clip = _findClip(_selectedTrackId, _selectedClipId);
+    if (clip == null) return;
+    setState(() {
+      _activeTool = 'Transform';
+      _previewPanMode = false;
+    });
+    _transformHandleStart = clip.transform;
+    _beginObjectDrag();
+  }
+
+  void _updateTransformHandleDrag(DragUpdateDetails details) {
+    final start = _transformHandleStart;
+    if (start == null) return;
+    final zoom = _previewTransformationController.value
+        .getMaxScaleOnAxis()
+        .clamp(0.1, 10.0);
+    _updateSelectedTransform(
+      TransformData(
+        x: start.x + details.delta.dx / zoom,
+        y: start.y + details.delta.dy / zoom,
+        scaleX: start.scaleX,
+        scaleY: start.scaleY,
+        rotationDegrees: start.rotationDegrees,
+        opacity: start.opacity,
+      ),
+    );
+  }
+
+  void _finishTransformHandleDrag() {
+    _transformHandleStart = null;
+    _finishObjectDrag();
   }
 
   void _finishObjectDrag() {
@@ -1765,36 +1825,58 @@ class _EditorScreenState extends State<EditorScreen> {
                                           ),
                                           if (selectedClip != null)
                                             Positioned(
-                                              top: -24,
-                                              right: 0,
-                                              child: IgnorePointer(
-                                                child: Tooltip(
-                                                  message:
-                                                      'Transform selected object in Preview',
-                                                  child: Container(
-                                                    key: const ValueKey(
-                                                      'preview-unified-transform-control',
-                                                    ),
-                                                    width: 22,
-                                                    height: 22,
-                                                    decoration: BoxDecoration(
-                                                      color: Colors.black
-                                                          .withValues(
-                                                        alpha: 0.38,
+                                              right: -24,
+                                              bottom: -24,
+                                              child: Tooltip(
+                                                message:
+                                                    'Tap to activate Transform • Drag to move object',
+                                                child: GestureDetector(
+                                                  key: const ValueKey(
+                                                    'preview-transform-handle-hitbox',
+                                                  ),
+                                                  behavior:
+                                                      HitTestBehavior.opaque,
+                                                  onTap:
+                                                      _activateTransformHandle,
+                                                  onPanStart:
+                                                      _startTransformHandleDrag,
+                                                  onPanUpdate:
+                                                      _updateTransformHandleDrag,
+                                                  onPanEnd: (_) =>
+                                                      _finishTransformHandleDrag(),
+                                                  onPanCancel:
+                                                      _finishTransformHandleDrag,
+                                                  child: SizedBox(
+                                                    width: 24,
+                                                    height: 24,
+                                                    child: Center(
+                                                      child: Container(
+                                                        key: const ValueKey(
+                                                          'preview-unified-transform-control',
+                                                        ),
+                                                        width: 16,
+                                                        height: 16,
+                                                        decoration:
+                                                            BoxDecoration(
+                                                          color: Colors.black
+                                                              .withValues(
+                                                            alpha: 0.48,
+                                                          ),
+                                                          border: Border.all(
+                                                            color:
+                                                                Colors.white70,
+                                                            width: 0.8,
+                                                          ),
+                                                          borderRadius:
+                                                              BorderRadius
+                                                                  .circular(5),
+                                                        ),
+                                                        child: const Icon(
+                                                          Icons.open_with_rounded,
+                                                          size: 10,
+                                                          color: Colors.white,
+                                                        ),
                                                       ),
-                                                      border: Border.all(
-                                                        color: Colors.white54,
-                                                        width: 0.9,
-                                                      ),
-                                                      borderRadius:
-                                                          BorderRadius.circular(
-                                                        6,
-                                                      ),
-                                                    ),
-                                                    child: const Icon(
-                                                      Icons.open_with_rounded,
-                                                      size: 13,
-                                                      color: Colors.white,
                                                     ),
                                                   ),
                                                 ),
@@ -2077,7 +2159,7 @@ class _EditorScreenState extends State<EditorScreen> {
             ),
           ),
           Expanded(
-            flex: 3,
+            flex: 4,
             child: Center(
               child: Row(
                 mainAxisSize: MainAxisSize.min,
@@ -2093,6 +2175,26 @@ class _EditorScreenState extends State<EditorScreen> {
                     ),
                     onPressed: () => _scrollTimelineToFrame(0),
                     icon: const Icon(Icons.skip_previous_rounded),
+                  ),
+                  IconButton(
+                    key: const ValueKey('playhead-keyframe-control'),
+                    tooltip: 'Keyframe at ${_formatFrame(_safePlayhead)}',
+                    visualDensity: VisualDensity.compact,
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints.tightFor(
+                      width: 36,
+                      height: 36,
+                    ),
+                    onPressed: _selectedClipId == null
+                        ? null
+                        : () => _showMessage(
+                              'Keyframe control is anchored to the playhead. The keyframe engine remains Phase 5.',
+                            ),
+                    icon: const Icon(
+                      Icons.diamond_outlined,
+                      size: 17,
+                      color: _accent,
+                    ),
                   ),
                   IconButton.filled(
                     key: const ValueKey('transport-play'),
@@ -2126,41 +2228,14 @@ class _EditorScreenState extends State<EditorScreen> {
             flex: 2,
             child: Align(
               alignment: Alignment.centerRight,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Flexible(
-                    child: Text(
-                      _formatFrame(_durationFrames),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: Colors.white54,
-                      ),
-                    ),
-                  ),
-                  IconButton(
-                    key: const ValueKey('playhead-keyframe-control'),
-                    tooltip: 'Keyframe at ${_formatFrame(_safePlayhead)}',
-                    visualDensity: VisualDensity.compact,
-                    padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints.tightFor(
-                      width: 36,
-                      height: 36,
-                    ),
-                    onPressed: _selectedClipId == null
-                        ? null
-                        : () => _showMessage(
-                              'Keyframe control is anchored to the playhead. The keyframe engine remains Phase 5.',
-                            ),
-                    icon: const Icon(
-                      Icons.diamond_outlined,
-                      size: 17,
-                      color: _accent,
-                    ),
-                  ),
-                ],
+              child: Text(
+                _formatFrame(_durationFrames),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 12,
+                  color: Colors.white54,
+                ),
               ),
             ),
           ),
@@ -2169,7 +2244,7 @@ class _EditorScreenState extends State<EditorScreen> {
     );
   }
 
-  Widget _timeline() {
+  Widget _timeline() {  Widget _timeline() {
     return LayoutBuilder(
       builder: (context, constraints) {
         final gutterWidth = _timelineGutter;
@@ -2183,6 +2258,10 @@ class _EditorScreenState extends State<EditorScreen> {
         final majorCount = (_durationSeconds / majorStep).ceil();
         final minorStep = majorStep / 5;
         final minorCount = (_durationSeconds / minorStep).ceil();
+        final frameTickStep = _rulerFrameTickStep(scaleWidth);
+        final frameTickCount = frameTickStep > 0
+            ? (_durationFrames / frameTickStep).floor()
+            : -1;
 
         if (!_timelineInitialPositionScheduled) {
           _timelineInitialPositionScheduled = true;
@@ -2280,7 +2359,7 @@ class _EditorScreenState extends State<EditorScreen> {
                       tooltip: 'Zoom timeline in',
                       visualDensity: VisualDensity.compact,
                       onPressed: () => _changeTimelineZoom(
-                        math.min(4.0, _timelineZoom + 0.5).toDouble(),
+                        math.min(_maxTimelineZoom, _timelineZoom + 0.5).toDouble(),
                       ),
                       icon: const Icon(Icons.zoom_in_rounded, size: 17),
                     ),
@@ -2311,6 +2390,7 @@ class _EditorScreenState extends State<EditorScreen> {
                                       ScrollNotification>(
                                     onNotification: _handleTimelineScroll,
                                     child: SingleChildScrollView(
+                                      key: const ValueKey('timeline-ruler-scroll'),
                                       controller: _rulerScrollController,
                                       scrollDirection: Axis.horizontal,
                                       child: SizedBox(
@@ -2328,25 +2408,67 @@ class _EditorScreenState extends State<EditorScreen> {
                                                 ),
                                               ),
                                             ),
-                                            for (var i = 0;
-                                                i <= minorCount;
-                                                i++)
-                                              Positioned(
-                                                left: (centerOffset +
-                                                        (i * minorStep /
-                                                            _durationSeconds *
-                                                            scaleWidth))
-                                                    .clamp(
-                                                  0.0,
-                                                  contentWidth - 1,
-                                                ).toDouble(),
-                                                bottom: 0,
-                                                child: Container(
-                                                  width: 1,
-                                                  height: i % 5 == 0 ? 10 : 5,
-                                                  color: Colors.white24,
+                                            if (frameTickStep > 0)
+                                              for (var i = 0;
+                                                  i <= frameTickCount;
+                                                  i++)
+                                                Positioned(
+                                                  left: (centerOffset +
+                                                          (i *
+                                                                  frameTickStep /
+                                                                  _durationFrames *
+                                                                  scaleWidth))
+                                                      .clamp(
+                                                    0.0,
+                                                    contentWidth - 1,
+                                                  ).toDouble(),
+                                                  bottom: 0,
+                                                  child: Container(
+                                                    key: ValueKey(
+                                                      'timeline-frame-tick-${i * frameTickStep}',
+                                                    ),
+                                                    width: 1,
+                                                    height: (i *
+                                                                    frameTickStep) %
+                                                                _fps ==
+                                                            0
+                                                        ? 12
+                                                        : (i * frameTickStep) %
+                                                                    5 ==
+                                                                0
+                                                            ? 8
+                                                            : 4,
+                                                    color: (i * frameTickStep) %
+                                                                _fps ==
+                                                            0
+                                                        ? Colors.white70
+                                                        : (i * frameTickStep) %
+                                                                    5 ==
+                                                                0
+                                                            ? Colors.white38
+                                                            : Colors.white18,
+                                                  ),
+                                                )
+                                            else
+                                              for (var i = 0;
+                                                  i <= minorCount;
+                                                  i++)
+                                                Positioned(
+                                                  left: (centerOffset +
+                                                          (i * minorStep /
+                                                              _durationSeconds *
+                                                              scaleWidth))
+                                                      .clamp(
+                                                    0.0,
+                                                    contentWidth - 1,
+                                                  ).toDouble(),
+                                                  bottom: 0,
+                                                  child: Container(
+                                                    width: 1,
+                                                    height: i % 5 == 0 ? 10 : 5,
+                                                    color: Colors.white24,
+                                                  ),
                                                 ),
-                                              ),
                                             for (var i = 0;
                                                 i <= majorCount;
                                                 i++)
@@ -2411,16 +2533,12 @@ class _EditorScreenState extends State<EditorScreen> {
                                       final track = _project.tracks[index];
                                       return KeyedSubtree(
                                         key: ValueKey<String>(track.id),
-                                        child:
-                                            ReorderableDelayedDragStartListener(
-                                          index: index,
-                                          child: _trackRow(
-                                            track,
-                                            index,
-                                            contentWidth,
-                                            scaleWidth,
-                                            centerOffset,
-                                          ),
+                                        child: _trackRow(
+                                          track,
+                                          index,
+                                          contentWidth,
+                                          scaleWidth,
+                                          centerOffset,
                                         ),
                                       );
                                     },
@@ -2429,7 +2547,7 @@ class _EditorScreenState extends State<EditorScreen> {
                           const Align(
                             alignment: Alignment.centerLeft,
                             child: Text(
-                              'Drag clip body to move • Drag clip edges to trim or extend',
+                              'Swipe to scroll • Long-press clip to move • Drag edges to trim',
                               style: TextStyle(
                                 fontSize: 9,
                                 color: Colors.white38,
@@ -2477,7 +2595,9 @@ class _EditorScreenState extends State<EditorScreen> {
           SizedBox(
             width: _timelineGutter,
             child: _trackHeadersVisible
-                ? InkWell(
+                ? ReorderableDelayedDragStartListener(
+                    index: index,
+                    child: InkWell(
                     onTap: () {
                       setState(() {
                         _selectedTrackId = track.id;
@@ -2507,6 +2627,7 @@ class _EditorScreenState extends State<EditorScreen> {
                           color: trackSelected ? _accent : Colors.white54,
                         ),
                       ),
+                    ),
                     ),
                   )
                 : const SizedBox.shrink(),
@@ -2569,20 +2690,27 @@ class _EditorScreenState extends State<EditorScreen> {
                             children: [
                               Positioned.fill(
                                 child: GestureDetector(
+                                  key: ValueKey('timeline-clip-${clip.id}'),
                                   onTap: () => _selectClip(track.id, clip.id),
-                                  onHorizontalDragStart: (_) {
+                                  onLongPressStart: (_) {
                                     _selectClip(track.id, clip.id);
+                                    _clipLongPressLastDx = 0;
                                     _beginClipDrag();
                                   },
-                                  onHorizontalDragUpdate: (details) =>
-                                      _moveClipDuringDrag(
-                                    track.id,
-                                    clip.id,
-                                    details.delta.dx,
-                                    scaleWidth,
-                                  ),
-                                  onHorizontalDragEnd: (_) =>
-                                      _finishClipDrag(),
+                                  onLongPressMoveUpdate: (details) {
+                                    final deltaDx =
+                                        details.offsetFromOrigin.dx -
+                                            _clipLongPressLastDx;
+                                    _clipLongPressLastDx =
+                                        details.offsetFromOrigin.dx;
+                                    _moveClipDuringDrag(
+                                      track.id,
+                                      clip.id,
+                                      deltaDx,
+                                      scaleWidth,
+                                    );
+                                  },
+                                  onLongPressEnd: (_) => _finishClipDrag(),
                                   child: Container(
                                     alignment: Alignment.centerLeft,
                                     padding: const EdgeInsets.symmetric(
