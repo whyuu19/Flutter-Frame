@@ -303,7 +303,7 @@ Implemented:
 Remaining 4.3 scope:
 - Complete mixed-layer composition for text, shapes, and adjustment tracks, including ordering and transform behavior.
 - Add widget/integration regressions for Preview correspondence, multiple video layers, clip/source replacement, and project switches.
-- **Frame-clock driver first slice implemented:** `PlaybackFrameDriver` samples `PlaybackScheduler` from the editor's Flutter `Ticker`; frame snapshots keep the fixed playhead and synchronized timeline content aligned. Manual timeline interaction, edits, and app lifecycle changes pause the driver. Deterministic driver tests and an explicit locked-Play widget test are included; CI #200 is pending.
+- **Frame-clock driver first slice implemented:** `PlaybackFrameDriver` samples `PlaybackScheduler` from the editor's Flutter `Ticker`; frame snapshots keep the fixed playhead and synchronized timeline content aligned. Manual timeline interaction, edits, and app lifecycle changes pause the driver. Deterministic driver tests and an explicit locked-Play widget test are included. CI #200 caught a missing explicit `Ticker` import; commit `a71be341` fixes it, and CI #204 has passed format, analyze, and tests while APK packaging is still running.
 - The driver is not yet evidence of realtime video playback. The current MediaCodec bridge is a random-access decode service. Keep Play/Pause disabled until continuous decode/presentation can sustain the project's frame cadence and is accepted on the target device.
 - Validate background/foreground, repeated editor lifecycle, missing/corrupt sources, cancellation, and memory cleanup on the target Android device.
 
