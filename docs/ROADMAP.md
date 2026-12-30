@@ -1,5 +1,5 @@
-> Status: Phase 1 restart acceptance and Phase 2's user-reported 7/7 device checklist are confirmed passed. Phase 3 passed its current checkpoint and remains reopenable. Phase 4.1 passed CI/build and device acceptance 23/23. Phase 4.2a remains documented as the earlier baseline with two untested/deferred checks. Phase 4.2b is accepted: user-reported Android validation 19/20 with no bug notes and CI #165 green; optional VFR coverage remains pending, not failed. Phase 4.3 seek/scrub Preview integration is active but device-blocked: CI #180 APK installed; 21/25 passed, 2 failed on mid/end seek Preview refresh, and 2 remain untested. CI #184 passed the Timeline-to-Preview timestamp handoff test and APK build; native/Dart diagnostic instrumentation is committed, CI #185 and device log review pending.
-> Last updated: 2026-12-30
+> Status: Phase 1 restart acceptance and Phase 2's user-reported 7/7 device checklist are confirmed passed. Phase 3 passed its current checkpoint and remains reopenable. Phase 4.1 passed CI/build and device acceptance 23/23. Phase 4.2b is accepted: user-reported Android validation 19/20 with no bug notes and CI #165 green; optional VFR coverage remains pending, not failed. Phase 4.3 seek/scrub Preview integration is **accepted for this checkpoint: 25/25 device checks passed, 0 failed, 0 untested**. Continuous playback remains deferred.
+> Last updated: 2026-12-30/
 
 ## Overall phase tracker
 
@@ -11,13 +11,13 @@ There are **9 phases in total: Phase 0–Phase 8**. Completion is based on demon
 | 1 | Project model and timebase | **Implementation and target-device restart acceptance passed** |
 | 2 | Media library and import | **User-reported device checklist 7/7 passed; CI closeout separate** |
 | 3 | Editing workspace | **Current checkpoint passed; not final, may reopen** |
-| 4 | Playback and frame scheduling | **Active — 4.1–4.2b accepted; 4.3 seek/scrub blocked by 2 device failures** |
+| 4 | Playback and frame scheduling | **Active — 4.1–4.3 seek/scrub accepted; continuous playback remains deferred** |
 | 5 | Animation and effect graph | **Not started** |
 | 6 | Native renderer and GPU resource management | **Not started** |
 | 7 | Audio and export pipeline | **Not started** |
 | 8 | Stabilization and performance | **Not started** |
 
-Execution order: Phase 1 and Phase 2 acceptance are confirmed. Phase 3 passed its current checkpoint after CI #154 and remains reopenable for evidence-backed regressions. Phase 4.1 is accepted after CI/build runs #155 and #156 and the user's 23/23 Android checklist. Phase 4.2a remains recorded as an earlier baseline with a partial 19/21 report. Phase 4.2b is accepted after the user's 19/20 device report, no bug notes, and user-confirmed green CI; VFR coverage remains optional/pending. Phase 4.3 connects the provider to Preview for timeline seek/scrub, but the CI #180 device report is 21/25: Preview did not refresh on mid-clip and end-of-clip seeks; repeated scrub and rapid-scrub stale-frame checks remain untested. CI #184's new mock-channel integration test passed and confirmed that timeline swipes request changing source timestamps. Native/Dart diagnostics now trace the remaining real-device path; CI #185 and log review are pending. Continuous playback is still not enabled.
+Execution order: Phase 1 and Phase 2 acceptance are confirmed. Phase 3 passed its current checkpoint after CI #154 and remains reopenable for evidence-backed regressions. Phase 4.1 is accepted after CI/build runs #155 and #156 and the user's 23/23 Android checklist. Phase 4.2a remains recorded as an earlier baseline with a partial 19/21 report. Phase 4.2b is accepted after the user's 19/20 device report, no bug notes, and user-confirmed green CI; VFR coverage remains optional/pending. Phase 4.3 seek/scrub Preview integration is accepted after the user reported **25/25 Android device checks passed**. The earlier CI #180 report is retained historically; the user clarified the apparent mid/end seek failures were a test misunderstanding and confirmed seeking works. Repeated scrubbing and rapid-scrub stale-frame rejection also passed. Continuous playback is not enabled.
 
 ## Product north star
 - **Workspace/UX:** CapCut-inspired mobile editing workflow.
@@ -220,7 +220,7 @@ Still pending:
 All timeline edits must continue to mutate the shared project model. Placeholder starter clips remain editing fixtures only, not imported media.
 
 ## Phase 4 — Playback and frame scheduling
-**Status: ACTIVE — 4.1–4.2b accepted at their recorded gates; 4.3 seek/scrub Preview integration is underway.** AbsentMotion's architecture study and the Flutter-Frame source audit are recorded in [docs/PHASE4_PLAYBACK_DESIGN.md](PHASE4_PLAYBACK_DESIGN.md). Phase 3 passed the current checkpoint, not final; it remains reopenable if later playback integration exposes an editing regression.
+**Status: ACTIVE — 4.1–4.3 seek/scrub Preview integration accepted at their recorded gates; continuous playback remains deferred.** AbsentMotion's architecture study and the Flutter-Frame source audit are recorded in [docs/PHASE4_PLAYBACK_DESIGN.md](PHASE4_PLAYBACK_DESIGN.md). Phase 3 passed the current checkpoint, not final; it remains reopenable if later playback integration exposes an editing regression.
 
 ### AbsentMotion study — architecture findings (2026-12-30)
 - `PlaybackLoop` in shared Compose editor code uses monotonic frame callbacks and an anchored start frame/time/FPS/speed model, with optional audio-position sync. It derives position instead of accumulating rounded frame durations.
@@ -286,7 +286,7 @@ Implemented:
 **Validation evidence:** the user confirmed CI #165 was green and reported **19/20 Android device checks passed**, with no bug notes. The only unchecked item was optional VFR coverage when a suitable sample is available; record it as pending, not failed. The 4.2b decoder is accepted as a random-access frame-extraction provider, not as a realtime playback loop.
 
 ### 4.3 — playback and Preview integration
-**Active — CI #180 APK installed; device acceptance blocked (21/25 passed, 2 failed, 2 untested).**
+**Accepted for this checkpoint — user-reported Android device acceptance 25/25 passed, 0 failed, 0 untested.**
 
 Implemented:
 - `PreviewFrameController` evaluates active video clips with `EditorProject.evaluateAtFrame` at the canonical integer playhead frame.
@@ -296,9 +296,9 @@ Implemented:
 - Timeline scrub/playhead changes drive this random-access Preview. Continuous playback and Editor Play remain disabled.
 - Diagnostic chain: [FlutterFrameTimeline] records scroll offset and canonical frame; [FlutterFramePreview] records target source frame/time, returned PTS, latency, controller errors, and stale/cancelled results; [FlutterFramePreviewUI] records Preview synchronization and listener notifications; native FlutterFrameMedia records request arrival, queue wait, actual PTS/delta, worker/decode duration, output geometry, cancellation, and exceptions. CI #184 passed the timestamp-handoff widget test; CI #185 is validating this instrumentation and regenerated Android Kotlin host.
 
-- **2026-12-30 — Phase 4.3 Android report (CI #180):** the user installed the CI #180 APK and reported **21/25 passed, 2 failed, 2 not tested**. The failures are Preview not refreshing when seeking to the middle and end of a video clip. Repeated forward/back scrubbing and rapid-scrub stale-frame rejection remain untested. No additional notes were supplied. This is a blocking acceptance finding, not a Phase 4.3 pass. The center playhead is intentionally fixed; the intended scrub gesture is to swipe the ruler/track content horizontally beneath it. Source review found that the existing widget coverage proves timeline scrolling but does not yet assert that a changed scroll position produces a new canonical playhead frame, source timestamp request, and presented Preview frame. The native decoder also JPEG-encodes each pre-target output while searching for the nearest PTS; this is an avoidable-work risk to measure, not a confirmed root cause. Keep Editor Play disabled; next isolate the full timeline-scroll → playhead → frame-request → decoded-frame presentation path before changing playback scope.
+- **2026-12-30 — Phase 4.3 Android acceptance completed:** the user completed all 25 device checks and reported **25/25 passed, 0 failed, 0 untested**. Mid/end seeking, repeated forward/back scrubbing, rapid scrubbing, final-frame correspondence, and stale-result rejection all passed. The earlier CI #180 report (21/25, 2 failed, 2 untested) remains historical; the user clarified that the apparent mid/end seek failures were a test misunderstanding and confirmed those seeks work. Phase 4.3 seek/scrub is accepted for this checkpoint. Continuous playback remains deferred; Editor Play stays disabled until a monotonic frame driver and sustained playback validation are complete.
 
-- **2026-12-30 — Phase 4.3 diagnostics added:** Dart now traces Timeline scroll offsets, canonical playhead frames, Preview synchronization, frame requests, decoded PTS values, request-to-result latency, accepted frames, stale-result rejection, cancellation, and provider errors. The generated Android host's FlutterFrameMedia log records native request arrival, queue wait, requested timestamp, actual MediaCodec PTS, PTS delta, decode/worker duration, output dimensions/rotation, cancellation, queue rejection, and full decoder exceptions. No media paths or file contents are logged. This is instrumentation only; it does not claim the two device failures are fixed. CI #184 passed all automated tests and Debug/Profile APK packaging checks before this diagnostic patch; the diagnostic patch is awaiting CI #185.
+- **2026-12-30 — Phase 4.3 diagnostic instrumentation validated:** Dart/native traces cover Timeline/playhead synchronization, Preview requests and notifications, MediaCodec request/PTS/latency, cancellation, stale-result rejection, and decoder errors. CI #184 passed the Timeline-to-source-timestamp widget integration test and Debug/Profile APK packaging; the diagnostic revision was subsequently exercised by the user's 25/25 on-device acceptance report. No media paths or file contents are logged.
 
 Remaining 4.3 scope:
 - Complete mixed-layer composition for text, shapes, and adjustment tracks, including ordering and transform behavior.
