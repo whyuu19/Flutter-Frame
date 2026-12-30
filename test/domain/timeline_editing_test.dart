@@ -358,6 +358,130 @@ void main() {
     );
   });
 
+
+  test('horizontal clip movement clamps before same-lane neighbours', () {
+    final project = EditorProject(
+      id: 'no-overlap-move',
+      name: 'No overlap move',
+      width: 1920,
+      height: 1080,
+      frameRateNumerator: 30,
+      durationFrames: 300,
+      tracks: const [
+        TimelineTrack(
+          id: 'text-line',
+          name: 'Text',
+          kind: TrackKind.text,
+          clips: [
+            TimelineClip(id: 'moving', startFrame: 0, durationFrames: 30),
+            TimelineClip(id: 'next', startFrame: 60, durationFrames: 30),
+          ],
+        ),
+      ],
+    );
+
+    final movedRight = TimelineEditing.moveClip(
+      project,
+      trackId: 'text-line',
+      clipId: 'moving',
+      startFrame: 80,
+    );
+    expect(
+      movedRight.tracks.single.clips
+          .firstWhere((clip) => clip.id == 'moving').endFrame,
+      60,
+    );
+
+    final movedLeft = TimelineEditing.moveClip(
+      movedRight,
+      trackId: 'text-line',
+      clipId: 'next',
+      startFrame: 0,
+    );
+    expect(
+      movedLeft.tracks.single.clips
+          .firstWhere((clip) => clip.id == 'next').startFrame,
+      30,
+    );
+    expect(movedLeft.validate(), isEmpty);
+  });
+
+  test('clip edge trims cannot overlap adjacent clips', () {
+    final project = EditorProject(
+      id: 'no-overlap-trim',
+      name: 'No overlap trim',
+      width: 1920,
+      height: 1080,
+      frameRateNumerator: 30,
+      durationFrames: 300,
+      tracks: const [
+        TimelineTrack(
+          id: 'text-line',
+          name: 'Text',
+          kind: TrackKind.text,
+          clips: [
+            TimelineClip(id: 'left', startFrame: 0, durationFrames: 30),
+            TimelineClip(id: 'middle', startFrame: 60, durationFrames: 30),
+            TimelineClip(id: 'right', startFrame: 120, durationFrames: 30),
+          ],
+        ),
+      ],
+    );
+    final extendedLeft = TimelineEditing.trimClipEnd(
+      project,
+      trackId: 'text-line',
+      clipId: 'left',
+      durationDeltaFrames: 100,
+    );
+    expect(
+      extendedLeft.tracks.single.clips
+          .firstWhere((clip) => clip.id == 'left').endFrame,
+      60,
+    );
+    final extendedMiddleLeft = TimelineEditing.trimClipStart(
+      project,
+      trackId: 'text-line',
+      clipId: 'middle',
+      deltaFrames: -100,
+    );
+    expect(
+      extendedMiddleLeft.tracks.single.clips
+          .firstWhere((clip) => clip.id == 'middle').startFrame,
+      30,
+    );
+  });
+
+  test('adding a clip directly to a line rejects an overlap', () {
+    final project = EditorProject(
+      id: 'no-overlap-add',
+      name: 'No overlap add',
+      width: 1920,
+      height: 1080,
+      frameRateNumerator: 30,
+      durationFrames: 300,
+      tracks: const [
+        TimelineTrack(
+          id: 'audio-line',
+          name: 'Audio',
+          kind: TrackKind.audio,
+          clips: [
+            TimelineClip(id: 'existing', startFrame: 30, durationFrames: 60),
+          ],
+        ),
+      ],
+    );
+    final next = TimelineEditing.addClipToTrack(
+      project,
+      trackId: 'audio-line',
+      clip: const TimelineClip(
+        id: 'overlap',
+        startFrame: 60,
+        durationFrames: 60,
+      ),
+    );
+    expect(next, same(project));
+  });
+
   test('adjacent clips share a line while overlapping clips use another', () {
     final project = EditorProject(
       id: 'lane-packing',
