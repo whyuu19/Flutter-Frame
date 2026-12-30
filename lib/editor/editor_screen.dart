@@ -16,8 +16,10 @@ import '../domain/timeline_editing.dart';
 import '../engine/android_frame_provider.dart';
 import '../engine/playback_frame_driver.dart';
 import '../engine/playback_scheduler.dart';
+import '../engine/persistent_preview_playback_controller.dart';
 import '../engine/preview_frame_controller.dart';
 import 'persistent_playback_diagnostics_sheet.dart';
+import 'persistent_preview_playback_sheet.dart';
 import '../widgets/project_setup_dialog.dart';
 
 class EditorScreen extends StatefulWidget {
@@ -91,6 +93,7 @@ class _EditorScreenState extends State<EditorScreen>
   final Map<String, AndroidFrameSource> _previewFrameSources = {};
   late final AndroidFrameProvider _androidFrameProvider;
   late final PreviewFrameController _previewFrameController;
+  late final PersistentPreviewPlaybackController _persistentPreviewPlaybackController;
   bool _previewSyncScheduled = false;
   late final Ticker _playbackTicker;
   PlaybackFrameDriver? _playbackFrameDriver;
@@ -274,6 +277,11 @@ class _EditorScreenState extends State<EditorScreen>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _playbackTicker = createTicker((_) {
+      final persistent = _persistentPreviewPlaybackController;
+      if (persistent.isActive) {
+        if (!persistent.onVsync()) _playbackTicker.stop();
+        return;
+      }
       final driver = _playbackFrameDriver;
       if (driver == null || !driver.onVsync()) {
         _playbackTicker.stop();
@@ -295,6 +303,11 @@ class _EditorScreenState extends State<EditorScreen>
       frameProvider: _androidFrameProvider,
     );
     _previewFrameController.addListener(_onPreviewFramesChanged);
+    _persistentPreviewPlaybackController = PersistentPreviewPlaybackController(
+      source: _androidFrameProvider,
+      preview: _previewFrameController,
+      onPosition: _onPlaybackSnapshot,
+    );
     _initializeStorage();
   }
 
@@ -593,6 +606,14 @@ class _EditorScreenState extends State<EditorScreen>
                   title: 'Playback diagnostics',
                   subtitle: 'Measure persistent MediaCodec frame output',
                 ),
+              if (kDebugMode || kProfileMode)
+                _editorActionTile(
+                  context: sheetContext,
+                  value: 'persistent-preview-playback',
+                  icon: Icons.play_circle_outline_rounded,
+                  title: 'Persistent Preview playback test',
+                  subtitle: 'Connect scheduler, MediaCodec and Preview; show cadence/drop metrics',
+                ),
               _editorActionTile(
                 context: sheetContext,
                 value: 'save',
@@ -625,6 +646,9 @@ class _EditorScreenState extends State<EditorScreen>
       case 'playback-diagnostics':
         _showPlaybackDiagnostics();
         break;
+      case 'persistent-preview-playback':
+        _showPersistentPreviewPlayback();
+        break;
       case 'save':
         if (_storageReady && !_storageBusy) _saveProject();
         break;
@@ -634,6 +658,75 @@ class _EditorScreenState extends State<EditorScreen>
     }
   }
 
+  Future<void> _showPersistentPreviewPlayback() async {
+    if (!(kDebugMode || kProfileMode)) return;
+    _pausePlayback();
+    final activeVideos = _project
+        .evaluateAtFrame(_safePlayhead)
+        .where((item) =>
+            item.track.kind == TrackKind.video &&
+            item.clip.assetId != null)
+        .toList(growable: false);
+    if (activeVideos.length != 1) {
+      _showMessage(
+        'Untuk tes 4.7, posisikan playhead pada tepat satu video aktif. Komposisi multi-video belum termasuk gate ini.',
+      );
+      return;
+    }
+
+    final evaluated = activeVideos.single;
+    final asset = _findAsset(evaluated.clip.assetId);
+    if (asset == null || asset.kind != TrackKind.video || asset.uri.trim().isEmpty) {
+      _showMessage('Source video pada clip ini tidak tersedia.');
+      return;
+    }
+    _previewFrameSources
+      ..clear()
+      ..addEntries(
+        _project.assets
+            .where((item) => item.kind == TrackKind.video)
+            .map((item) => MapEntry(
+                  item.id,
+                  AndroidFrameSource(path: item.uri),
+                )),
+      );
+
+    final controller = _persistentPreviewPlaybackController;
+    try {
+      await controller.start(
+        clipId: evaluated.clip.id,
+        assetId: asset.id,
+        clipEndFrame: evaluated.clip.endFrame,
+        initialTimelineFrame: _safePlayhead,
+        sourceFrameAtStart: evaluated.sourceFrame,
+        frameRateNumerator: _project.frameRateNumerator,
+        frameRateDenominator: _project.frameRateDenominator,
+        projectDurationFrames: _durationFrames,
+      );
+      if (!mounted) {
+        await controller.stop();
+        return;
+      }
+      if (controller.isRunning && !_playbackTicker.isActive) {
+        _playbackTicker.start();
+      }
+      await showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        backgroundColor: const Color(0xFF1D1C26),
+        builder: (_) => PersistentPreviewPlaybackSheet(
+          controller: controller,
+          onStop: () => Navigator.of(context).pop(),
+        ),
+      );
+    } catch (error) {
+      _showMessage('Persistent Preview test gagal: ' + error.toString());
+    } finally {
+      if (_playbackTicker.isActive) _playbackTicker.stop();
+      await controller.stop();
+      _schedulePreviewFrameSync();
+    }
+  }
   Future<void> _showPlaybackDiagnostics() async {
     _pausePlayback();
     final videoAssets = _project.assets
@@ -2395,6 +2488,9 @@ class _EditorScreenState extends State<EditorScreen>
 
   void _pausePlayback() {
     if (_playbackTicker.isActive) _playbackTicker.stop();
+    if (_persistentPreviewPlaybackController.isActive) {
+      unawaited(_persistentPreviewPlaybackController.stop());
+    }
     _playbackFrameDriver?.pause();
   }
 
@@ -2422,6 +2518,13 @@ class _EditorScreenState extends State<EditorScreen>
 
   void _onPreviewFramesChanged() {
     if (!mounted) return;
+    if (_persistentPreviewPlaybackController.hasPendingPreviewSubmission) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          _persistentPreviewPlaybackController.recordPreviewFrameSubmitted();
+        }
+      });
+    }
     debugPrint(
       '[FlutterFramePreviewUI] controller_notified '
       'playhead_frame=$_safePlayhead',
@@ -2529,7 +2632,7 @@ class _EditorScreenState extends State<EditorScreen>
         evaluated.clip.id == _selectedClipId;
     final transform = evaluated.clip.transform;
     final decoded =
-        _previewFrameController.frameForClip(evaluated.clip.id)?.frame;
+        _previewFrameController.displayedFrameForClip(evaluated.clip.id);
     var rotationDegrees = 0;
     var mediaWidth = asset.width ?? _project.width;
     var mediaHeight = asset.height ?? _project.height;
@@ -2780,6 +2883,8 @@ class _EditorScreenState extends State<EditorScreen>
     WidgetsBinding.instance.removeObserver(this);
     if (_playbackTicker.isActive) _playbackTicker.stop();
     _playbackFrameDriver?.dispose();
+    unawaited(_persistentPreviewPlaybackController.stop());
+    _persistentPreviewPlaybackController.dispose();
     _playbackTicker.dispose();
     _previewFrameController.removeListener(_onPreviewFramesChanged);
     _previewFrameController.dispose();
