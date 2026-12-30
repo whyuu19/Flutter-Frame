@@ -856,8 +856,8 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Audio focus keeps the primary video strip at the top, and hides all
-      // unrelated collections rather than moving individual clips to lanes.
+      // Audio focus pins the primary video base at the bottom and hides
+      // unrelated collections without mixing category lanes.
       await tester.tap(
         find.byKey(const ValueKey('editor-category-audio')),
       );
@@ -877,6 +877,13 @@ void main() {
         find.byKey(const ValueKey('timeline-track-scroll-audio-track')),
         findsOneWidget,
       );
+      final audioRow = tester.getRect(
+        find.byKey(const ValueKey('timeline-track-scroll-audio-track')),
+      );
+      final mainVideoRow = tester.getRect(
+        find.byKey(const ValueKey('timeline-track-scroll-video-track')),
+      );
+      expect(mainVideoRow.top, greaterThan(audioRow.top));
       expect(
         find.byKey(const ValueKey('timeline-track-scroll-overlay-track')),
         findsNothing,

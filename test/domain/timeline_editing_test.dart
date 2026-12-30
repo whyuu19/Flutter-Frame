@@ -358,4 +358,246 @@ void main() {
     );
   });
 
+  test('adjacent clips share a line while overlapping clips use another', () {
+    final project = EditorProject(
+      id: 'lane-packing',
+      name: 'Lane packing',
+      width: 1920,
+      height: 1080,
+      frameRateNumerator: 30,
+      durationFrames: 300,
+      tracks: const [
+        TimelineTrack(
+          id: 'text-line-1',
+          name: 'Text 1',
+          kind: TrackKind.text,
+          clips: [
+            TimelineClip(id: 'text-a', startFrame: 0, durationFrames: 60),
+          ],
+        ),
+        TimelineTrack(
+          id: 'text-line-2',
+          name: 'Text 2',
+          kind: TrackKind.text,
+          clips: [
+            TimelineClip(id: 'text-b', startFrame: 60, durationFrames: 60),
+          ],
+        ),
+      ],
+    );
+
+    expect(
+      TimelineEditing.findAvailableTrackId(
+        project,
+        candidateTrackIds: const ['text-line-1', 'text-line-2'],
+        startFrame: 60,
+        durationFrames: 30,
+      ),
+      'text-line-1',
+    );
+    expect(
+      TimelineEditing.findAvailableTrackId(
+        project,
+        candidateTrackIds: const ['text-line-1', 'text-line-2'],
+        startFrame: 30,
+        durationFrames: 30,
+      ),
+      'text-line-2',
+    );
+    expect(
+      TimelineEditing.findAvailableTrackId(
+        project,
+        candidateTrackIds: const ['text-line-1', 'text-line-2'],
+        startFrame: 30,
+        durationFrames: 50,
+      ),
+      isNull,
+    );
+  });
+
+  test('moving a clip between lines preserves its Preview transform', () {
+    final project = EditorProject(
+      id: 'lane-move',
+      name: 'Lane move',
+      width: 1920,
+      height: 1080,
+      frameRateNumerator: 30,
+      durationFrames: 300,
+      tracks: const [
+        TimelineTrack(
+          id: 'text-line-1',
+          name: 'Text 1',
+          kind: TrackKind.text,
+          clips: [
+            TimelineClip(
+              id: 'moving-text',
+              startFrame: 0,
+              durationFrames: 30,
+              text: 'Keep transform',
+              transform: TransformData(
+                x: 17,
+                y: -8,
+                scaleX: 1.2,
+                scaleY: 1.2,
+                rotationDegrees: 4,
+              ),
+            ),
+          ],
+        ),
+        TimelineTrack(
+          id: 'text-line-2',
+          name: 'Text 2',
+          kind: TrackKind.text,
+          clips: [
+            TimelineClip(id: 'other-text', startFrame: 60, durationFrames: 30),
+          ],
+        ),
+      ],
+    );
+    final moved = TimelineEditing.moveClipToTrack(
+      project,
+      sourceTrackId: 'text-line-1',
+      clipId: 'moving-text',
+      targetTrackId: 'text-line-2',
+    );
+    expect(moved.tracks, hasLength(1));
+    final clip = moved.tracks.single.clips.firstWhere(
+      (item) => item.id == 'moving-text',
+    );
+    expect(clip.transform.x, 17);
+    expect(clip.transform.y, -8);
+    expect(clip.transform.scaleX, 1.2);
+    expect(clip.transform.rotationDegrees, 4);
+    expect(moved.validate(), isEmpty);
+  });
+
+  test('primary video cannot be moved into an overlay line', () {
+    final project = EditorProject(
+      id: 'primary-video-lane',
+      name: 'Primary video',
+      width: 1920,
+      height: 1080,
+      frameRateNumerator: 30,
+      durationFrames: 300,
+      tracks: const [
+        TimelineTrack(
+          id: 'main-video',
+          name: 'Main video',
+          kind: TrackKind.video,
+          isPrimaryVideo: true,
+          clips: [
+            TimelineClip(
+              id: 'main-video-clip',
+              startFrame: 0,
+              durationFrames: 120,
+            ),
+          ],
+        ),
+        TimelineTrack(
+          id: 'overlay-video',
+          name: 'Overlay video',
+          kind: TrackKind.video,
+          clips: [
+            TimelineClip(
+              id: 'overlay-video-clip',
+              startFrame: 150,
+              durationFrames: 60,
+            ),
+          ],
+        ),
+      ],
+    );
+    expect(
+      TimelineEditing.moveClipToTrack(
+        project,
+        sourceTrackId: 'main-video',
+        clipId: 'main-video-clip',
+        targetTrackId: 'overlay-video',
+      ),
+      same(project),
+    );
+  });
+
+  test('still image can extend past nominal asset duration', () {
+    final project = EditorProject(
+      id: 'still-image-trim',
+      name: 'Still image trim',
+      width: 1920,
+      height: 1080,
+      frameRateNumerator: 30,
+      durationFrames: 100,
+      assets: const [
+        AssetReference(
+          id: 'still-image',
+          uri: '/media/still.jpg',
+          kind: TrackKind.image,
+          durationFrames: 30,
+        ),
+      ],
+      tracks: const [
+        TimelineTrack(
+          id: 'overlay-line',
+          name: 'Overlay 1',
+          kind: TrackKind.image,
+          clips: [
+            TimelineClip(
+              id: 'still-clip',
+              startFrame: 60,
+              durationFrames: 30,
+              assetId: 'still-image',
+            ),
+          ],
+        ),
+      ],
+    );
+    final extended = TimelineEditing.trimClipEnd(
+      project,
+      trackId: 'overlay-line',
+      clipId: 'still-clip',
+      durationDeltaFrames: 60,
+    );
+    expect(extended.tracks.single.clips.single.durationFrames, 90);
+    expect(extended.durationFrames, 150);
+    expect(extended.validate(), isEmpty);
+  });
+
+  test('main video transitions are separate and survive serialization', () {
+    final project = EditorProject(
+      id: 'video-transitions',
+      name: 'Video transitions',
+      width: 1920,
+      height: 1080,
+      frameRateNumerator: 30,
+      durationFrames: 90,
+      tracks: const [
+        TimelineTrack(
+          id: 'main-video',
+          name: 'Main video',
+          kind: TrackKind.video,
+          isPrimaryVideo: true,
+          clips: [
+            TimelineClip(id: 'video-left', startFrame: 0, durationFrames: 45),
+            TimelineClip(id: 'video-right', startFrame: 45, durationFrames: 45),
+          ],
+        ),
+      ],
+    );
+    final withTransition = TimelineEditing.addTransition(
+      project,
+      trackId: 'main-video',
+      transition: const TimelineTransition(
+        id: 'transition-1',
+        fromClipId: 'video-left',
+        toClipId: 'video-right',
+        durationFrames: 15,
+        preset: 'Dissolve',
+      ),
+    );
+    expect(withTransition.tracks.single.transitions, hasLength(1));
+    final restored = EditorProject.decode(withTransition.encode());
+    expect(restored.tracks.single.isPrimaryVideo, isTrue);
+    expect(restored.tracks.single.transitions.single.preset, 'Dissolve');
+    expect(restored.validate(), isEmpty);
+  });
+
 }

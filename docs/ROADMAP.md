@@ -520,3 +520,17 @@ Phase 8 Stabilization
 - [ ] Clip dragging remains horizontal within its own lane; vertical clip drag must not create a track or move a clip into another category.
 - [ ] Empty categories display a clear empty state while preserving the primary video row and the category subtoolbar.
 - [ ] Verify category navigation, track grouping, clip selection, Split/Delete/Undo/Redo, horizontal clip movement and trimming on Xiaomi 12 before accepting Phase 3.
+
+
+## Phase 3 — Stacked category lanes and primary-video base (2026-12-30)
+
+- [ ] Timeline overview orders overlay and generated layers above the dedicated primary-video lane at the very bottom.
+- [ ] Focused category views keep the primary-video base at the bottom for timing context.
+- [ ] Preview paints primary video first, then overlay media, adjustments, effects/shapes and text; composition order is independent of track insertion order.
+- [ ] Adding Text, Captions, Effects, Filters, Audio, Overlay or media reuses the first lane with a free time interval; only clips that overlap require another lane.
+- [ ] Long-press vertical movement sends a clip to another line in the same category. Horizontal movement remains timeline-time movement; cross-category transfer is not allowed.
+- [ ] Reparenting between lines preserves clip transform and source/time metadata. Primary video remains on its dedicated base lane.
+- [ ] Still-image clips can extend beyond nominal asset duration; source-timed video/audio remain constrained by their source duration.
+- [ ] Main-video transitions are separate persisted objects between adjacent main-video clips, displayed as tokens and distinguished from clip animations.
+- [ ] Lane rows provide more vertical breathing room. Space below the transport is reduced without changing keyframe placement or ruler major/minor markers.
+- [ ] Verify overlapping/non-overlapping clips, lane movement, no Preview transform jumps, image stretching, transitions, undo/redo and Xiaomi 12 layout before Phase 3 acceptance.
