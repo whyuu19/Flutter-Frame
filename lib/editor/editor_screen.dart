@@ -84,10 +84,11 @@ class _EditorScreenState extends State<EditorScreen>
   late final Ticker _playbackTicker;
   PlaybackFrameDriver? _playbackFrameDriver;
   bool _isPlaying = false;
+  double? _playbackScrollNotificationTarget;
 
   // Keep transport locked until continuous decoder/Preview synchronization
   // has passed target-device acceptance. The engine driver is wired below.
-  bool _playbackControlsEnabled = false;
+  final bool _playbackControlsEnabled = false;
   final List<EditorProject> _undoStack = [];
   final List<EditorProject> _redoStack = [];
   EditorProject? _dragBefore;
@@ -145,8 +146,16 @@ class _EditorScreenState extends State<EditorScreen>
     );
   }
 
-  void _syncTimelineScroll(double offset) {
+  void _syncTimelineScroll(double offset, {bool fromPlayback = false}) {
     if (_syncingTimelineScroll) return;
+    if (fromPlayback) {
+      _playbackScrollNotificationTarget = offset;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (_playbackScrollNotificationTarget == offset) {
+          _playbackScrollNotificationTarget = null;
+        }
+      });
+    }
     _syncingTimelineScroll = true;
     final controllers = <ScrollController>[
       _rulerScrollController,
@@ -181,7 +190,10 @@ class _EditorScreenState extends State<EditorScreen>
 
   bool _handleTimelineScroll(ScrollNotification notification) {
     if (notification.metrics.axis == Axis.horizontal) {
-      if (!_syncingTimelineScroll) _pausePlayback();
+      final playbackTarget = _playbackScrollNotificationTarget;
+      final isPlaybackDriven = playbackTarget != null &&
+          (notification.metrics.pixels - playbackTarget).abs() <= 1.0;
+      if (!_syncingTimelineScroll && !isPlaybackDriven) _pausePlayback();
       _syncTimelineScroll(notification.metrics.pixels);
     }
     return false;
@@ -1669,7 +1681,7 @@ class _EditorScreenState extends State<EditorScreen>
     final frame = snapshot.frame.clamp(0, _durationFrames).toInt();
     if (frame != _safePlayhead) {
       final target = frame / _durationFrames * _timelineScaleWidth;
-      _syncTimelineScroll(target);
+      _syncTimelineScroll(target, fromPlayback: true);
     }
     if (_isPlaying != snapshot.isPlaying) {
       setState(() => _isPlaying = snapshot.isPlaying);
