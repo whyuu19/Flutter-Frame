@@ -11,11 +11,42 @@ class TimelineEditing {
     required String clipId,
     required int startFrame,
   }) {
-    return _mapClip(project, trackId, clipId, (clip) {
-      final maxStart = project.durationFrames - clip.durationFrames;
-      final start = startFrame.clamp(0, maxStart).toInt();
-      return _copyClip(clip, startFrame: start);
-    });
+    final track = project.tracks
+        .where((item) => item.id == trackId)
+        .firstOrNull;
+    if (track == null) return project;
+    final clip = track.clips
+        .where((item) => item.id == clipId)
+        .firstOrNull;
+    if (clip == null) return project;
+
+    // A clip stays inside the free interval bounded by its nearest neighbours.
+    // This makes overlap impossible during horizontal drag, even when a caller
+    // proposes a position that crosses another clip.
+    var minimumStart = 0;
+    var maximumStart = mathMax(0, project.durationFrames - clip.durationFrames);
+    for (final other in track.clips) {
+      if (other.id == clipId) continue;
+      if (other.endFrame <= clip.startFrame) {
+        minimumStart = mathMax(minimumStart, other.endFrame);
+      } else if (other.startFrame >= clip.endFrame) {
+        maximumStart = mathMin(
+          maximumStart,
+          other.startFrame - clip.durationFrames,
+        );
+      }
+    }
+    if (maximumStart < minimumStart) return project;
+    final safeStart = startFrame
+        .clamp(minimumStart, maximumStart)
+        .toInt();
+    if (safeStart == clip.startFrame) return project;
+    return _mapClip(
+      project,
+      trackId,
+      clipId,
+      (current) => _copyClip(current, startFrame: safeStart),
+    );
   }
 
   /// Trims or extends the leading edge. Positive deltas remove source frames;
@@ -27,7 +58,16 @@ class TimelineEditing {
     required int deltaFrames,
   }) {
     return _mapClip(project, trackId, clipId, (clip) {
-      final minimumDelta = -clip.startFrame;
+      var previousClipEnd = 0;
+      for (final other in track.clips) {
+        if (other.id != clipId && other.endFrame <= clip.startFrame) {
+          previousClipEnd = mathMax(previousClipEnd, other.endFrame);
+        }
+      }
+      final minimumDelta = mathMax(
+        -clip.startFrame,
+        previousClipEnd - clip.startFrame,
+      );
       final maximumDelta = clip.durationFrames - 1;
       final delta = deltaFrames.clamp(minimumDelta, maximumDelta).toInt();
 
@@ -92,6 +132,20 @@ class TimelineEditing {
       maxDuration = sourceAsset!.durationFrames! - clip.sourceInFrame;
     } else if (clip.assetId == null) {
       maxDuration = clip.durationFrames + mathMax(0, durationDeltaFrames);
+    }
+
+    // Never extend the right edge into the next clip on this lane. This also
+    // applies to still images, whose nominal source duration is otherwise free.
+    int? nextClipStart;
+    for (final other in track.clips) {
+      if (other.id == clipId && other.startFrame == clip.startFrame) continue;
+      if (other.startFrame >= clip.endFrame &&
+          (nextClipStart == null || other.startFrame < nextClipStart)) {
+        nextClipStart = other.startFrame;
+      }
+    }
+    if (nextClipStart != null) {
+      maxDuration = mathMin(maxDuration, nextClipStart - clip.startFrame);
     }
     if (maxDuration < 1) return project;
 
@@ -427,6 +481,11 @@ class TimelineEditing {
       return project;
     }
     final track = project.tracks[index];
+    if (track.clips.any((existing) =>
+        clip.startFrame < existing.endFrame &&
+        clip.endFrame > existing.startFrame)) {
+      return project;
+    }
     final clips = [...track.clips, clip]
       ..sort((a, b) => a.startFrame.compareTo(b.startFrame));
     return _withTrackAndDuration(
