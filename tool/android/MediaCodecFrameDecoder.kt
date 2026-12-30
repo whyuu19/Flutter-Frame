@@ -133,11 +133,11 @@ internal object MediaCodecFrameDecoder {
                                 )
                                 inputEosQueued = true
                             } else {
-                                val sampleFlags = if (
-                                    extractor.sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC != 0
-                                ) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0
+                                // MediaFormat from MediaExtractor already carries codec-specific
+                                // data (csd-0/csd-1), which MediaCodec submits after start().
+                                // Ordinary compressed samples therefore use no extra flags.
                                 codec.queueInputBuffer(
-                                    inputIndex, 0, sampleSize, sampleTimeUs, sampleFlags
+                                    inputIndex, 0, sampleSize, sampleTimeUs, 0
                                 )
                                 if (!extractor.advance()) extractorExhausted = true
                             }
@@ -148,7 +148,6 @@ internal object MediaCodecFrameDecoder {
                 val outputIndex = codec.dequeueOutputBuffer(bufferInfo, DEQUEUE_TIMEOUT_US)
                 when {
                     outputIndex >= 0 -> {
-                        var candidate: Candidate? = null
                         try {
                             if (bufferInfo.size > 0) {
                                 decodedFrames++
@@ -159,44 +158,45 @@ internal object MediaCodecFrameDecoder {
                                 }
                                 val ptsUs = bufferInfo.presentationTimeUs
                                 if (ptsUs >= 0L) {
-                                    val image = codec.getOutputImage(outputIndex)
-                                        ?: throw IllegalStateException(
-                                            "This Android decoder did not expose a readable YUV output image."
-                                        )
-                                    val encoded = try {
-                                        encodeImage(image, maxWidth, maxHeight, jpegQuality)
-                                    } finally {
-                                        image.close()
+                                    when {
+                                        ptsUs == targetTimeUs -> {
+                                            selected = encodeCandidate(
+                                                codec, outputIndex, ptsUs,
+                                                maxWidth, maxHeight, jpegQuality
+                                            )
+                                        }
+                                        ptsUs < targetTimeUs -> {
+                                            val previous = bestBefore
+                                            if (previous == null ||
+                                                targetTimeUs - ptsUs <
+                                                targetTimeUs - previous.presentationTimeUs
+                                            ) {
+                                                bestBefore = encodeCandidate(
+                                                    codec, outputIndex, ptsUs,
+                                                    maxWidth, maxHeight, jpegQuality
+                                                )
+                                            }
+                                        }
+                                        else -> {
+                                            val previous = bestBefore
+                                            selected = if (
+                                                previous == null ||
+                                                ptsUs - targetTimeUs <
+                                                targetTimeUs - previous.presentationTimeUs
+                                            ) {
+                                                encodeCandidate(
+                                                    codec, outputIndex, ptsUs,
+                                                    maxWidth, maxHeight, jpegQuality
+                                                )
+                                            } else {
+                                                previous
+                                            }
+                                        }
                                     }
-                                    candidate = Candidate(
-                                        bytes = encoded.bytes,
-                                        width = encoded.width,
-                                        height = encoded.height,
-                                        presentationTimeUs = ptsUs
-                                    )
                                 }
                             }
                         } finally {
                             codec.releaseOutputBuffer(outputIndex, false)
-                        }
-
-                        if (candidate != null) {
-                            val distance = abs(candidate.presentationTimeUs - targetTimeUs)
-                            if (candidate.presentationTimeUs == targetTimeUs) {
-                                selected = candidate
-                            } else if (candidate.presentationTimeUs < targetTimeUs) {
-                                val current = bestBefore
-                                if (current == null ||
-                                    distance < abs(current.presentationTimeUs - targetTimeUs)
-                                ) {
-                                    bestBefore = candidate
-                                }
-                            } else {
-                                val previous = bestBefore
-                                selected = if (previous == null ||
-                                    distance < abs(previous.presentationTimeUs - targetTimeUs)
-                                ) candidate else previous
-                            }
                         }
 
                         if (bufferInfo.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) {
@@ -235,6 +235,31 @@ internal object MediaCodecFrameDecoder {
             }
             try { extractor.release() } catch (_: Exception) { }
         }
+    }
+
+    private fun encodeCandidate(
+        codec: MediaCodec,
+        outputIndex: Int,
+        presentationTimeUs: Long,
+        maxWidth: Int,
+        maxHeight: Int,
+        jpegQuality: Int
+    ): Candidate {
+        val image = codec.getOutputImage(outputIndex)
+            ?: throw IllegalStateException(
+                "This Android decoder did not expose a readable YUV output image."
+            )
+        val encoded = try {
+            encodeImage(image, maxWidth, maxHeight, jpegQuality)
+        } finally {
+            image.close()
+        }
+        return Candidate(
+            bytes = encoded.bytes,
+            width = encoded.width,
+            height = encoded.height,
+            presentationTimeUs = presentationTimeUs
+        )
     }
 
     private fun findVideoTrack(extractor: MediaExtractor): Int {

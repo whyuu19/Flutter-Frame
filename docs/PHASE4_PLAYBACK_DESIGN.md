@@ -91,7 +91,7 @@ These are independent contracts, not an assumption that Flutter-Frame should rep
 - No UI Play enablement and no real decoding in this sub-phase.
 
 ### 4.2 — Android frame provider
-**Active. CI #161 passed; physical-device validation is partial (19/21 reported passes).**
+**Active. 4.2a baseline passed CI #161 and has a partial 19/21 device report; 4.2b MediaCodec implementation is committed and awaiting CI and physical-device validation.**
 
 #### 4.2a — MediaMetadataRetriever extraction baseline
 - `tool/android/AndroidFrameBridge.kt` is installed into the generated Android host by `tool/bootstrap_android.sh`; `MainActivity` exposes it through `com.flutterframe/media_frames`.
@@ -111,12 +111,13 @@ These are independent contracts, not an assumption that Flutter-Frame should rep
 #### 4.2b — MediaExtractor/MediaCodec PTS-aware extraction
 - Added `tool/android/MediaCodecFrameDecoder.kt`. The decoder selects the video track, seeks to the previous sync sample, feeds MediaCodec on the bounded native worker, and decodes forward until it can compare the nearest output frame on either side of the requested source time.
 - The selected timestamp comes from `MediaCodec.BufferInfo.presentationTimeUs`; the bridge returns it as `timestampUs` with `timestampIsExact=true`. This means the reported PTS is the decoder's actual output PTS, not that every requested microsecond necessarily has a corresponding frame.
-- Output uses Android's flexible YUV image planes, converts YUV_420_888 to a bounded JPEG frame, and reports source rotation metadata separately. Unsupported image layouts/codecs return a controlled error; there is no silent fallback to approximate MediaMetadataRetriever timestamps.
+- Output uses Android's flexible YUV image planes, converts YUV_420_888 to a bounded JPEG frame only for the selected nearest-PTS candidate, and reports source rotation metadata separately. Unsupported image layouts/codecs return a controlled error; there is no silent fallback to approximate MediaMetadataRetriever timestamps.
+- The extractor-provided `MediaFormat` includes codec-specific data such as `csd-0`/`csd-1`, which MediaCodec submits after `start()`; ordinary compressed input samples are queued without extra key-frame flags.
 - Native decode has a 15-second wall-clock budget, a 1,200 decoded-frame limit, a maximum eight-request queue, and cooperative cancellation checked during decode. Dart cancellation now signals the active native request by ID.
 - `tool/bootstrap_android.sh` installs the new decoder template into the generated Android host used by CI and local builds.
 - Added Dart contract coverage for actual PTS reporting, rotation metadata, and cancellation while a native request is in flight.
 
-**Validation gate:** CI compilation/tests and physical-device decoding are pending. This implementation is a random-access frame extraction baseline, not realtime playback. Test PTS selection, portrait/landscape rotation, codec behavior, cancellation, memory, and repeated open/close on real imported media before accepting 4.2b. Preview integration remains Phase 4.3.
+**Validation gate:** CI #164 passed format, analysis, and unit tests; Debug APK packaging was in progress at the last status check. This follow-up triggers another CI run. Physical-device decoding remains pending. This implementation is a random-access frame extraction baseline, not realtime playback. Test PTS selection, portrait/landscape rotation, codec behavior, cancellation, memory, and repeated open/close on real imported media before accepting 4.2b. Preview integration remains Phase 4.3.
 
 ### 4.3 — Playback-to-Preview integration
 - Drive the editor playhead from `PlaybackScheduler`, not independent widget timers.

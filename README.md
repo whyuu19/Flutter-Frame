@@ -184,7 +184,7 @@ For every phase:
 6. Update this README and `docs/ROADMAP.md` with evidence and remaining gaps.
 7. Advance only after every exit criterion for the active phase is demonstrated. CI success alone does not replace device acceptance.
 
-Current execution gate: Phase 1 and Phase 2 acceptance are confirmed. Phase 3 passed its current checkpoint (CI #154); it is not final/permanently closed and may be reopened for later regressions or acceptance findings. Phase 4.1 passed CI/build and the user-reported Android checklist 23/23. Phase 4.2a passed CI #161. Phase 4.2b now implements a MediaExtractor/MediaCodec decoder with actual output PTS, nearest-frame selection, bounded decode work, and cooperative native cancellation; this revision requires CI and physical-device validation. Preview integration remains Phase 4.3, so Play stays disabled.
+Current execution gate: Phase 1 and Phase 2 acceptance are confirmed. Phase 3 passed its current checkpoint (CI #154); it is not final/permanently closed and may be reopened for later regressions or acceptance findings. Phase 4.1 passed CI/build and the user-reported Android checklist 23/23. Phase 4.2a passed CI #161. Phase 4.2b now implements a MediaExtractor/MediaCodec decoder with actual output PTS, nearest-frame selection, bounded decode work, and cooperative native cancellation. CI #164 passed format/analyze/test and was building Debug at last check; a follow-up code/doc cleanup is also being validated. Physical-device validation remains pending. Preview integration remains Phase 4.3, so Play stays disabled.
 
 ## Current phase
 
@@ -254,7 +254,7 @@ Flutter-Frame has **9 phases total (Phase 0 through Phase 8)**:
 | 7 | Audio and export pipeline | Not started |
 | 8 | Stabilization and performance | Not started |
 
-**Current execution order:** Phase 3 passed its current checkpoint, not final; reopen only for evidence-backed regressions. Phase 4.1 and 4.2a are accepted at their recorded checkpoints. Phase 4.2b now has a native MediaCodec decoder implementation; CI/device validation is pending. The filename-only Preview is still expected because Phase 4.3 owns Preview handoff. See [CI #161](https://github.com/whyuu19/Flutter-Frame/actions/runs/52708156026), [the full roadmap](docs/ROADMAP.md), and [Phase 4 playback design](docs/PHASE4_PLAYBACK_DESIGN.md).
+**Current execution order:** Phase 3 passed its current checkpoint, not final; reopen only for evidence-backed regressions. Phase 4.1 and 4.2a are accepted at their recorded checkpoints. Phase 4.2b has a native MediaCodec decoder implementation; CI #164 passed format/analyze/test and was building Debug at last check, with a follow-up cleanup also being validated. Physical-device validation is pending. The filename-only Preview is still expected because Phase 4.3 owns Preview handoff. See [CI #164](https://github.com/whyuu19/Flutter-Frame/actions/runs/52712599192), [the full roadmap](docs/ROADMAP.md), and [Phase 4 playback design](docs/PHASE4_PLAYBACK_DESIGN.md).
 
 ### Current keyboard responsiveness investigation
 

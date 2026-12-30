@@ -1,7 +1,5 @@
 > Status: Phase 1 restart acceptance and Phase 2's user-reported 7/7 device checklist are confirmed passed. Phase 3 passed its current checkpoint and remains reopenable. Phase 4.1 passed CI/build and device acceptance 23/23. Phase 4.2a passed CI #161 with a partial 19/21 device report. Phase 4.2b now contains a MediaExtractor/MediaCodec decoder reporting actual output PTS, nearest-frame selection, bounded decode work, and cooperative native cancellation; CI and physical-device validation are pending. Preview integration and Play remain disabled until Phase 4.3.
 > Last updated: 2026-12-30
-> Status: Phase 1 restart acceptance and Phase 2's user-reported 7/7 device checklist are confirmed passed. Phase 3 passed its current checkpoint after CI #154, but is not final/permanently closed. Phase 4.1 passed CI/build validation and the user-reported Android checklist 23/23. Phase 4.2 is active: a first Android MediaMetadataRetriever frame-extraction adapter is implemented; its CI and device validation are pending, and exact PTS decoding/Preview playback are not claimed.
-> Last updated: 2026-12-30
 
 ## Overall phase tracker
 
@@ -19,7 +17,7 @@ There are **9 phases in total: Phase 0–Phase 8**. Completion is based on demon
 | 7 | Audio and export pipeline | **Not started** |
 | 8 | Stabilization and performance | **Not started** |
 
-Execution order: Phase 1 and Phase 2 acceptance are confirmed. Phase 3 passed its current checkpoint after CI #154 and remains reopenable for evidence-backed regressions. Phase 4.1 is accepted after CI/build runs #155 and #156 and the user's 23/23 Android checklist. Phase 4.2a's native baseline passed CI #161 including APK builds/uploads. The first device report recorded 19/21 passes; portrait/landscape source media remains untested, and frame-to-request visual verification is deferred because Preview is not yet wired to the provider. PTS-aware decoding and Preview handoff remain later Phase 4 gates.
+Execution order: Phase 1 and Phase 2 acceptance are confirmed. Phase 3 passed its current checkpoint after CI #154 and remains reopenable for evidence-backed regressions. Phase 4.1 is accepted after CI/build runs #155 and #156 and the user's 23/23 Android checklist. Phase 4.2a passed CI #161 with a partial 19/21 device report. Phase 4.2b now has a MediaExtractor/MediaCodec implementation that reports decoder-output PTS and supports bounded nearest-frame extraction plus cooperative cancellation; CI and real-device validation are the current gates. The 4.2a orientation check remains untested, and UI frame correspondence remains deferred until Phase 4.3 Preview handoff.
 
 ## Product north star
 - **Workspace/UX:** CapCut-inspired mobile editing workflow.
@@ -222,7 +220,7 @@ Still pending:
 All timeline edits must continue to mutate the shared project model. Placeholder starter clips remain editing fixtures only, not imported media.
 
 ## Phase 4 — Playback and frame scheduling
-**Status: ACTIVE — 4.1 ACCEPTED; 4.2a baseline CI passed, physical-device validation partial (19/21).** AbsentMotion's architecture study and the Flutter-Frame source audit are recorded in [docs/PHASE4_PLAYBACK_DESIGN.md](PHASE4_PLAYBACK_DESIGN.md). Phase 3 passed the current checkpoint, not final; it remains reopenable if later playback integration exposes an editing regression.
+**Status: ACTIVE — 4.1 and 4.2a baseline accepted at their recorded gates; 4.2b MediaCodec implementation awaiting CI and physical-device validation.** AbsentMotion's architecture study and the Flutter-Frame source audit are recorded in [docs/PHASE4_PLAYBACK_DESIGN.md](PHASE4_PLAYBACK_DESIGN.md). Phase 3 passed the current checkpoint, not final; it remains reopenable if later playback integration exposes an editing regression.
 
 ### AbsentMotion study — architecture findings (2026-12-30)
 - `PlaybackLoop` in shared Compose editor code uses monotonic frame callbacks and an anchored start frame/time/FPS/speed model, with optional audio-position sync. It derives position instead of accumulating rounded frame durations.
@@ -275,16 +273,17 @@ Implemented:
 - **Portrait/landscape coverage — NOT TESTED:** this is not a project-creation mode selector. It means validating separately imported portrait-source and landscape-source video files. The user had not tested both orientations yet; keep this open until suitable source clips are exercised.
 - **Different request positions produce visually corresponding frames — DEFERRED / NOT OBSERVABLE IN CURRENT UI:** the current editor Preview is not connected to `AndroidFrameProvider`; it displays media identity/name rather than the decoded frame. This is expected before Phase 4.3 playback-to-Preview integration. The provider returns JPEG bytes to its caller, but the current UI does not present them. A frame diagnostic/test harness or Phase 4.3 Preview handoff is needed to verify requested-time correspondence visually.
 - The user marked frame extraction and byte readability as passed. Treat those as device-verified only to the extent they were observed through a separate diagnostic/log/test path; seeing only the imported filename in Preview is not evidence that a decoded frame was displayed.
-- These two gaps are not recorded as decoder defects. 4.2a remains partially device-validated, not fully accepted. CI/build and real-device extraction tests are pending.
+- These two gaps are not recorded as decoder defects. 4.2a remains partially device-validated (19/21 reported checks), not fully device-accepted; CI #161 passed all build and test steps.
 
 #### 4.2b — MediaExtractor/MediaCodec PTS-aware extraction
 - Added `tool/android/MediaCodecFrameDecoder.kt`: select the video track, seek to the previous sync sample, decode forward with MediaCodec, and choose the closest actual output PTS before/after the requested source time.
 - Return the selected `BufferInfo.presentationTimeUs` as the frame PTS; `timestampIsExact=true` means the PTS is an actual decoder timestamp, not that every requested microsecond is a present frame.
-- Convert flexible YUV_420_888 output into a bounded JPEG, preserve source rotation metadata, and return a controlled error when the decoder cannot expose supported image output. Do not silently fall back to approximate retriever timestamps.
+- Convert flexible YUV_420_888 output into a bounded JPEG only for the selected nearest-PTS candidate, preserve source rotation metadata, and return a controlled error when the decoder cannot expose supported image output. Do not silently fall back to approximate retriever timestamps.
+- Use the extractor-provided `MediaFormat` CSD automatically at codec start; queue ordinary compressed samples without extra key-frame or codec-config flags.
 - Bound decode wall time (15 seconds), decoded output count (1,200), and queued work (8). Add request-ID cooperative cancellation from Dart through the native bridge.
 - Add Dart tests for PTS values, rotation, and in-flight cancellation.
 
-**Validation pending:** CI and physical-device decoder checks are required before 4.2b acceptance. Use real imported clips to verify multiple requested positions, portrait/landscape orientation, codec support, cancellation, resource stability, and repeated session cleanup. The filename-only Preview remains expected because Phase 4.3 owns Preview presentation.
+**Validation pending:** CI format/analyze/test have passed on #164 and Debug APK packaging was in progress at the last check; this follow-up triggers another workflow run. Physical-device decoder checks are required before 4.2b acceptance. Use real imported clips to verify multiple requested positions, portrait/landscape orientation, codec support, cancellation, resource stability, and repeated session cleanup. The filename-only Preview remains expected because Phase 4.3 owns Preview presentation.
 
 ### 4.3 — playback and Preview integration
 - Drive editor frame state from PlaybackScheduler, not independent widget timers.
