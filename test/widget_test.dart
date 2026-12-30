@@ -891,7 +891,7 @@ void main() {
         find.byKey(const ValueKey('timeline-track-scroll-video-track')),
       );
       expect(mainVideoRow.top, lessThan(audioRow.top));
-      expect(mainVideoRow.height, closeTo(78, 0.1));
+      expect(mainVideoRow.height, closeTo(47, 0.1));
       expect(audioRow.height, closeTo(33, 0.1));
       final separator = tester.getRect(
         find.byKey(const ValueKey('timeline-primary-video-separator')),
@@ -1148,6 +1148,92 @@ void main() {
     expect(int.parse(zoomLabel.data!.replaceAll('%', '')), greaterThan(400));
     expect(find.byKey(const ValueKey('timeline-frame-tick-1')), findsOneWidget);
     expect(find.byKey(const ValueKey('timeline-frame-tick-2')), findsOneWidget);
+    final hairlineTick = tester.widget<Container>(
+      find.byKey(const ValueKey('timeline-frame-tick-2')),
+    );
+    expect(hairlineTick.constraints?.maxWidth, isNull);
+    expect(hairlineTick.width, 0.5);
+    expect(hairlineTick.color, Colors.white);
+  });
+
+
+  testWidgets('long press moves a clip into another compatible category lane',
+      (tester) async {
+    final repository = _MemoryProjectStore();
+    const project = EditorProject(
+      id: 'vertical-lane-drag',
+      name: 'Vertical lane drag',
+      width: 1920,
+      height: 1080,
+      frameRateNumerator: 30,
+      durationFrames: 300,
+      tracks: [
+        TimelineTrack(
+          id: 'text-lane-a',
+          name: 'Text 1',
+          kind: TrackKind.text,
+          clips: [
+            TimelineClip(
+              id: 'moving-text',
+              startFrame: 0,
+              durationFrames: 30,
+              text: 'Move me',
+            ),
+          ],
+        ),
+        TimelineTrack(
+          id: 'text-lane-b',
+          name: 'Text 2',
+          kind: TrackKind.text,
+          clips: [
+            TimelineClip(
+              id: 'existing-text',
+              startFrame: 60,
+              durationFrames: 30,
+              text: 'Stay here',
+            ),
+          ],
+        ),
+      ],
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: EditorScreen(
+          repository: repository,
+          initialProject: project,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final clip = find.byKey(const ValueKey('timeline-clip-moving-text'));
+    final start = tester.getRect(clip).center;
+    final gesture = await tester.startGesture(start);
+    await tester.pump(kLongPressTimeout + const Duration(milliseconds: 80));
+    await gesture.moveBy(const Offset(0, 35));
+    await tester.pump();
+    await gesture.up();
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 800));
+
+    final saved = await repository.load(project.id);
+    expect(saved, isNotNull);
+    final movedTrack = saved!.tracks.firstWhere(
+      (track) => track.clips.any((item) => item.id == 'moving-text'),
+    );
+    expect(movedTrack.id, 'text-lane-b');
+    expect(movedTrack.clips, hasLength(2));
+    final moved = movedTrack.clips.firstWhere(
+      (item) => item.id == 'moving-text',
+    );
+    final neighbour = movedTrack.clips.firstWhere(
+      (item) => item.id == 'existing-text',
+    );
+    expect(
+      moved.startFrame < neighbour.endFrame &&
+          moved.endFrame > neighbour.startFrame,
+      isFalse,
+    );
   });
 
   testWidgets('timeline supports pinch zoom in and out', (tester) async {
@@ -1432,6 +1518,69 @@ void main() {
       );
     },
   );
+
+
+  testWidgets('Preview magnet snaps an object to the canvas centre',
+      (tester) async {
+    const project = EditorProject(
+      id: 'preview-centre-magnet',
+      name: 'Preview centre magnet',
+      width: 1920,
+      height: 1080,
+      frameRateNumerator: 30,
+      durationFrames: 300,
+      tracks: [
+        TimelineTrack(
+          id: 'center-text-track',
+          name: 'Text',
+          kind: TrackKind.text,
+          clips: [
+            TimelineClip(
+              id: 'center-text-clip',
+              startFrame: 0,
+              durationFrames: 240,
+              text: 'Center me',
+              transform: TransformData(x: 18, y: 0),
+            ),
+          ],
+        ),
+      ],
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: EditorScreen(
+          repository: _MemoryProjectStore(),
+          initialProject: project,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final object = find.byKey(
+      const ValueKey('preview-object-interaction-center-text-clip'),
+    );
+    final gesture = await tester.startGesture(tester.getRect(object).center);
+    await gesture.moveBy(const Offset(-13, 0));
+    await tester.pump();
+
+    expect(
+      find.byKey(const ValueKey('preview-center-snap-indicator')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('preview-guide-overlay')),
+      findsOneWidget,
+    );
+
+    await gesture.moveBy(const Offset(-20, 0));
+    await tester.pump();
+    expect(
+      find.byKey(const ValueKey('preview-center-snap-indicator')),
+      findsNothing,
+    );
+    await gesture.up();
+    await tester.pumpAndSettle();
+  });
 
   testWidgets(
     'an inactive text clip is not rendered at an earlier playhead position',
