@@ -759,21 +759,22 @@ class _EditorScreenState extends State<EditorScreen> {
 
   void _startTransformHandleDrag(DragStartDetails details) {
     final clip = _findClip(_selectedTrackId, _selectedClipId);
+    if (clip == null) return;
+
     final objectContext = _previewSelectedObjectKey.currentContext;
-    final objectRenderBox = objectContext?.findRenderObject();
-    if (clip == null ||
-        objectRenderBox is! RenderBox ||
-        !objectRenderBox.hasSize) {
-      return;
+    final objectRenderObject = objectContext?.findRenderObject();
+    var radialVector = const Offset(72, 52);
+    if (objectRenderObject is RenderBox && objectRenderObject.hasSize) {
+      final objectCenter = objectRenderObject.localToGlobal(
+        objectRenderObject.size.center(Offset.zero),
+      );
+      final measuredVector = details.globalPosition - objectCenter;
+      if (measuredVector.distance >= 12) {
+        radialVector = measuredVector;
+      }
     }
 
-    final objectCenter = objectRenderBox.localToGlobal(
-      objectRenderBox.size.center(Offset.zero),
-    );
-    final radialVector = details.globalPosition - objectCenter;
     final radialDistance = radialVector.distance;
-    if (radialDistance < 1) return;
-
     setState(() {
       _activeTool = 'Transform';
       _previewPanMode = false;
