@@ -207,9 +207,9 @@ void main() {
     final selectedObject =
         tester.getRect(find.byKey(const ValueKey('preview-selected-object')));
     expect(previewCanvas.contains(transformControl.center), isTrue);
-    expect(transformControl.width, lessThan(18));
-    expect(transformControl.left, greaterThanOrEqualTo(selectedObject.right));
-    expect(transformControl.top, greaterThanOrEqualTo(selectedObject.bottom));
+    expect(transformControl.width, lessThan(16));
+    expect(transformControl.right, greaterThan(selectedObject.right));
+    expect(transformControl.bottom, greaterThan(selectedObject.bottom));
     final transformHandle =
         find.byKey(const ValueKey('preview-transform-handle-hitbox'));
     await tester.tap(transformHandle);

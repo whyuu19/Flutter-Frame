@@ -1825,8 +1825,8 @@ class _EditorScreenState extends State<EditorScreen> {
                                           ),
                                           if (selectedClip != null)
                                             Positioned(
-                                              right: -24,
-                                              bottom: -24,
+                                              right: -8,
+                                              bottom: -8,
                                               child: Tooltip(
                                                 message:
                                                     'Tap to activate Transform • Drag to move object',
@@ -1847,15 +1847,15 @@ class _EditorScreenState extends State<EditorScreen> {
                                                   onPanCancel:
                                                       _finishTransformHandleDrag,
                                                   child: SizedBox(
-                                                    width: 24,
-                                                    height: 24,
+                                                    width: 20,
+                                                    height: 20,
                                                     child: Center(
                                                       child: Container(
                                                         key: const ValueKey(
                                                           'preview-unified-transform-control',
                                                         ),
-                                                        width: 16,
-                                                        height: 16,
+                                                        width: 14,
+                                                        height: 14,
                                                         decoration:
                                                             BoxDecoration(
                                                           color: Colors.black
