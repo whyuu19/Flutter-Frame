@@ -522,15 +522,19 @@ Phase 8 Stabilization
 - [ ] Verify category navigation, track grouping, clip selection, Split/Delete/Undo/Redo, horizontal clip movement and trimming on Xiaomi 12 before accepting Phase 3.
 
 
-## Phase 3 — Stacked category lanes and primary-video base (2026-12-30)
+## Phase 3 — Main-video-first Timeline with compact category lanes (2026-12-31)
 
-- [ ] Timeline overview orders overlay and generated layers above the dedicated primary-video lane at the very bottom.
-- [ ] Focused category views keep the primary-video base at the bottom for timing context.
-- [ ] Preview paints primary video first, then overlay media, adjustments, effects/shapes and text; composition order is independent of track insertion order.
+- [ ] Timeline overview places the dedicated Main Video row at the **top**.
+- [ ] Focused category views place Main Video at the **top**, followed by only the selected category's lanes.
+- [ ] A visible divider separates the Main Video row from all category lanes.
+- [ ] Category lane height is 33px (half the former 66px); the Main Video row stays 78px.
+- [ ] Vertical clip-to-lane drag uses the compact 33px lane extent and continues to target only another lane in the same category.
+- [ ] Preview composition remains separate from Timeline row order: paint Main Video first, then overlay media, adjustments, effects/shapes and text, so Main Video remains the bottom/background visual layer.
 - [ ] Adding Text, Captions, Effects, Filters, Audio, Overlay or media reuses the first lane with a free time interval; only clips that overlap require another lane.
-- [ ] Long-press vertical movement sends a clip to another line in the same category. Horizontal movement remains timeline-time movement; cross-category transfer is not allowed.
-- [ ] Reparenting between lines preserves clip transform and source/time metadata. Primary video remains on its dedicated base lane.
+- [ ] Reparenting between lines preserves clip transform and source/time metadata. Main Video remains on its dedicated, non-reparentable row.
 - [ ] Still-image clips can extend beyond nominal asset duration; source-timed video/audio remain constrained by their source duration.
 - [ ] Main-video transitions are separate persisted objects between adjacent main-video clips, displayed as tokens and distinguished from clip animations.
-- [ ] Lane rows provide more vertical breathing room. Space below the transport is reduced without changing keyframe placement or ruler major/minor markers.
-- [ ] Verify overlapping/non-overlapping clips, lane movement, no Preview transform jumps, image stretching, transitions, undo/redo and Xiaomi 12 layout before Phase 3 acceptance.
+- [ ] Preserve keyframe placement and ruler major/minor tick calculations; reduce lane height without changing either.
+- [ ] Verify row order, divider, compact lane geometry, overlapping/non-overlapping clips, lane movement, no Preview transform jumps, image stretching, transitions, undo/redo and Xiaomi 12 layout before Phase 3 acceptance.
+
+- **2026-12-31 — User correction:** Main Video is topmost in the Timeline but remains the bottom layer in Preview. Category lanes are reduced from 66px to 33px, Main Video remains 78px, a divider separates the two regions, and vertical drag calculations are updated to match the new category-lane height. This supersedes earlier wording that placed Main Video at the bottom of the Timeline.
