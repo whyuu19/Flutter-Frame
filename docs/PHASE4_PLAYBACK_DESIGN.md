@@ -183,7 +183,7 @@ Next engineering gate:
 ### 4.4 — Prefetch, memory, and observability
 
 **First bounded handoff/cache slice implemented; not yet a completed playback pipeline.**
-- `FrameDecodeQueue` is the Dart-side admission boundary for platform decoding. It allows one active decode and two pending requests, coalesces cancelled/superseded requests by clip stream, cancels work dropped by capacity pressure, and prioritizes visible-frame requests ahead of any future directional-prefetch request.
+- `FrameDecodeQueue` is the Dart-side admission boundary for platform decoding. It allows one active decode and up to eight pending requests in the Preview controller, coalesces cancelled/superseded requests by clip stream, cancels work dropped by capacity pressure, and prioritizes visible-frame requests ahead of any future directional-prefetch request.
 - `PreviewFrameController` now routes random-access seek/scrub work through the queue. Its retained-frame map is LRU ordered and bounded by a configurable estimated-byte budget (32 MiB by default, based on the current provider's maximum 1280×1280 output estimate). Evicted frames are disposed immediately.
 - Diagnostics include queue active/pending/peak depth, started/completed/replaced/capacity-dropped/cancelled-before-start counts, bounded decode-latency samples, current/peak resident-frame estimates, and eviction counts.
 - Automated tests exercise serialized execution, prioritization under bounded capacity, cancellation/coalescing, disposal, stale result disposal, retained-frame lifetime, and memory-budget eviction.
@@ -227,4 +227,4 @@ Next engineering gate:
 
 
 - **2026-12-30 — Phase 4.4 device regression:** user-reported 22/22 checks passed for editor startup/integration, Timeline/Preview, editor interactions, lifecycle, and locked Play-state regression. This does not validate continuous playback.
-- **2026-12-30 — Bounded decode pipeline first slice:** added a serial Dart admission queue (one active + two pending), per-clip cancellation/coalescing, visible-frame priority, bounded LRU frame retention (32 MiB default), and queue/memory diagnostics with automated tests. Persistent native decode sessions, measured directional prefetch, sustained Preview presentation, and device playback acceptance remain blocked.
+- **2026-12-30 — Bounded decode pipeline first slice:** added a serial Dart admission queue (one active + up to eight pending in the Preview controller), per-clip cancellation/coalescing, visible-frame priority, bounded LRU frame retention (32 MiB default), and queue/memory diagnostics with automated tests. Persistent native decode sessions, measured directional prefetch, sustained Preview presentation, and device playback acceptance remain blocked.
