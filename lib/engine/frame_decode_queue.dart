@@ -94,6 +94,11 @@ class FrameDecodeQueue {
       _discard(work);
       return false;
     }
+    if (maxPendingRequests == 0) {
+      _capacityDroppedCount++;
+      _discard(work);
+      return false;
+    }
 
     final existingIndex = _pending.indexWhere(
       (item) => item.ticket.request.streamId == ticket.request.streamId,
@@ -115,13 +120,6 @@ class FrameDecodeQueue {
       _pending.removeAt(lowestPriorityIndex);
       _capacityDroppedCount++;
       _discard(lowestPriority);
-    }
-
-    if (maxPendingRequests == 0) {
-      _capacityDroppedCount++;
-      _discard(work);
-      _pump();
-      return false;
     }
 
     _pending.add(work);
