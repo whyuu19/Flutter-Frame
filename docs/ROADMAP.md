@@ -505,3 +505,11 @@ Phase 8 Stabilization
 - [ ] Move the selected object with one finger; resize and rotate it with two fingers.
 - [ ] Keep the transform marker compact without shrinking its touch target.
 - [ ] Verify object selection and gestures on the Xiaomi 12 before acceptance.
+
+
+## Phase 3 — Independent clip layers and timeline handles (2026-12-30)
+
+- [ ] Vertical long-press on one split clip moves only that clip into an adjacent track, preserving its sibling and timing.
+- [ ] New layer is available as an explicit action for selected visual clips.
+- [ ] Retain one visible timeline track-order handle; remove the duplicate grip from the track-name gutter and avoid whole-lane reorder gesture conflicts.
+- [ ] Verify undo/redo, horizontal movement, and vertical track reorder on Xiaomi 12 before acceptance.
