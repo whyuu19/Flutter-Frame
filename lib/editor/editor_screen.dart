@@ -12,6 +12,8 @@ import '../data/project_repository.dart';
 import '../domain/project_model.dart';
 import '../domain/timeline_editing.dart';
 import '../engine/android_frame_provider.dart';
+import '../engine/playback_frame_driver.dart';
+import '../engine/playback_scheduler.dart';
 import '../engine/preview_frame_controller.dart';
 import '../widgets/project_name_dialog.dart';
 
@@ -35,7 +37,8 @@ class EditorScreen extends StatefulWidget {
   State<EditorScreen> createState() => _EditorScreenState();
 }
 
-class _EditorScreenState extends State<EditorScreen> {
+class _EditorScreenState extends State<EditorScreen>
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   late ProjectStore _repository;
   late EditorProject _project;
   bool _storageReady = false;
@@ -78,6 +81,13 @@ class _EditorScreenState extends State<EditorScreen> {
   final Map<String, AndroidFrameSource> _previewFrameSources = {};
   late final PreviewFrameController _previewFrameController;
   bool _previewSyncScheduled = false;
+  late final Ticker _playbackTicker;
+  PlaybackFrameDriver? _playbackFrameDriver;
+  bool _isPlaying = false;
+
+  // Keep transport locked until continuous decoder/Preview synchronization
+  // has passed target-device acceptance. The engine driver is wired below.
+  bool _playbackControlsEnabled = false;
   final List<EditorProject> _undoStack = [];
   final List<EditorProject> _redoStack = [];
   EditorProject? _dragBefore;
@@ -171,12 +181,14 @@ class _EditorScreenState extends State<EditorScreen> {
 
   bool _handleTimelineScroll(ScrollNotification notification) {
     if (notification.metrics.axis == Axis.horizontal) {
+      if (!_syncingTimelineScroll) _pausePlayback();
       _syncTimelineScroll(notification.metrics.pixels);
     }
     return false;
   }
 
   void _scrollTimelineToFrame(int frame) {
+    _pausePlayback();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final target = frame.clamp(0, _durationFrames) /
@@ -187,6 +199,7 @@ class _EditorScreenState extends State<EditorScreen> {
   }
 
   void _changeTimelineZoom(double zoom) {
+    _pausePlayback();
     final frameAtCenter = _safePlayhead;
     setState(() => _timelineZoom = zoom.clamp(0.5, _maxTimelineZoom).toDouble());
     _scrollTimelineToFrame(frameAtCenter);
@@ -214,6 +227,13 @@ class _EditorScreenState extends State<EditorScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _playbackTicker = createTicker((_) {
+      final driver = _playbackFrameDriver;
+      if (driver == null || !driver.onVsync()) {
+        _playbackTicker.stop();
+      }
+    });
     _project = widget.initialProject ??
         _starterProject(
           id: 'project_' + DateTime.now().microsecondsSinceEpoch.toString(),
@@ -345,6 +365,7 @@ class _EditorScreenState extends State<EditorScreen> {
 
   void _applyEdit(EditorProject next) {
     if (next.encode() == _project.encode()) return;
+    _pausePlayback();
     _undoStack.add(_project);
     if (_undoStack.length > 100) _undoStack.removeAt(0);
     _redoStack.clear();
@@ -354,6 +375,7 @@ class _EditorScreenState extends State<EditorScreen> {
 
   void _undo() {
     if (_undoStack.isEmpty) return;
+    _pausePlayback();
     final previous = _undoStack.removeLast();
     _redoStack.add(_project);
     setState(() {
@@ -365,6 +387,7 @@ class _EditorScreenState extends State<EditorScreen> {
 
   void _redo() {
     if (_redoStack.isEmpty) return;
+    _pausePlayback();
     final next = _redoStack.removeLast();
     _undoStack.add(_project);
     setState(() {
@@ -421,6 +444,7 @@ class _EditorScreenState extends State<EditorScreen> {
   }
 
   Future<void> _newProject() async {
+    _pausePlayback();
     final name = await showProjectNameDialog(
       context: context,
       title: 'New composition',
@@ -444,6 +468,7 @@ class _EditorScreenState extends State<EditorScreen> {
 
   Future<void> _openProject() async {
     if (!_storageReady || _storageBusy) return;
+    _pausePlayback();
     setState(() => _storageBusy = true);
     try {
       final ids = await _repository.listProjectIds();
@@ -516,6 +541,7 @@ class _EditorScreenState extends State<EditorScreen> {
   }
 
   void _onTimelinePointerDown(PointerDownEvent event) {
+    _pausePlayback();
     _timelinePointers[event.pointer] = event.localPosition;
     if (_timelinePointers.length != 2) return;
 
@@ -1607,6 +1633,59 @@ class _EditorScreenState extends State<EditorScreen> {
     );
   }
 
+  void _togglePlayback() {
+    final current = _playbackFrameDriver;
+    if (current?.isRunning == true) {
+      _pausePlayback();
+      return;
+    }
+
+    current?.dispose();
+    final scheduler = PlaybackScheduler(
+      clock: StopwatchMonotonicClock(),
+      frameRateNumerator: _project.frameRateNumerator,
+      frameRateDenominator: _project.frameRateDenominator,
+      durationFrames: _durationFrames,
+      initialFrame: _safePlayhead,
+    );
+    final driver = PlaybackFrameDriver(
+      scheduler: scheduler,
+      onFrame: _onPlaybackSnapshot,
+    );
+    _playbackFrameDriver = driver;
+    driver.play();
+    if (driver.isRunning && !_playbackTicker.isActive) {
+      _playbackTicker.start();
+    }
+  }
+
+  void _pausePlayback() {
+    if (_playbackTicker.isActive) _playbackTicker.stop();
+    _playbackFrameDriver?.pause();
+  }
+
+  void _onPlaybackSnapshot(PlaybackSnapshot snapshot) {
+    if (!mounted) return;
+    final frame = snapshot.frame.clamp(0, _durationFrames).toInt();
+    if (frame != _safePlayhead) {
+      final target = frame / _durationFrames * _timelineScaleWidth;
+      _syncTimelineScroll(target);
+    }
+    if (_isPlaying != snapshot.isPlaying) {
+      setState(() => _isPlaying = snapshot.isPlaying);
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.detached) {
+      _pausePlayback();
+    }
+  }
+
   void _onPreviewFramesChanged() {
     if (!mounted) return;
     debugPrint(
@@ -1824,6 +1903,10 @@ class _EditorScreenState extends State<EditorScreen> {
   }
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    if (_playbackTicker.isActive) _playbackTicker.stop();
+    _playbackFrameDriver?.dispose();
+    _playbackTicker.dispose();
     _previewFrameController.removeListener(_onPreviewFramesChanged);
     _previewFrameController.dispose();
     _autosaveTimer?.cancel();
@@ -2499,15 +2582,22 @@ class _EditorScreenState extends State<EditorScreen> {
                   ),
                   IconButton.filled(
                     key: const ValueKey('transport-play'),
-                    tooltip: 'Playback not implemented',
+                    tooltip: _playbackControlsEnabled
+                        ? (_isPlaying ? 'Pause playback' : 'Play')
+                        : 'Playback pending decoder validation',
                     visualDensity: VisualDensity.compact,
                     padding: EdgeInsets.zero,
                     constraints: const BoxConstraints.tightFor(
                       width: 40,
                       height: 40,
                     ),
-                    onPressed: null,
-                    icon: const Icon(Icons.play_arrow_rounded),
+                    onPressed:
+                        _playbackControlsEnabled ? _togglePlayback : null,
+                    icon: Icon(
+                      _isPlaying
+                          ? Icons.pause_rounded
+                          : Icons.play_arrow_rounded,
+                    ),
                   ),
                   IconButton(
                     key: const ValueKey('transport-go-to-end'),
