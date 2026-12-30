@@ -179,7 +179,9 @@ class FrameDecodeQueue {
     while (_pending.isNotEmpty) {
       _pending.sort((left, right) {
         final priority = left.priority.index.compareTo(right.priority.index);
-        return priority != 0 ? priority : left.sequence.compareTo(right.sequence);
+        return priority != 0
+            ? priority
+            : left.sequence.compareTo(right.sequence);
       });
       final work = _pending.removeAt(0);
       work.removeCancellationListener?.call();
