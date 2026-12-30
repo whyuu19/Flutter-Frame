@@ -744,8 +744,11 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    final handle = find.byKey(
-      const ValueKey('track-reorder-handle-project_track_text'),
+    final handle = find.byWidgetPredicate(
+      (widget) => widget.key is ValueKey<String> &&
+          (widget.key! as ValueKey<String>).value.startsWith(
+            'track-reorder-handle-',
+          ),
     );
     final gesture = await tester.startGesture(tester.getCenter(handle));
     await tester.pump(const Duration(milliseconds: 650));
@@ -1129,7 +1132,7 @@ void main() {
               TimelineClip(
                 id: 'active-image-clip',
                 startFrame: 0,
-                durationFrames: 300,
+                durationFrames: 150,
                 assetId: 'active-image',
               ),
             ],
