@@ -169,6 +169,17 @@ Remaining work:
 - Add a monotonic frame callback driver that ticks `PlaybackScheduler`; only then connect Play/Pause and sustained frame updates.
 - Device-validate orientation, source-frame correspondence, rapid seeks, background/foreground, repeated editor lifecycle, unsupported/missing files, and memory cleanup.
 
+### Continuous frame-clock driver — first implementation slice
+
+**Implemented; CI #200 pending.** `lib/engine/playback_frame_driver.dart` wraps the deterministic `PlaybackScheduler` and accepts one `onVsync()` call per display callback. It samples the monotonic clock rather than accumulating frame deltas, emits only when the frame/status/generation changes, and stops requesting callbacks when the scheduler reaches an end boundary or pauses. The editor owns the Flutter `Ticker`, maps published snapshots to the fixed-center playhead and synchronized ruler/track offsets, and pauses on manual timeline scrolling, timeline edits, or app deactivation. The `PlaybackFrameDriver` unit tests cover irregular callback cadence, rational 30000/1001 FPS, pause/resume, boundary stop, seek, speed changes, restart, and disposal. A widget regression asserts that the Play button remains disabled.
+
+**Important limitation:** the driver currently provides a deterministic frame clock and timeline synchronization only. The connected MediaCodec service remains random-access: every preview target is a timestamped decode request, not a sustained surface/decoder playback stream. Rapidly requesting every frame could cancel work before it completes or overload the one-shot decode path. Therefore Editor Play remains intentionally locked; do not treat the presence of a Ticker or a passing scheduler test as proof of continuous video playback.
+
+Next engineering gate:
+- Complete CI #200 format, analysis, tests, and Debug/Profile APK packaging.
+- Measure and bound the decode-request handoff under consecutive target frames; avoid an unbounded queue and preserve latest-wins stale-result rejection.
+- Only after sustained decode/presentation is demonstrated should a Debug-only device playback experiment be exposed. Then complete target-device playback acceptance before unlocking normal Play/Pause.
+
 ### 4.4 — Prefetch, memory, and observability
 - Add a small bounded directional prefetch policy only after measured decode latency is known.
 - Bound decoder count, pending requests, decoded frames, and byte budget; evict/release explicitly.
