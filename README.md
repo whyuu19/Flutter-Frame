@@ -343,3 +343,5 @@ Flutter-Frame uses an independently implemented, CapCut-inspired corner control.
 
 
 - **2026-12-31 — Phase 7 initial foundation summit (single commit):** audited canonical project/timebase, typed effects, media metadata, and Android playback/rendering boundaries. Added validated export profiles, rational-FPS timestamp/duration calculations, clip-local audio gain/mute/fade semantics, bounded deterministic PCM mixing, and export plan/cancellation contracts with tests. Phase 7 remains ACTIVE, not complete: project-schema persistence, Android audio decode/resampling, Preview audio sync, native scene rendering, MediaCodec/AAC encoding, MP4 muxing, export UI, output validation, and device acceptance remain pending. See docs/PHASE7_AUDIO_EXPORT_DESIGN.md.
+
+- **2026-12-31 — Phase 7 CI correction:** CI #390 identified an off-by-one fade-out envelope and exact Float32 test comparisons. The fade envelope was corrected so the final requested fade frame/sample reaches zero, and PCM regression assertions now use a small floating-point tolerance. This records a correctness fix only; it does not expand production audio/export integration.

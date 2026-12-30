@@ -100,7 +100,7 @@ class AudioClipMixSettings {
       if (remaining <= fadeOutFrames) {
         final fade = fadeOutFrames == 1
             ? 0.0
-            : (remaining - 1) / (fadeOutFrames - 1);
+            : (remaining - 1) / fadeOutFrames;
         if (fade < envelope) envelope = fade;
       }
     }
@@ -158,7 +158,7 @@ class AudioPcmMixer {
           if (remaining <= segment.fadeOutSamples) {
             envelope *= segment.fadeOutSamples == 1
                 ? 0.0
-                : (remaining - 1) / (segment.fadeOutSamples - 1);
+                : (remaining - 1) / segment.fadeOutSamples;
           }
         }
         for (var channel = 0; channel < channels; channel++) {

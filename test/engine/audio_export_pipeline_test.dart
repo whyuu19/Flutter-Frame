@@ -50,7 +50,9 @@ void main() {
           samples: Float32List.fromList([0.6, -0.8])),
       ],
     );
-    expect(mixed.toList(), [0.7, 0.8, -1.0]);
+    expect(mixed[0], closeTo(0.7, 1e-6));
+    expect(mixed[1], closeTo(0.8, 1e-6));
+    expect(mixed[2], closeTo(-1.0, 1e-6));
     final faded = mixer.mix(
       channels: 1, outputSampleCount: 3,
       segments: [PcmAudioSegment(startSample: 0,

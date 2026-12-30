@@ -52,3 +52,6 @@ The PCM mixer accepts already-decoded PCM. It is not a decoder or streaming nati
 - P7.9: automated regression plus physical-device acceptance.
 
 No production export or full Phase 7 completion is claimed by this foundation commit.
+
+
+CI correction note: workflow run #390 exposed an incorrect fade-out envelope at the beginning of the fade window and exact-equality assertions against Float32 PCM. Fade-out now spans the requested number of samples/frames down to zero on the final one; PCM assertions use a small numeric tolerance.

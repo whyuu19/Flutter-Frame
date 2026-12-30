@@ -958,3 +958,5 @@ The subphase plan, implementation inventory, non-goals, engineering constraints,
 Initial one-commit implementation: validated export profiles; rational frame timestamp/duration clock; clip-local audio gain/mute/fade evaluation; bounded interleaved PCM mixer with deterministic summing and peak clamping; export plan and cancellation contracts; automated regression tests.
 
 Not yet implemented: persisted audio settings/project migration, Android audio decoding/resampling, Preview audio synchronization, native scene/effect rendering integration, MediaCodec/AAC encoding, MP4 muxing, export UI, output validation, and real-device acceptance. Physical-device testing is deferred to P7.9; CI/unit/build verification remains required during implementation.
+
+- **2026-12-31 — Phase 7 CI correction:** CI run #390 failed only in two new Phase 7 tests: fade-out gain at the first frame of the fade window, and exact equality against Float32 PCM output. Corrected the fade envelope and changed PCM assertions to tolerance-based checks. Android export/device acceptance remains pending.
