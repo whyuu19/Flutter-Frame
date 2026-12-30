@@ -31,7 +31,8 @@ class PlaybackSpeed {
     if (numerator == 0 || denominator <= 0) {
       throw ArgumentError('Playback speed must be non-zero with a positive denominator.');
     }
-    return PlaybackSpeed._(numerator, denominator);
+    final divisor = _greatestCommonDivisor(numerator.abs(), denominator);
+    return PlaybackSpeed._(numerator ~/ divisor, denominator ~/ divisor);
   }
 
   static const normal = PlaybackSpeed._(1, 1);
@@ -45,7 +46,8 @@ class PlaybackSpeed {
   @override
   bool operator ==(Object other) =>
       other is PlaybackSpeed &&
-      numerator * other.denominator == other.numerator * denominator;
+      numerator == other.numerator &&
+      denominator == other.denominator;
 
   @override
   int get hashCode => Object.hash(numerator, denominator);
@@ -242,4 +244,15 @@ class PlaybackScheduler {
   }
 
   void _notify() => onChanged?.call(snapshot);
+}
+
+int _greatestCommonDivisor(int a, int b) {
+  var left = a;
+  var right = b;
+  while (right != 0) {
+    final remainder = left % right;
+    left = right;
+    right = remainder;
+  }
+  return left;
 }
