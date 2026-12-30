@@ -669,7 +669,7 @@ class _EditorScreenState extends State<EditorScreen>
     _timelineReorderBefore = null;
     _timelineReorderIndex = -1;
     _timelineReorderDistance = 0;
-    if (!changed || before == null) return;
+    if (!changed) return;
 
     _undoStack.add(before);
     if (_undoStack.length > 100) _undoStack.removeAt(0);
