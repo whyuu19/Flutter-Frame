@@ -1,5 +1,5 @@
 > Status: Phase 1 restart acceptance and Phase 2's user-reported 7/7 device checklist are confirmed passed. Phase 3 passed its current checkpoint and remains reopenable. Phase 4.1 passed CI/build and device acceptance 23/23. Phase 4.2b is accepted: user-reported Android validation 19/20 with no bug notes and CI #165 green; optional VFR coverage remains pending, not failed. Phase 4.3 seek/scrub Preview integration is **accepted for this checkpoint: 25/25 device checks passed, 0 failed, 0 untested**. Continuous playback remains deferred.
-> Last updated: 2026-12-30/
+> Last updated: 2026-12-30
 
 ## Overall phase tracker
 
