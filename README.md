@@ -84,6 +84,9 @@ The architecture is the foundation underneath the experience:
 
 ## Direction-change log
 
+- **2026-12-30 — Direct Preview manipulation:** all active media/text/shape clips in the Preview can be hit-tested even when they are not selected in the timeline. Touch selects the exact object and routes one-finger movement and two-finger scale/rotation to that clip. The visible transform marker is smaller while preserving its larger touch target. This remains under Phase 3 device acceptance until tested on Xiaomi 12.
+
+
 - **2026-12-30 — Home and project setup UX:** correct the home hero headline; project creation now collects name, canvas preset (landscape, portrait, square, HD, or 4K), and frame rate (24/25/30/50/60 FPS). Replace the stock editor overflow popup with a custom project action sheet. Media import uses the Android system document picker and app-private copies; `file_picker` v13 returns a list and multi-select is enabled by default, so broad all-files permission is not requested. Direct Preview manipulation and split-clip lane separation remain part of the same open Phase 3 UX repair checkpoint.
 
 
