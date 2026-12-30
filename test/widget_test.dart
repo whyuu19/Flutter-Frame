@@ -197,6 +197,16 @@ void main() {
       find.byKey(const ValueKey('preview-unified-transform-control')),
       findsOneWidget,
     );
+    final previewControlBar =
+        tester.getRect(find.byKey(const ValueKey('preview-control-bar')));
+    final previewCanvas =
+        tester.getRect(find.byKey(const ValueKey('preview-canvas')));
+    final transformControl = tester.getRect(
+      find.byKey(const ValueKey('preview-unified-transform-control')),
+    );
+    expect(previewControlBar.bottom, lessThanOrEqualTo(previewCanvas.top));
+    expect(transformControl.bottom, lessThanOrEqualTo(previewCanvas.top));
+    expect(transformControl.width, lessThan(24));
     expect(find.byTooltip('Zoom preview in'), findsOneWidget);
     expect(find.byTooltip('Zoom preview out'), findsOneWidget);
     expect(find.byTooltip('Pan preview canvas'), findsOneWidget);
@@ -259,6 +269,32 @@ void main() {
     expect(transform.scaleX, greaterThan(1));
     expect(transform.scaleY, greaterThan(1));
     expect(transform.rotationDegrees, isNot(0));
+  });
+
+  testWidgets('transport controls stay centered with keyframe on the right',
+      (tester) async {
+    final repository = _MemoryProjectStore();
+    await tester.pumpWidget(
+      MaterialApp(home: EditorScreen(repository: repository)),
+    );
+    await tester.pumpAndSettle();
+
+    final transport =
+        tester.getRect(find.byKey(const ValueKey('transport-controls')));
+    final goToStart =
+        tester.getRect(find.byKey(const ValueKey('transport-go-to-start')));
+    final play =
+        tester.getRect(find.byKey(const ValueKey('transport-play')));
+    final goToEnd =
+        tester.getRect(find.byKey(const ValueKey('transport-go-to-end')));
+    final keyframe =
+        tester.getRect(find.byKey(const ValueKey('playhead-keyframe-control')));
+
+    expect(goToStart.center.dx, lessThan(play.center.dx));
+    expect(play.center.dx, lessThan(goToEnd.center.dx));
+    expect(play.center.dx, closeTo(transport.center.dx, 8));
+    expect(keyframe.left, greaterThan(goToEnd.right));
+    expect(keyframe.right, lessThanOrEqualTo(transport.right));
   });
 
   testWidgets('bottom toolbar stays fixed and adapts to the selected track',

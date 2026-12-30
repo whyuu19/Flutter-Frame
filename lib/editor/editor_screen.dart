@@ -1631,267 +1631,342 @@ class _EditorScreenState extends State<EditorScreen> {
         ? _accent
         : _trackColor(selectedTrack.kind);
 
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final aspect = _project.width / _project.height;
-        var canvasWidth = constraints.maxWidth;
-        var canvasHeight = canvasWidth / aspect;
-        if (canvasHeight > constraints.maxHeight) {
-          canvasHeight = constraints.maxHeight;
-          canvasWidth = canvasHeight * aspect;
-        }
-        return Container(
-          key: const ValueKey('preview-workspace'),
-          width: double.infinity,
-          height: double.infinity,
-          color: const Color(0xFF202124),
-          child: Center(
-            child: SizedBox(
-              width: canvasWidth,
-              height: canvasHeight,
-              child: ClipRect(
-                child: Stack(
-                  children: [
-                    Positioned.fill(
-                      child: InteractiveViewer(
-                  key: const ValueKey('preview-viewport'),
-                  transformationController: _previewTransformationController,
-                  minScale: 0.5,
-                  maxScale: 4,
-                  panEnabled: _previewPanMode,
-                  scaleEnabled: false,
-                  boundaryMargin: const EdgeInsets.all(120),
-                  child: Container(
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF050505),
-                      border: Border.all(color: Colors.white12, width: 0.7),
-                    ),
-                    child: Stack(
-                      children: [
-                        Center(
-                          child: Transform.translate(
-                            offset: Offset(transform.x, transform.y),
-                            child: Transform.rotate(
-                              angle: transform.rotationDegrees *
-                                  math.pi /
-                                  180,
-                              child: Transform.scale(
-                                scaleX: transform.scaleX,
-                                scaleY: transform.scaleY,
-                                child: Opacity(
-                                  opacity: transform.opacity
-                                      .clamp(0.0, 1.0)
-                                      .toDouble(),
-                                  child: Stack(
-                                    clipBehavior: Clip.none,
-                                    children: [
-                                      Listener(
-                                        key: const ValueKey(
-                                          'preview-selected-object',
-                                        ),
-                                        behavior: HitTestBehavior.opaque,
-                                        onPointerDown:
-                                            _handleObjectPointerDown,
-                                        onPointerMove:
-                                            _handleObjectPointerMove,
-                                        onPointerUp: _handleObjectPointerEnd,
-                                        onPointerCancel:
-                                            _handleObjectPointerEnd,
-                                        child: Container(
-                                          constraints: const BoxConstraints(
-                                            minWidth: 100,
-                                            maxWidth: 300,
-                                          ),
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 14,
-                                            vertical: 12,
-                                          ),
-                                          decoration: BoxDecoration(
-                                            color: selectedTrack?.kind ==
-                                                    TrackKind.text
-                                                ? Colors.transparent
-                                                : objectColor.withValues(
-                                                    alpha: 0.72,
-                                                  ),
-                                            borderRadius:
-                                                BorderRadius.circular(8),
-                                            border: Border.all(
-                                              color: Colors.white,
-                                              width: 1.2,
-                                            ),
-                                          ),
-                                          child: Text(
-                                            previewText,
-                                            textAlign: TextAlign.center,
-                                            style: const TextStyle(
-                                              fontSize: 20,
-                                              height: 1.08,
-                                              fontWeight: FontWeight.w900,
-                                              color: Colors.white,
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                      Positioned(
-                                        right: 4,
-                                        bottom: 4,
-                                        child: IgnorePointer(
-                                          child: Container(
-                                            key: const ValueKey(
-                                              'preview-unified-transform-control',
-                                            ),
-                                            width: 25,
-                                            height: 25,
-                                            decoration: BoxDecoration(
-                                              color: Colors.black.withValues(
-                                                alpha: 0.32,
-                                              ),
-                                              border: Border.all(
-                                                color: Colors.white38,
-                                                width: 1,
-                                              ),
-                                              borderRadius:
-                                                  BorderRadius.circular(7),
-                                            ),
-                                            child: const Icon(
-                                              Icons.open_with_rounded,
-                                              size: 15,
-                                              color: Colors.white70,
-                                            ),
-                                          ),
-                                        ),
-                                      ),
+    return Container(
+      key: const ValueKey('preview-workspace'),
+      width: double.infinity,
+      height: double.infinity,
+      color: const Color(0xFF202124),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          const controlsHeight = 36.0;
+          final canvasAreaHeight =
+              math.max(0.0, constraints.maxHeight - controlsHeight);
+          final aspect = _project.width / _project.height;
+          var canvasWidth = constraints.maxWidth;
+          var canvasHeight = canvasWidth / aspect;
+          if (canvasHeight > canvasAreaHeight) {
+            canvasHeight = canvasAreaHeight;
+            canvasWidth = canvasHeight * aspect;
+          }
 
-                                    ],
-                                  ),
-                                ),
-                              ),
+          return Column(
+            children: [
+              SizedBox(
+                key: const ValueKey('preview-control-bar'),
+                width: double.infinity,
+                height: controlsHeight,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  child: Row(
+                    children: [
+                      IconButton(
+                        tooltip: _previewPanMode
+                            ? 'Lock preview canvas'
+                            : 'Pan preview canvas',
+                        visualDensity: VisualDensity.compact,
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints.tightFor(
+                          width: 32,
+                          height: 32,
+                        ),
+                        onPressed: () => setState(
+                          () => _previewPanMode = !_previewPanMode,
+                        ),
+                        icon: Icon(
+                          _previewPanMode
+                              ? Icons.lock_outline_rounded
+                              : Icons.pan_tool_alt_rounded,
+                          size: 14,
+                          color:
+                              _previewPanMode ? _accent : Colors.white70,
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Zoom preview out',
+                        visualDensity: VisualDensity.compact,
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints.tightFor(
+                          width: 32,
+                          height: 32,
+                        ),
+                        onPressed: () => _changePreviewZoom(-0.25),
+                        icon: const Icon(
+                          Icons.remove_rounded,
+                          size: 16,
+                          color: Colors.white70,
+                        ),
+                      ),
+                      SizedBox(
+                        width: 38,
+                        child: Center(
+                          child: Text(
+                            '${(_previewZoom * 100).round()}%',
+                            style: const TextStyle(
+                              fontSize: 9,
+                              color: Colors.white70,
                             ),
                           ),
                         ),
-                      ],
+                      ),
+                      IconButton(
+                        tooltip: 'Zoom preview in',
+                        visualDensity: VisualDensity.compact,
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints.tightFor(
+                          width: 32,
+                          height: 32,
+                        ),
+                        onPressed: () => _changePreviewZoom(0.25),
+                        icon: const Icon(
+                          Icons.add_rounded,
+                          size: 16,
+                          color: Colors.white70,
+                        ),
+                      ),
+                      const Spacer(),
+                      if (selectedClip != null)
+                        Tooltip(
+                          message:
+                              'Move, scale and rotate the selected object',
+                          child: Container(
+                            key: const ValueKey(
+                              'preview-unified-transform-control',
+                            ),
+                            width: 20,
+                            height: 20,
+                            decoration: BoxDecoration(
+                              color: Colors.black.withValues(alpha: 0.24),
+                              border: Border.all(
+                                color: Colors.white38,
+                                width: 0.8,
+                              ),
+                              borderRadius: BorderRadius.circular(5),
+                            ),
+                            child: const Icon(
+                              Icons.open_with_rounded,
+                              size: 12,
+                              color: Colors.white70,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+              Expanded(
+                child: Center(
+                  child: SizedBox(
+                    key: const ValueKey('preview-canvas'),
+                    width: canvasWidth,
+                    height: canvasHeight,
+                    child: ClipRect(
+                      child: InteractiveViewer(
+                        key: const ValueKey('preview-viewport'),
+                        transformationController:
+                            _previewTransformationController,
+                        minScale: 0.5,
+                        maxScale: 4,
+                        panEnabled: _previewPanMode,
+                        scaleEnabled: false,
+                        boundaryMargin: const EdgeInsets.all(120),
+                        child: Container(
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF050505),
+                            border: Border.all(
+                              color: Colors.white12,
+                              width: 0.7,
+                            ),
+                          ),
+                          child: Stack(
+                            children: [
+                              Center(
+                                child: Transform.translate(
+                                  offset: Offset(transform.x, transform.y),
+                                  child: Transform.rotate(
+                                    angle: transform.rotationDegrees *
+                                        math.pi /
+                                        180,
+                                    child: Transform.scale(
+                                      scaleX: transform.scaleX,
+                                      scaleY: transform.scaleY,
+                                      child: Opacity(
+                                        opacity: transform.opacity
+                                            .clamp(0.0, 1.0)
+                                            .toDouble(),
+                                        child: Listener(
+                                          key: const ValueKey(
+                                            'preview-selected-object',
+                                          ),
+                                          behavior: HitTestBehavior.opaque,
+                                          onPointerDown:
+                                              _handleObjectPointerDown,
+                                          onPointerMove:
+                                              _handleObjectPointerMove,
+                                          onPointerUp:
+                                              _handleObjectPointerEnd,
+                                          onPointerCancel:
+                                              _handleObjectPointerEnd,
+                                          child: Container(
+                                            constraints: const BoxConstraints(
+                                              minWidth: 100,
+                                              maxWidth: 300,
+                                            ),
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 14,
+                                              vertical: 12,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: selectedTrack?.kind ==
+                                                      TrackKind.text
+                                                  ? Colors.transparent
+                                                  : objectColor.withValues(
+                                                      alpha: 0.72,
+                                                    ),
+                                              borderRadius:
+                                                  BorderRadius.circular(8),
+                                              border: Border.all(
+                                                color: Colors.white,
+                                                width: 1.2,
+                                              ),
+                                            ),
+                                            child: Text(
+                                              previewText,
+                                              textAlign: TextAlign.center,
+                                              style: const TextStyle(
+                                                fontSize: 20,
+                                                height: 1.08,
+                                                fontWeight: FontWeight.w900,
+                                                color: Colors.white,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
                     ),
                   ),
                 ),
               ),
-                                      Positioned(
-                                        left: 6,
-                                        top: 6,
-                                        child: DecoratedBox(
-                                          decoration: BoxDecoration(
-                                            color: Colors.black.withValues(alpha: 0.28),
-                                            borderRadius: BorderRadius.circular(8),
-                                          ),
-                                          child: Row(
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              IconButton(
-                                                tooltip: _previewPanMode
-                                                    ? 'Lock preview canvas'
-                                                    : 'Pan preview canvas',
-                                                visualDensity:
-                                                    VisualDensity.compact,
-                                                onPressed: () => setState(
-                                                  () => _previewPanMode =
-                                                      !_previewPanMode,
-                                                ),
-                                                icon: Icon(
-                                                  _previewPanMode
-                                                      ? Icons.lock_outline_rounded
-                                                      : Icons.pan_tool_alt_rounded,
-                                                  size: 14,
-                                                  color: _previewPanMode
-                                                      ? _accent
-                                                      : Colors.white70,
-                                                ),
-                                              ),
-                                              IconButton(
-                                                tooltip: 'Zoom preview out',
-                                                visualDensity: VisualDensity.compact,
-                                                onPressed: () => _changePreviewZoom(-0.25),
-                                                icon: const Icon(
-                                                  Icons.remove_rounded,
-                                                  size: 16,
-                                                  color: Colors.white70,
-                                                ),
-                                              ),
-                                              Text(
-                                                '${(_previewZoom * 100).round()}%',
-                                                style: const TextStyle(
-                                                  fontSize: 9,
-                                                  color: Colors.white70,
-                                                ),
-                                              ),
-                                              IconButton(
-                                                tooltip: 'Zoom preview in',
-                                                visualDensity: VisualDensity.compact,
-                                                onPressed: () => _changePreviewZoom(0.25),
-                                                icon: const Icon(
-                                                  Icons.add_rounded,
-                                                  size: 16,
-                                                  color: Colors.white70,
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                      ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        );
-      },
+            ],
+          );
+        },
+      ),
     );
   }
 
   Widget _transport() {
     return Padding(
+      key: const ValueKey('transport-controls'),
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
       child: Row(
         children: [
-          Text(
-            _formatFrame(_safePlayhead),
-            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
-          ),
-          IconButton(
-            key: const ValueKey('playhead-keyframe-control'),
-            tooltip: 'Keyframe at ${_formatFrame(_safePlayhead)}',
-            visualDensity: VisualDensity.compact,
-            onPressed: _selectedClipId == null
-                ? null
-                : () => _showMessage(
-                      'Keyframe control is anchored to the playhead. The keyframe engine remains Phase 5.',
-                    ),
-            icon: const Icon(
-              Icons.diamond_outlined,
-              size: 17,
-              color: _accent,
+          Expanded(
+            flex: 2,
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                _formatFrame(_safePlayhead),
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
             ),
           ),
-          const Spacer(),
-          IconButton(
-            tooltip: 'Go to start',
-            visualDensity: VisualDensity.compact,
-            onPressed: () => _scrollTimelineToFrame(0),
-            icon: const Icon(Icons.skip_previous_rounded),
+          Expanded(
+            flex: 3,
+            child: Center(
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton(
+                    key: const ValueKey('transport-go-to-start'),
+                    tooltip: 'Go to start',
+                    visualDensity: VisualDensity.compact,
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints.tightFor(
+                      width: 36,
+                      height: 36,
+                    ),
+                    onPressed: () => _scrollTimelineToFrame(0),
+                    icon: const Icon(Icons.skip_previous_rounded),
+                  ),
+                  IconButton.filled(
+                    key: const ValueKey('transport-play'),
+                    tooltip: 'Playback not implemented',
+                    visualDensity: VisualDensity.compact,
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints.tightFor(
+                      width: 40,
+                      height: 40,
+                    ),
+                    onPressed: null,
+                    icon: const Icon(Icons.play_arrow_rounded),
+                  ),
+                  IconButton(
+                    key: const ValueKey('transport-go-to-end'),
+                    tooltip: 'Go to end',
+                    visualDensity: VisualDensity.compact,
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints.tightFor(
+                      width: 36,
+                      height: 36,
+                    ),
+                    onPressed: () => _scrollTimelineToFrame(_durationFrames),
+                    icon: const Icon(Icons.skip_next_rounded),
+                  ),
+                ],
+              ),
+            ),
           ),
-          IconButton.filled(
-            tooltip: 'Playback not implemented',
-            onPressed: null,
-            icon: const Icon(Icons.play_arrow_rounded),
-          ),
-          IconButton(
-            tooltip: 'Go to end',
-            visualDensity: VisualDensity.compact,
-            onPressed: () => _scrollTimelineToFrame(_durationFrames),
-            icon: const Icon(Icons.skip_next_rounded),
-          ),
-          const Spacer(),
-          Text(
-            _formatFrame(_durationFrames),
-            style: const TextStyle(fontSize: 12, color: Colors.white54),
+          Expanded(
+            flex: 2,
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Flexible(
+                    child: Text(
+                      _formatFrame(_durationFrames),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: Colors.white54,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    key: const ValueKey('playhead-keyframe-control'),
+                    tooltip: 'Keyframe at ${_formatFrame(_safePlayhead)}',
+                    visualDensity: VisualDensity.compact,
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints.tightFor(
+                      width: 36,
+                      height: 36,
+                    ),
+                    onPressed: _selectedClipId == null
+                        ? null
+                        : () => _showMessage(
+                              'Keyframe control is anchored to the playhead. The keyframe engine remains Phase 5.',
+                            ),
+                    icon: const Icon(
+                      Icons.diamond_outlined,
+                      size: 17,
+                      color: _accent,
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
         ],
       ),
