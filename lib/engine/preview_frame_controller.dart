@@ -29,11 +29,55 @@ class PreviewFrameController extends ChangeNotifier {
   final LinkedHashMap<String, FrameResult> _frames =
       LinkedHashMap<String, FrameResult>();
   final Map<String, Object> _errors = <String, Object>{};
+  final Map<String, DecodedVideoFrame> _persistentFrames = <String, DecodedVideoFrame>{};
+  final Set<String> _persistentPlaybackClipIds = <String>{};
 
   Map<String, _PreviewFrameTarget> _targets =
       <String, _PreviewFrameTarget>{};
   String? _projectId;
   bool _disposed = false;
+
+  /// Frame currently rendered for a clip, preferring the persistent stream
+  /// while that clip is owned by the integrated playback controller.
+  DecodedVideoFrame? displayedFrameForClip(String clipId) =>
+      _persistentFrames[clipId] ?? _frames[clipId]?.frame;
+
+  bool isPersistentPlaybackClip(String clipId) =>
+      _persistentPlaybackClipIds.contains(clipId);
+
+  /// Reserves a clip for the persistent stream or returns it to random-access
+  /// seek/scrub decoding. The stream owns each frame passed to
+  /// [presentPersistentPlaybackFrame].
+  void setPersistentPlaybackClip(String clipId, {required bool active}) {
+    if (_disposed || clipId.trim().isEmpty) return;
+    if (active) {
+      _persistentPlaybackClipIds.add(clipId);
+    } else {
+      _persistentPlaybackClipIds.remove(clipId);
+      _persistentFrames.remove(clipId)?.dispose();
+    }
+    _requestGate.invalidate();
+    _frames.remove(clipId)?.dispose();
+    _targets.remove(clipId);
+    _refreshResidentFrameMetrics();
+    notifyListeners();
+  }
+
+  /// Takes ownership of the next persistent-stream frame and replaces the
+  /// previous frame for this clip without retaining an unbounded history.
+  void presentPersistentPlaybackFrame({
+    required String clipId,
+    required DecodedVideoFrame frame,
+  }) {
+    if (_disposed || !_persistentPlaybackClipIds.contains(clipId)) {
+      frame.dispose();
+      return;
+    }
+    final previous = _persistentFrames[clipId];
+    _persistentFrames[clipId] = frame;
+    previous?.dispose();
+    notifyListeners();
+  }
 
   FrameResult? frameForClip(String clipId) {
     final frame = _frames.remove(clipId);
@@ -125,6 +169,7 @@ class PreviewFrameController extends ChangeNotifier {
     for (final entry in desired.entries) {
       final clipId = entry.key;
       final target = entry.value;
+      if (_persistentPlaybackClipIds.contains(clipId)) continue;
       final existing = _frames[clipId];
       if (existing != null &&
           existing.ticket.request.assetId == target.assetId &&
@@ -286,6 +331,11 @@ class PreviewFrameController extends ChangeNotifier {
     for (final frame in _frames.values) {
       frame.dispose();
     }
+    for (final frame in _persistentFrames.values) {
+      frame.dispose();
+    }
+    _persistentFrames.clear();
+    _persistentPlaybackClipIds.clear();
     _frames.clear();
     _metrics.setResidentFrameBytes(0);
   }
