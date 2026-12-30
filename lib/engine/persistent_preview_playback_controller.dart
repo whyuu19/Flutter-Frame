@@ -6,6 +6,7 @@ import 'android_frame_provider.dart';
 import 'playback_frame_driver.dart';
 import 'playback_scheduler.dart';
 import 'preview_frame_controller.dart';
+import 'frame_pipeline.dart';
 
 /// Bounded bridge between the monotonic playback clock, persistent Android
 /// decoder, and the editor's existing Preview frame owner.
@@ -29,7 +30,6 @@ class PersistentPreviewPlaybackController extends ChangeNotifier {
   final void Function(PlaybackSnapshot snapshot) _onPosition;
   final MonotonicClock? _clock;
 
-  PlaybackScheduler? _scheduler;
   PlaybackFrameDriver? _driver;
   Stopwatch? _elapsed;
   String? _sessionId;
@@ -159,7 +159,6 @@ class PersistentPreviewPlaybackController extends ChangeNotifier {
         durationFrames: projectDurationFrames,
         initialFrame: initialTimelineFrame,
       );
-      _scheduler = scheduler;
       _driver = PlaybackFrameDriver(
         scheduler: scheduler,
         onFrame: _handleSchedulerFrame,
@@ -229,7 +228,9 @@ class PersistentPreviewPlaybackController extends ChangeNotifier {
     ++_generation;
     final future = _stopInternal();
     _stopFuture = future;
-    return future.whenComplete(() => _stopFuture = null);
+    return future.whenComplete(() {
+      _stopFuture = null;
+    });
   }
 
   Future<void> _stopInternal() async {
@@ -238,7 +239,6 @@ class PersistentPreviewPlaybackController extends ChangeNotifier {
     _isOpening = false;
     _driver?.dispose();
     _driver = null;
-    _scheduler = null;
     _pullCancellation?.cancel();
     try {
       await _openSettled?.future;
@@ -392,7 +392,7 @@ class PersistentPreviewPlaybackController extends ChangeNotifier {
   }
 
   int get _frameIntervalUs =>
-      (1000000 * _fpsDenominator ~/ _fpsNumerator).clamp(1, 10000000);
+      (1000000 * _fpsDenominator ~/ _fpsNumerator).clamp(1, 10000000).toInt();
 
   int _sourceTimeForTimelineFrame(int timelineFrame) {
     final sourceFrame = _sourceAnchorFrame + timelineFrame - _timelineAnchorFrame;
