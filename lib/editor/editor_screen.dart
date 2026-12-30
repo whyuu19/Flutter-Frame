@@ -166,8 +166,8 @@ class _EditorScreenState extends State<EditorScreen>
   void _syncTimelineScroll(double offset, {bool fromPlayback = false}) {
     if (_syncingTimelineScroll) return;
     final scaleWidth = _timelineScaleWidth;
-    var resolvedOffset = offset.clamp(0.0, scaleWidth).toDouble();
-    var frame = (resolvedOffset / scaleWidth * _durationFrames)
+    final resolvedOffset = offset.clamp(0.0, scaleWidth).toDouble();
+    final frame = (resolvedOffset / scaleWidth * _durationFrames)
         .round()
         .clamp(0, _durationFrames)
         .toInt();
@@ -1018,7 +1018,7 @@ class _EditorScreenState extends State<EditorScreen>
     if (clip == null) return;
 
     // Horizontal clip drag follows the pointer. Keep project-duration and
-    // same-lane overlap safety in TimelineEditing, not in visual snap targets.
+    // same-lane overlap safety enforced by TimelineEditing.
     final next = TimelineEditing.moveClip(
       _project,
       trackId: currentTrackId,
