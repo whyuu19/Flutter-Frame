@@ -2906,6 +2906,14 @@ class _EditorScreenState extends State<EditorScreen>
   }
 
   String? get _primaryVideoTrackId {
+    // A project may begin with an empty video placeholder. Once a real video
+    // asset is placed, that populated track becomes the primary video row.
+    for (final track in _project.tracks) {
+      if (track.kind == TrackKind.video &&
+          track.clips.any((clip) => clip.assetId != null)) {
+        return track.id;
+      }
+    }
     for (final track in _project.tracks) {
       if (track.kind == TrackKind.video) return track.id;
     }
@@ -2968,7 +2976,23 @@ class _EditorScreenState extends State<EditorScreen>
       'captions',
       'filter',
     ];
-    final indexed = _project.tracks.asMap().entries.toList();
+    final hasPopulatedVideo = _project.tracks.any(
+      (track) =>
+          track.kind == TrackKind.video &&
+          track.clips.any((clip) => clip.assetId != null),
+    );
+    final indexed = _project.tracks.asMap().entries.where((entry) {
+      final track = entry.value;
+      // Hide an unused starter video placeholder once a real main video has
+      // been imported; it is not an overlay lane and has no clip content.
+      if (hasPopulatedVideo &&
+          track.kind == TrackKind.video &&
+          track.id != _primaryVideoTrackId &&
+          track.clips.every((clip) => clip.assetId == null)) {
+        return false;
+      }
+      return true;
+    }).toList();
     indexed.sort((a, b) {
       final rankA = order.indexOf(_timelineCategoryForTrack(a.value));
       final rankB = order.indexOf(_timelineCategoryForTrack(b.value));
