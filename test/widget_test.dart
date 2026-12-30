@@ -857,8 +857,8 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Audio focus pins the primary video base at the bottom and hides
-      // unrelated collections without mixing category lanes.
+      // Audio focus pins Main Video at the top, then separates it clearly
+      // from the compact audio category lane.
       await tester.tap(
         find.byKey(const ValueKey('editor-category-audio')),
       );
@@ -870,6 +870,10 @@ void main() {
       // base below the viewport, so its geometry can be checked without
       // injecting a drag gesture that could target a nested horizontal lane.
       expect(mainVideoLane, findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('timeline-primary-video-separator')),
+        findsOneWidget,
+      );
       expect(
         find.byKey(
           const ValueKey('timeline-track-scroll-empty-video-placeholder-track'),
@@ -886,7 +890,14 @@ void main() {
       final mainVideoRow = tester.getRect(
         find.byKey(const ValueKey('timeline-track-scroll-video-track')),
       );
-      expect(mainVideoRow.top, greaterThan(audioRow.top));
+      expect(mainVideoRow.top, lessThan(audioRow.top));
+      expect(mainVideoRow.height, closeTo(78, 0.1));
+      expect(audioRow.height, closeTo(33, 0.1));
+      final separator = tester.getRect(
+        find.byKey(const ValueKey('timeline-primary-video-separator')),
+      );
+      expect(separator.top, greaterThanOrEqualTo(mainVideoRow.bottom));
+      expect(separator.bottom, lessThanOrEqualTo(audioRow.top));
       expect(
         find.byKey(const ValueKey('timeline-track-scroll-overlay-track')),
         findsNothing,
