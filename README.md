@@ -84,6 +84,9 @@ The architecture is the foundation underneath the experience:
 
 ## Direction-change log
 
+- **2026-12-30 — Phase 3 timeline model corrected after reference review:** the previous `New layer` action and vertical clip-to-new-track behavior were the wrong interpretation and are removed. The intended editor has a primary video row at the top and grouped Overlay, Audio, Text, Effects, Captions and Filter rows below it. The bottom main toolbar selects one category; its subtoolbar shows category-specific actions. A focused non-video category displays the primary video row plus all tracks from that category, while selecting the main video keeps the full overview. Track-gutter icons navigate categories; clips move horizontally within their own lanes rather than being dragged between category rows. Phase 3 is reopened for CI and Xiaomi 12 acceptance of this architecture.
+
+
 - **2026-12-30 — Independent timeline clip layers:** moving one split clip vertically now creates an adjacent lane for only that clip; its sibling stays on the source track. The contextual toolbar also exposes New layer for the selected visual clip. The clip gesture keeps its identity while being reparented so the active long-press can complete and remain undoable. Remove the duplicate track-name drag grip; retain one lane reorder handle. CI and Xiaomi 12 device acceptance are still required.
 
 
@@ -280,7 +283,7 @@ Flutter-Frame has **9 phases total (Phase 0 through Phase 8)**:
 | 7 | Audio and export pipeline | Not started |
 | 8 | Stabilization and performance | Not started |
 
-**Current execution order:** Phase 3 passed its current checkpoint, not final; reopen only for evidence-backed regressions. Phase 4.1–4.2b are accepted at their recorded gates; 4.2b passed 19/20 user-reported Android checks with no bug notes. VFR remains optional pending coverage. Phase 4.3 presents decoded video and imported images during seek/scrub, but CI #180 device acceptance reported two Preview refresh failures. CI #184 passed the timestamp-handoff integration test; native/Dart diagnostic logging is committed and CI #185 is pending. Editor Play remains disabled until the seek path and later continuous playback are verified. See [the full roadmap](docs/ROADMAP.md) and [Phase 4 playback design](docs/PHASE4_PLAYBACK_DESIGN.md).
+**Current execution order:** Phase 3 is reopened for a category-focused timeline redesign after reviewing the ordered reference screenshots; the earlier flat-track and clip-to-new-layer interpretation is superseded. Phase 4 remains gated behind Phase 3 timeline and Preview acceptance. Phase 4.1–4.2b are accepted at their recorded gates; 4.2b passed 19/20 user-reported Android checks with no bug notes. VFR remains optional pending coverage. Phase 4.3 presents decoded video and imported images during seek/scrub, but CI #180 device acceptance reported two Preview refresh failures. CI #184 passed the timestamp-handoff integration test; native/Dart diagnostic logging is committed and CI #185 is pending. Editor Play remains disabled until the seek path and later continuous playback are verified. See [the full roadmap](docs/ROADMAP.md) and [Phase 4 playback design](docs/PHASE4_PLAYBACK_DESIGN.md).
 
 ### Current keyboard responsiveness investigation
 
