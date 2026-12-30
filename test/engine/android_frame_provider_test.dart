@@ -26,10 +26,11 @@ class _FakeChannel implements AndroidFrameChannel {
     if (method == 'decodeFrame') {
       return <Object?, Object?>{
         'bytes': Uint8List.fromList(<int>[1, 2, 3, 4]),
-        'timestampUs': arguments?['timeUs'],
-        'timestampIsExact': false,
+        'timestampUs': (arguments?['timeUs'] as int) - 1_000,
+        'timestampIsExact': true,
         'width': 640,
         'height': 360,
+        'rotationDegrees': 90,
       };
     }
     return null;
@@ -43,6 +44,27 @@ class _FakeChannel implements AndroidFrameChannel {
     methods.add(method);
     this.arguments.add(arguments);
     return true;
+  }
+}
+
+
+class _BlockingDecodeChannel extends _FakeChannel {
+  final Completer<void> decodeStarted = Completer<void>();
+  final Completer<Map<Object?, Object?>?> decodeCompleter =
+      Completer<Map<Object?, Object?>?>();
+
+  @override
+  Future<Map<Object?, Object?>?> invokeMapMethod(
+    String method, [
+    Map<String, Object?>? arguments,
+  ]) {
+    if (method == 'decodeFrame') {
+      methods.add(method);
+      this.arguments.add(arguments);
+      if (!decodeStarted.isCompleted) decodeStarted.complete();
+      return decodeCompleter.future;
+    }
+    return super.invokeMapMethod(method, arguments);
   }
 }
 
@@ -85,11 +107,14 @@ void main() {
         );
         expect(channel.arguments[1]?['timeUs'], 800000);
         expect(channel.arguments[2]?['timeUs'], 1200000);
+        expect(channel.arguments[1]?['requestId'], isA<String>());
 
         final frame = first!.frame as AndroidEncodedVideoFrame;
         expect(frame.width, 640);
         expect(frame.height, 360);
-        expect(frame.hasExactPresentationTimestamp, isFalse);
+        expect(frame.hasExactPresentationTimestamp, isTrue);
+        expect(frame.presentationTimeMicroseconds, 799000);
+        expect(frame.rotationDegrees, 90);
         expect(frame.estimatedBytes, 640 * 360 * 4);
         expect(frame.encodedBytes, Uint8List.fromList(<int>[1, 2, 3, 4]));
 
@@ -171,6 +196,29 @@ void main() {
         ),
         throwsStateError,
       );
+    });
+
+    test('signals native cancellation while a decode request is in flight', () async {
+      final channel = _BlockingDecodeChannel();
+      final provider = AndroidFrameProvider(
+        sourceResolver: const MapAndroidFrameSourceResolver({
+          'asset-1': AndroidFrameSource(path: '/app/media/source.mp4'),
+        }),
+        channel: channel,
+      );
+      final gate = FrameRequestGate()..beginSession('project-1');
+      final ticket = _ticket(gate, clipId: 'clip-1', timeUs: 900000);
+
+      final pending = provider.decode(ticket);
+      await channel.decodeStarted.future;
+      ticket.cancellation.cancel();
+
+      expect(channel.methods, contains('cancelFrame'));
+      expect(channel.arguments.last?['requestId'], channel.arguments[1]?['requestId']);
+
+      channel.decodeCompleter.complete(null);
+      expect(await pending, isNull);
+      await provider.dispose();
     });
   });
 }

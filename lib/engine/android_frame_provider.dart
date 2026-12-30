@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/services.dart';
@@ -64,6 +65,7 @@ class AndroidEncodedVideoFrame implements DecodedVideoFrame {
     required this.hasExactPresentationTimestamp,
     required this.width,
     required this.height,
+    this.rotationDegrees = 0,
   }) : _encodedBytes = encodedBytes {
     if (width <= 0 || height <= 0) {
       throw ArgumentError('Decoded frame dimensions must be positive.');
@@ -86,6 +88,7 @@ class AndroidEncodedVideoFrame implements DecodedVideoFrame {
 
   final int width;
   final int height;
+  final int rotationDegrees;
 
   @override
   int get estimatedBytes => width * height * 4;
@@ -157,13 +160,41 @@ class AndroidFrameProvider implements FrameProvider {
     await _ensureAssetOpen(request.assetId, source.path);
     if (_disposed || ticket.cancellation.isCancelled) return null;
 
-    final response = await _channel.invokeMapMethod('decodeFrame', {
-      'assetId': request.assetId,
-      'timeUs': sourceTimeUs,
-      'maxWidth': maxWidth,
-      'maxHeight': maxHeight,
-      'jpegQuality': jpegQuality,
-    });
+    final requestId = [
+      request.projectId,
+      request.clipId,
+      request.sessionGeneration,
+      request.sequence,
+    ].join(':');
+    void cancelNativeRequest() {
+      unawaited(
+        _channel.invokeMethod('cancelFrame', {'requestId': requestId}).then<void>(
+          (_) {},
+          onError: (Object _) {},
+        ),
+      );
+    }
+
+    final removeCancellationListener =
+        ticket.cancellation.addListener(cancelNativeRequest);
+    if (ticket.cancellation.isCancelled) {
+      removeCancellationListener();
+      return null;
+    }
+
+    Map<Object?, Object?>? response;
+    try {
+      response = await _channel.invokeMapMethod('decodeFrame', {
+        'assetId': request.assetId,
+        'requestId': requestId,
+        'timeUs': sourceTimeUs,
+        'maxWidth': maxWidth,
+        'maxHeight': maxHeight,
+        'jpegQuality': jpegQuality,
+      });
+    } finally {
+      removeCancellationListener();
+    }
     stopwatch.stop();
 
     if (_disposed || ticket.cancellation.isCancelled || response == null) return null;
@@ -171,6 +202,12 @@ class AndroidFrameProvider implements FrameProvider {
     if (rawBytes is! Uint8List) {
       throw const FormatException(
         'Android frame response did not contain JPEG bytes.',
+      );
+    }
+
+    if (response['timestampIsExact'] != true) {
+      throw const FormatException(
+        'MediaCodec provider response must include an actual presentation timestamp.',
       );
     }
 
@@ -183,6 +220,7 @@ class AndroidFrameProvider implements FrameProvider {
       hasExactPresentationTimestamp: response['timestampIsExact'] == true,
       width: _integer(response['width'], 'width'),
       height: _integer(response['height'], 'height'),
+      rotationDegrees: _integer(response['rotationDegrees'] ?? 0, 'rotationDegrees'),
     );
     if (ticket.cancellation.isCancelled) {
       frame.dispose();

@@ -1,6 +1,6 @@
 # Phase 4 — Playback and Frame Scheduling Design
 
-> **Status:** Active. Phase 4.1 scheduler/contracts passed CI/build validation and the user-reported Android checklist 23/23. Phase 4.2a's first native `MediaMetadataRetriever` adapter passed CI #161 including Debug/Profile APK builds. Its first device report recorded 19/21 passed; portrait/landscape source coverage is untested, and visual requested-frame correspondence is deferred because the current Preview is not wired to decoded provider output. Returned timestamps remain explicitly approximate.
+> **Status:** Active. Phase 4.1 scheduler/contracts passed CI/build validation and the user-reported Android checklist 23/23. Phase 4.2a passed CI #161 and received a partial 19/21 device report. Phase 4.2b now implements MediaExtractor/MediaCodec decoding, actual output PTS reporting, nearest-frame selection, bounded decode work, and cooperative native cancellation; this revision still requires CI and physical-device validation. Preview handoff remains Phase 4.3.
 > **Phase 3:** Passed for the current checkpoint, not a final/permanent sign-off. It remains reopenable for evidence-backed regressions or acceptance findings.
 > **Reference:** [Comett1225/AbsentMotion](https://github.com/Comett1225/AbsentMotion), studied for architecture and engineering patterns only. Flutter-Frame remains an independent implementation.
 
@@ -108,10 +108,15 @@ These are independent contracts, not an assumption that Flutter-Frame should rep
 - **Visual frame correspondence — deferred/not observable in current UI:** the editor Preview is not connected to `AndroidFrameProvider` yet. The filename-only Preview is expected at this stage and does not display decoded output. The provider returns JPEG bytes to its caller; a diagnostic harness or Phase 4.3 Preview handoff is needed to compare multiple source-time requests visually.
 - The two items are tracked as untested/deferred, not as confirmed decoder bugs. The user marked extraction and byte readability as passed; those assertions count as device evidence only if observed through a separate diagnostic/log/test route, not from the media filename label alone.
 
-#### Remaining 4.2b — PTS-aware decoder
-- Implement and benchmark a MediaExtractor/MediaCodec-backed decoder that can expose actual output timestamps rather than the target request time.
-- Handle sync-sample seeking, VFR timestamp mapping, supported codecs, decoder errors, resource release, and obsolete request rejection.
-- Validate frame selection from a real imported asset on the physical target device. Do not treat the current retriever adapter as the final playback decoder.
+#### 4.2b — MediaExtractor/MediaCodec PTS-aware extraction
+- Added `tool/android/MediaCodecFrameDecoder.kt`. The decoder selects the video track, seeks to the previous sync sample, feeds MediaCodec on the bounded native worker, and decodes forward until it can compare the nearest output frame on either side of the requested source time.
+- The selected timestamp comes from `MediaCodec.BufferInfo.presentationTimeUs`; the bridge returns it as `timestampUs` with `timestampIsExact=true`. This means the reported PTS is the decoder's actual output PTS, not that every requested microsecond necessarily has a corresponding frame.
+- Output uses Android's flexible YUV image planes, converts YUV_420_888 to a bounded JPEG frame, and reports source rotation metadata separately. Unsupported image layouts/codecs return a controlled error; there is no silent fallback to approximate MediaMetadataRetriever timestamps.
+- Native decode has a 15-second wall-clock budget, a 1,200 decoded-frame limit, a maximum eight-request queue, and cooperative cancellation checked during decode. Dart cancellation now signals the active native request by ID.
+- `tool/bootstrap_android.sh` installs the new decoder template into the generated Android host used by CI and local builds.
+- Added Dart contract coverage for actual PTS reporting, rotation metadata, and cancellation while a native request is in flight.
+
+**Validation gate:** CI compilation/tests and physical-device decoding are pending. This implementation is a random-access frame extraction baseline, not realtime playback. Test PTS selection, portrait/landscape rotation, codec behavior, cancellation, memory, and repeated open/close on real imported media before accepting 4.2b. Preview integration remains Phase 4.3.
 
 ### 4.3 — Playback-to-Preview integration
 - Drive the editor playhead from `PlaybackScheduler`, not independent widget timers.

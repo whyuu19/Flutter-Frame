@@ -32,10 +32,34 @@ class FrameRequest {
 /// Cooperative cancellation signal passed to asynchronous frame providers.
 class FrameCancellation {
   bool _isCancelled = false;
+  final Set<void Function()> _listeners = <void Function()>{};
 
   bool get isCancelled => _isCancelled;
 
-  void cancel() => _isCancelled = true;
+  /// Registers a synchronous cancellation hook. If already cancelled, the
+  /// callback runs immediately. Returns a remover for completed operations.
+  void Function() addListener(void Function() listener) {
+    if (_isCancelled) {
+      listener();
+      return () {};
+    }
+    _listeners.add(listener);
+    return () => _listeners.remove(listener);
+  }
+
+  void cancel() {
+    if (_isCancelled) return;
+    _isCancelled = true;
+    final listeners = _listeners.toList(growable: false);
+    _listeners.clear();
+    for (final listener in listeners) {
+      try {
+        listener();
+      } catch (_) {
+        // Cancellation must never be blocked by a best-effort native signal.
+      }
+    }
+  }
 
   void throwIfCancelled() {
     if (_isCancelled) throw const FrameRequestCancelled();
