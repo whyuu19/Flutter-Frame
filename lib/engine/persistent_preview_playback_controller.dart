@@ -253,7 +253,6 @@ class PersistentPreviewPlaybackController extends ChangeNotifier {
     _pullCancellation?.cancel();
     try {
       await _pendingPull;
-      await _pendingSeek;
     } catch (_) {
       // The seek still owns the persistent session after a cancelled pull.
     }
@@ -311,6 +310,7 @@ class PersistentPreviewPlaybackController extends ChangeNotifier {
     try {
       await _openSettled?.future;
       await _pendingPull;
+      await _pendingSeek;
     } catch (_) {
       // Cleanup continues even when an outstanding native operation fails.
     }
