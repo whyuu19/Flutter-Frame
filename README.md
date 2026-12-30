@@ -255,3 +255,9 @@ Flutter-Frame has **9 phases total (Phase 0 through Phase 8)**:
 ### Current keyboard responsiveness investigation
 
 A shared project-name dialog now manages its FocusNode explicitly and requests focus after its first frame, replacing implicit autofocus in the Home Screen Create Project and Editor New Composition flows. A widget assertion checks that the field receives focus. This is an initial, unverified responsiveness improvement: CI and real Android keyboard timing/position behavior must be checked before calling the issue fixed. It does not change the overall Phase 2 priority.
+
+### Preview Transform handle — latest interaction model
+
+Flutter-Frame uses an independently implemented, CapCut-inspired corner control. A single drag measures pointer radius from the selected object's fixed screen-space center for uniform scaling, and pointer-angle change for rotation. Both values update together, so radial movement resizes, movement around the center rotates, and mixed movement does both. There is no horizontal-versus-diagonal gesture classifier. The 56px touch target is centered on the lower-right corner; its visible circular control is 36px with a 22px icon. Object position must remain unchanged while this handle is used.
+
+- **2026-12-30:** Reworked the Preview corner Transform handle after device feedback: one-finger drag now computes uniform scale from pointer radius and rotation from normalized angular delta around the selected object's fixed screen-space center. Scale and rotation update together; the old horizontal-versus-diagonal mode guess is removed. The 56px hit target is centered directly on the lower-right object corner, with a 36px circular visual and 22px icon. Widget coverage now checks radial resize, inward shrink, orbit rotation, combined scale/rotation, unchanged object position, and visible handle sizing. CI/device validation pending.

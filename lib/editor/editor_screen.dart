@@ -61,9 +61,9 @@ class _EditorScreenState extends State<EditorScreen> {
   TransformData? _transformHandleStart;
   final GlobalKey _previewSelectedObjectKey = GlobalKey();
   Offset? _transformHandleStartPointer;
-  Offset? _transformHandleRadialUnit;
+  Offset? _transformHandleStartCenter;
   double _transformHandleStartRadius = 0;
-  bool? _transformHandleIsRotation;
+  double _transformHandleStartAngle = 0;
   int? _transformHandlePointerId;
   final Map<int, Offset> _objectPointers = {};
   Map<int, Offset> _objectGestureStartPointers = {};
@@ -765,18 +765,19 @@ class _EditorScreenState extends State<EditorScreen> {
 
     final objectContext = _previewSelectedObjectKey.currentContext;
     final objectRenderObject = objectContext?.findRenderObject();
-    var radialVector = const Offset(72, 52);
-    if (objectRenderObject is RenderBox && objectRenderObject.hasSize) {
-      final objectCenter = objectRenderObject.localToGlobal(
-        objectRenderObject.size.center(Offset.zero),
-      );
-      final measuredVector = details.position - objectCenter;
-      if (measuredVector.distance >= 12) {
-        radialVector = measuredVector;
-      }
+    if (objectRenderObject is! RenderBox || !objectRenderObject.hasSize) {
+      return;
     }
 
-    final radialDistance = radialVector.distance;
+    // PointerEvent.position and localToGlobal() are both in global logical
+    // pixels. Keep the object's screen-space center fixed for this gesture.
+    final objectCenter = objectRenderObject.localToGlobal(
+      objectRenderObject.size.center(Offset.zero),
+    );
+    final startVector = details.position - objectCenter;
+    final startRadius = startVector.distance;
+    if (startRadius < 12) return;
+
     setState(() {
       _activeTool = 'Transform';
       _previewPanMode = false;
@@ -784,9 +785,9 @@ class _EditorScreenState extends State<EditorScreen> {
     _transformHandleStart = clip.transform;
     _transformHandlePointerId = details.pointer;
     _transformHandleStartPointer = details.position;
-    _transformHandleRadialUnit = radialVector / radialDistance;
-    _transformHandleStartRadius = radialDistance;
-    _transformHandleIsRotation = null;
+    _transformHandleStartCenter = objectCenter;
+    _transformHandleStartRadius = startRadius;
+    _transformHandleStartAngle = math.atan2(startVector.dy, startVector.dx);
     _beginObjectDrag();
   }
 
@@ -794,56 +795,46 @@ class _EditorScreenState extends State<EditorScreen> {
     if (_transformHandlePointerId != details.pointer) return;
     final start = _transformHandleStart;
     final startPointer = _transformHandleStartPointer;
-    final radialUnit = _transformHandleRadialUnit;
-    if (start == null || startPointer == null || radialUnit == null) return;
-
-    final totalDelta = details.position - startPointer;
-    final movementLength = totalDelta.distance;
-    if (_transformHandleIsRotation == null && movementLength >= 6) {
-      // Compare the gesture with the two intended axes. A radial drag follows
-      // the handle-to-object-center vector; a horizontal drag rotates.
-      final horizontalAlignment =
-          totalDelta.dx.abs() / movementLength;
-      final radialAlignment = (totalDelta.dx * radialUnit.dx +
-              totalDelta.dy * radialUnit.dy)
-          .abs() / movementLength;
-      final clearlyHorizontal = totalDelta.dx.abs() >= 6 &&
-          totalDelta.dy.abs() <= math.max(4.0, totalDelta.dx.abs() * 0.12);
-      _transformHandleIsRotation = clearlyHorizontal ||
-          horizontalAlignment > radialAlignment + 0.05;
-    }
-    final isRotation = _transformHandleIsRotation;
-    if (isRotation == null) return;
-
-    if (isRotation) {
-      // Negative horizontal travel rotates counter-clockwise (to the left).
-      _updateSelectedTransform(
-        TransformData(
-          x: start.x,
-          y: start.y,
-          scaleX: start.scaleX,
-          scaleY: start.scaleY,
-          rotationDegrees: start.rotationDegrees + totalDelta.dx * 0.65,
-          opacity: start.opacity,
-        ),
-      );
+    final center = _transformHandleStartCenter;
+    final startRadius = _transformHandleStartRadius;
+    if (start == null ||
+        startPointer == null ||
+        center == null ||
+        startRadius < 12) {
       return;
     }
 
-    final radialDelta =
-        totalDelta.dx * radialUnit.dx + totalDelta.dy * radialUnit.dy;
-    final scaleFactor = (1 + radialDelta / math.max(80, _transformHandleStartRadius))
+    // A single corner drag can resize and rotate at the same time. Radial
+    // distance controls uniform scale; angular movement around the fixed
+    // object center controls rotation. No direction guessing or mode locking.
+    if ((details.position - startPointer).distance < 1.5) return;
+    final currentVector = details.position - center;
+    final currentRadius = currentVector.distance;
+    if (currentRadius < 1) return;
+
+    final scaleFactor = (currentRadius / startRadius)
         .clamp(0.25, 4.0)
         .toDouble();
-    final nextScaleX = (start.scaleX * scaleFactor).clamp(0.25, 4.0).toDouble();
-    final nextScaleY = (start.scaleY * scaleFactor).clamp(0.25, 4.0).toDouble();
+    final currentAngle = math.atan2(currentVector.dy, currentVector.dx);
+    final rawAngleDelta = currentAngle - _transformHandleStartAngle;
+    // Normalize across the -pi / +pi boundary to avoid a 360-degree jump.
+    final angleDelta = math.atan2(
+      math.sin(rawAngleDelta),
+      math.cos(rawAngleDelta),
+    );
+    final nextScaleX =
+        (start.scaleX * scaleFactor).clamp(0.25, 4.0).toDouble();
+    final nextScaleY =
+        (start.scaleY * scaleFactor).clamp(0.25, 4.0).toDouble();
+    final nextRotation = start.rotationDegrees + angleDelta * 180 / math.pi;
+
     _updateSelectedTransform(
       TransformData(
         x: start.x,
         y: start.y,
         scaleX: nextScaleX,
         scaleY: nextScaleY,
-        rotationDegrees: start.rotationDegrees,
+        rotationDegrees: nextRotation,
         opacity: start.opacity,
       ),
     );
@@ -869,9 +860,9 @@ class _EditorScreenState extends State<EditorScreen> {
     _transformHandlePointerId = null;
     _transformHandleStart = null;
     _transformHandleStartPointer = null;
-    _transformHandleRadialUnit = null;
+    _transformHandleStartCenter = null;
     _transformHandleStartRadius = 0;
-    _transformHandleIsRotation = null;
+    _transformHandleStartAngle = 0;
     _finishObjectDrag();
     if (activateTap && movement < 8) _activateTransformHandle();
   }
@@ -1912,11 +1903,11 @@ class _EditorScreenState extends State<EditorScreen> {
                                           ),
                                           if (selectedClip != null)
                                             Positioned(
-                                              right: 36,
-                                              bottom: 36,
+                                              right: 12,
+                                              bottom: 12,
                                               child: Tooltip(
                                                 message:
-                                                    'Drag diagonally to resize • Drag horizontally to rotate',
+                                                    'Drag outward or inward to resize • Move around the center to rotate',
                                                 child: Listener(
                                                   key: const ValueKey(
                                                     'preview-transform-handle-hitbox',
@@ -1934,35 +1925,29 @@ class _EditorScreenState extends State<EditorScreen> {
                                                   child: SizedBox(
                                                     width: 56,
                                                     height: 56,
-                                                    child: Transform.translate(
-                                                      offset: const Offset(24, 24),
-                                                      child: Center(
-                                                        child: Container(
+                                                    child: Center(
+                                                      child: Container(
                                                         key: const ValueKey(
                                                           'preview-unified-transform-control',
                                                         ),
-                                                        width: 14,
-                                                        height: 14,
+                                                        width: 36,
+                                                        height: 36,
                                                         decoration:
                                                             BoxDecoration(
                                                           color: Colors.black
                                                               .withValues(
-                                                            alpha: 0.48,
+                                                            alpha: 0.62,
                                                           ),
                                                           border: Border.all(
-                                                            color:
-                                                                Colors.white70,
-                                                            width: 0.8,
+                                                            color: Colors.white,
+                                                            width: 1.2,
                                                           ),
-                                                          borderRadius:
-                                                              BorderRadius
-                                                                  .circular(5),
+                                                          shape: BoxShape.circle,
                                                         ),
                                                         child: const Icon(
                                                           Icons.open_in_full_rounded,
-                                                          size: 10,
+                                                          size: 22,
                                                           color: Colors.white,
-                                                        ),
                                                         ),
                                                       ),
                                                     ),

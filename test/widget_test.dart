@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -333,7 +334,8 @@ void main() {
     expect(transform.rotationDegrees, isNot(0));
   });
 
-  testWidgets('Transform handle scales diagonally and rotates horizontally',
+  testWidgets(
+      'Transform handle combines radial scale and angular rotation',
       (tester) async {
     final repository = _MemoryProjectStore();
     await tester.pumpWidget(
@@ -348,46 +350,110 @@ void main() {
     await tester.pump(const Duration(milliseconds: 800));
 
     final projectId = (await repository.listProjectIds()).single;
+    final handle = find.byKey(
+      const ValueKey('preview-transform-handle-hitbox'),
+    );
+    final object = find.byKey(const ValueKey('preview-selected-object'));
+    final visual = find.byKey(
+      const ValueKey('preview-unified-transform-control'),
+    );
+
+    expect(tester.getSize(visual), const Size(36, 36));
+    final icon = tester.widget<Icon>(
+      find.descendant(
+        of: visual,
+        matching: find.byIcon(Icons.open_in_full_rounded),
+      ),
+    );
+    expect(icon.size, 22);
+
     var saved = await repository.load(projectId);
     expect(saved, isNotNull);
     var transform = saved!.tracks.first.clips.first.transform;
     final initialX = transform.x;
     final initialY = transform.y;
 
-    final handle =
-        find.byKey(const ValueKey('preview-transform-handle-hitbox'));
-    await tester.drag(handle, const Offset(30, 30));
+    Offset objectCenter() => tester.getRect(object).center;
+    Offset handleCenter() => tester.getRect(handle).center;
+
+    // A radial outward drag changes only the uniform scale.
+    var center = objectCenter();
+    var handlePoint = handleCenter();
+    var radial = handlePoint - center;
+    var radius = radial.distance;
+    expect(radius, greaterThan(12));
+    await tester.dragFrom(handlePoint, radial / radius * 22);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 800));
+
     saved = await repository.load(projectId);
     expect(saved, isNotNull);
     transform = saved!.tracks.first.clips.first.transform;
     expect(transform.scaleX, greaterThan(1));
     expect(transform.scaleY, greaterThan(1));
     expect(transform.rotationDegrees, closeTo(0, 0.1));
-    expect(transform.x, closeTo(initialX, 0.001));
-    expect(transform.y, closeTo(initialY, 0.001));
 
+    // Pull the same corner inward: scale decreases without changing angle.
     final enlargedScale = transform.scaleX;
-    await tester.drag(handle, const Offset(-16, -16));
+    center = objectCenter();
+    handlePoint = handleCenter();
+    radial = handlePoint - center;
+    radius = radial.distance;
+    await tester.dragFrom(handlePoint, radial / radius * -14);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 800));
+
     saved = await repository.load(projectId);
     expect(saved, isNotNull);
     transform = saved!.tracks.first.clips.first.transform;
     expect(transform.scaleX, lessThan(enlargedScale));
     expect(transform.scaleY, lessThan(enlargedScale));
+    expect(transform.rotationDegrees, closeTo(0, 0.1));
 
-    final beforeRotationScale = transform.scaleX;
-    await tester.drag(handle, const Offset(-36, 0));
+    // Follow an arc at a constant radius: rotation changes while scale stays
+    // effectively constant. This checks the angle calculation, not dx alone.
+    final scaleBeforeOrbit = transform.scaleX;
+    center = objectCenter();
+    handlePoint = handleCenter();
+    radial = handlePoint - center;
+    radius = radial.distance;
+    final startAngle = math.atan2(radial.dy, radial.dx);
+    final orbitAngle = startAngle + 0.30;
+    final orbitTarget = center +
+        Offset(math.cos(orbitAngle), math.sin(orbitAngle)) * radius;
+    await tester.dragFrom(handlePoint, orbitTarget - handlePoint);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 800));
+
     saved = await repository.load(projectId);
     expect(saved, isNotNull);
     transform = saved!.tracks.first.clips.first.transform;
-    expect(transform.rotationDegrees, lessThan(0));
-    expect(transform.scaleX, closeTo(beforeRotationScale, 0.001));
-    expect(transform.scaleY, closeTo(beforeRotationScale, 0.001));
+    expect(transform.rotationDegrees, closeTo(0.30 * 180 / math.pi, 0.5));
+    expect(transform.scaleX, closeTo(scaleBeforeOrbit, 0.001));
+    expect(transform.scaleY, closeTo(scaleBeforeOrbit, 0.001));
+
+    // A combined radial + angular movement must update both properties in
+    // the same gesture rather than selecting one mode at drag start.
+    final scaleBeforeCombined = transform.scaleX;
+    final rotationBeforeCombined = transform.rotationDegrees;
+    center = objectCenter();
+    handlePoint = handleCenter();
+    radial = handlePoint - center;
+    radius = radial.distance;
+    final combinedAngle = math.atan2(radial.dy, radial.dx) - 0.22;
+    final combinedTarget = center +
+        Offset(math.cos(combinedAngle), math.sin(combinedAngle)) *
+            (radius * 1.16);
+    await tester.dragFrom(handlePoint, combinedTarget - handlePoint);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 800));
+
+    saved = await repository.load(projectId);
+    expect(saved, isNotNull);
+    transform = saved!.tracks.first.clips.first.transform;
+    expect(transform.scaleX, greaterThan(scaleBeforeCombined));
+    expect(transform.scaleY, greaterThan(scaleBeforeCombined));
+    expect(transform.rotationDegrees, lessThan(rotationBeforeCombined));
     expect(transform.x, closeTo(initialX, 0.001));
     expect(transform.y, closeTo(initialY, 0.001));
   });
