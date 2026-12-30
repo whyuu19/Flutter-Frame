@@ -793,11 +793,17 @@ class _EditorScreenState extends State<EditorScreen> {
     if (start == null || startPointer == null || radialUnit == null) return;
 
     final totalDelta = details.globalPosition - startPointer;
-    if (_transformHandleIsRotation == null && totalDelta.distance >= 6) {
-      // Lock the gesture mode once the user commits to a direction:
-      // horizontal = rotation, diagonal/radial = uniform scale.
+    final movementLength = totalDelta.distance;
+    if (_transformHandleIsRotation == null && movementLength >= 6) {
+      // Compare the gesture with the two intended axes. A radial drag follows
+      // the handle-to-object-center vector; a horizontal drag rotates.
+      final horizontalAlignment =
+          totalDelta.dx.abs() / movementLength;
+      final radialAlignment = (totalDelta.dx * radialUnit.dx +
+              totalDelta.dy * radialUnit.dy)
+          .abs() / movementLength;
       _transformHandleIsRotation =
-          totalDelta.dx.abs() >= totalDelta.dy.abs() * 1.25;
+          horizontalAlignment > radialAlignment + 0.05;
     }
     final isRotation = _transformHandleIsRotation;
     if (isRotation == null) return;
