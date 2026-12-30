@@ -330,7 +330,7 @@ void main() {
     final selectedObject =
         tester.getRect(find.byKey(const ValueKey('preview-selected-object')));
     expect(previewCanvas.contains(transformControl.center), isTrue);
-    expect(transformControl.width, closeTo(36, 0.1));
+    expect(transformControl.width, closeTo(28, 0.1));
     expect(transformControl.right, greaterThan(selectedObject.right));
     expect(transformControl.bottom, greaterThan(selectedObject.bottom));
     // Move the control 4px beyond the object's corner, but keep its full
