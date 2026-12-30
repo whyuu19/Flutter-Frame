@@ -129,7 +129,10 @@ void main() {
       provider.complete(replacementTicket, replacementFrame);
       await Future<void>.delayed(Duration.zero);
       expect(firstFrame.disposed, isTrue);
-      expect(controller.frameForClip('clip-video')?.frame, same(replacementFrame));
+      expect(
+        controller.frameForClip('clip-video')?.frame,
+        same(replacementFrame),
+      );
 
       controller.dispose();
       expect(replacementFrame.disposed, isTrue);
