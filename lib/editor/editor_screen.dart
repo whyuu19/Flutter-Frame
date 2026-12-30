@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show kDebugMode, kProfileMode;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
@@ -16,6 +17,7 @@ import '../engine/android_frame_provider.dart';
 import '../engine/playback_frame_driver.dart';
 import '../engine/playback_scheduler.dart';
 import '../engine/preview_frame_controller.dart';
+import 'persistent_playback_diagnostics_sheet.dart';
 import '../widgets/project_setup_dialog.dart';
 
 class EditorScreen extends StatefulWidget {
@@ -87,6 +89,7 @@ class _EditorScreenState extends State<EditorScreen>
   bool _previewSnapXActive = false;
   bool _previewSnapYActive = false;
   final Map<String, AndroidFrameSource> _previewFrameSources = {};
+  late final AndroidFrameProvider _androidFrameProvider;
   late final PreviewFrameController _previewFrameController;
   bool _previewSyncScheduled = false;
   late final Ticker _playbackTicker;
@@ -285,10 +288,11 @@ class _EditorScreenState extends State<EditorScreen>
           height: initialSettings?.height ?? 1080,
           frameRate: initialSettings?.frameRate ?? 30,
         );
+    _androidFrameProvider = AndroidFrameProvider(
+      sourceResolver: MapAndroidFrameSourceResolver(_previewFrameSources),
+    );
     _previewFrameController = PreviewFrameController(
-      frameProvider: AndroidFrameProvider(
-        sourceResolver: MapAndroidFrameSourceResolver(_previewFrameSources),
-      ),
+      frameProvider: _androidFrameProvider,
     );
     _previewFrameController.addListener(_onPreviewFramesChanged);
     _initializeStorage();
@@ -581,6 +585,14 @@ class _EditorScreenState extends State<EditorScreen>
                 title: 'Media library',
                 subtitle: 'Browse imported videos, photos and audio',
               ),
+              if (kDebugMode || kProfileMode)
+                _editorActionTile(
+                  context: sheetContext,
+                  value: 'playback-diagnostics',
+                  icon: Icons.speed_rounded,
+                  title: 'Playback diagnostics',
+                  subtitle: 'Measure persistent MediaCodec frame output',
+                ),
               _editorActionTile(
                 context: sheetContext,
                 value: 'save',
@@ -610,6 +622,9 @@ class _EditorScreenState extends State<EditorScreen>
       case 'media':
         _showMediaLibrary();
         break;
+      case 'playback-diagnostics':
+        _showPlaybackDiagnostics();
+        break;
       case 'save':
         if (_storageReady && !_storageBusy) _saveProject();
         break;
@@ -617,6 +632,39 @@ class _EditorScreenState extends State<EditorScreen>
         if (_storageReady && !_storageBusy) _newProject();
         break;
     }
+  }
+
+  Future<void> _showPlaybackDiagnostics() async {
+    _pausePlayback();
+    final videoAssets = _project.assets
+        .where((asset) =>
+            asset.kind == TrackKind.video && asset.uri.trim().isNotEmpty)
+        .toList(growable: false);
+    if (videoAssets.isEmpty) {
+      _showMessage('Import a video before opening playback diagnostics.');
+      return;
+    }
+
+    _previewFrameSources
+      ..clear()
+      ..addEntries(
+        videoAssets.map(
+          (asset) => MapEntry(
+            asset.id,
+            AndroidFrameSource(path: asset.uri),
+          ),
+        ),
+      );
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: const Color(0xFF1D1C26),
+      builder: (_) => PersistentPlaybackDiagnosticsSheet(
+        provider: _androidFrameProvider,
+        videoAssets: videoAssets,
+      ),
+    );
   }
 
   Widget _editorActionTile({
