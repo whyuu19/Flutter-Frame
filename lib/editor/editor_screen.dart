@@ -3014,6 +3014,64 @@ class _EditorScreenState extends State<EditorScreen>
     });
   }
 
+  Widget _buildTimelineTrackList(
+    double contentWidth,
+    double scaleWidth,
+    double centerOffset,
+  ) {
+    final tracks = _timelineTracksForDisplay;
+    final focus = _focusedTimelineCategory;
+    final emptyCategory =
+        focus != null && focus != 'edit' && !_hasTracksForCategory(focus);
+    if (tracks.isEmpty && !emptyCategory) {
+      return const Center(
+        child: Text(
+          'No tracks yet. Use + to add a track.',
+          style: TextStyle(color: Colors.white54, fontSize: 11),
+        ),
+      );
+    }
+    return ListView.builder(
+      key: const ValueKey('timeline-category-track-list'),
+      padding: EdgeInsets.zero,
+      itemCount: tracks.length + (emptyCategory ? 1 : 0),
+      itemBuilder: (context, index) {
+        if (emptyCategory && index == tracks.length) {
+          final label = _timelineCategoryLabel(focus);
+          return SizedBox(
+            height: 54,
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Padding(
+                padding: const EdgeInsets.only(left: 14),
+                child: Text(
+                  'NO ${label.toUpperCase()} CLIPS YET • USE THE TOOLBAR BELOW',
+                  style: const TextStyle(
+                    color: Colors.white38,
+                    fontSize: 9,
+                    letterSpacing: 0.6,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ),
+          );
+        }
+        final track = tracks[index];
+        return KeyedSubtree(
+          key: ValueKey<String>(track.id),
+          child: _trackRow(
+            track,
+            index,
+            contentWidth,
+            scaleWidth,
+            centerOffset,
+          ),
+        );
+      },
+    );
+  }
+
   Widget _timeline() {
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -3055,9 +3113,12 @@ class _EditorScreenState extends State<EditorScreen>
               children: [
                 Row(
                   children: [
-                    const Text(
-                      'TIMELINE',
-                      style: TextStyle(
+                    Text(
+                      _focusedTimelineCategory == null
+                          ? 'TIMELINE'
+                          : '${_timelineCategoryLabel(_focusedTimelineCategory!).toUpperCase()} TIMELINE',
+                      key: const ValueKey('timeline-category-title'),
+                      style: const TextStyle(
                         fontSize: 10,
                         fontWeight: FontWeight.w800,
                         letterSpacing: 1.5,
@@ -3315,51 +3376,16 @@ class _EditorScreenState extends State<EditorScreen>
                             ),
                           ),
                           Expanded(
-                            child: _project.tracks.isEmpty
-                                ? const Center(
-                                    child: Text(
-                                      'No tracks yet. Use + to add a track.',
-                                      style: TextStyle(
-                                        color: Colors.white54,
-                                        fontSize: 11,
-                                      ),
-                                    ),
-                                  )
-                                : ReorderableListView.builder(
-                                    padding: EdgeInsets.zero,
-                                    buildDefaultDragHandles: false,
-                                    onReorderStart: (_) =>
-                                        HapticFeedback.selectionClick(),
-                                    itemCount: _project.tracks.length,
-                                    onReorderItem: (oldIndex, newIndex) {
-                                      _applyEdit(
-                                        TimelineEditing.reorderTrack(
-                                          _project,
-                                          trackId:
-                                              _project.tracks[oldIndex].id,
-                                          newIndex: newIndex,
-                                        ),
-                                      );
-                                    },
-                                    itemBuilder: (context, index) {
-                                      final track = _project.tracks[index];
-                                      return KeyedSubtree(
-                                        key: ValueKey<String>(track.id),
-                                        child: _trackRow(
-                                          track,
-                                          index,
-                                          contentWidth,
-                                          scaleWidth,
-                                          centerOffset,
-                                        ),
-                                      );
-                                    },
-                                  ),
+                            child: _buildTimelineTrackList(
+                              contentWidth,
+                              scaleWidth,
+                              centerOffset,
+                            ),
                           ),
                           const Align(
                             alignment: Alignment.centerLeft,
                             child: Text(
-                              'Swipe to scroll • Long-press clip to move • Drag edges to trim',
+                              'Swipe to scroll • Long-press clip to move horizontally • Drag edges to trim',
                               style: TextStyle(
                                 fontSize: 9,
                                 color: Colors.white38,
@@ -3398,6 +3424,7 @@ class _EditorScreenState extends State<EditorScreen>
     double scaleWidth,
     double centerOffset,
   ) {
+    final category = _timelineCategoryForTrack(track);
     final trackSelected = track.id == _selectedTrackId;
     final controller = _trackScrollController(track.id);
     return SizedBox(
@@ -3409,12 +3436,10 @@ class _EditorScreenState extends State<EditorScreen>
             child: _trackHeadersVisible
                 ? InkWell(
                     key: ValueKey('timeline-track-header-${track.id}'),
-                    onTap: () {
-                      setState(() {
-                        _selectedTrackId = track.id;
-                        _selectedClipId = null;
-                      });
-                    },
+                    onTap: () => _focusTimelineCategory(
+                      category,
+                      trackId: track.id,
+                    ),
                     child: Container(
                       padding: const EdgeInsets.only(left: 2, right: 4),
                       alignment: Alignment.centerLeft,
@@ -3426,21 +3451,26 @@ class _EditorScreenState extends State<EditorScreen>
                           bottom: BorderSide(color: Colors.white10),
                         ),
                       ),
-                      child: Row(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          Expanded(
-                            child: Text(
-                              track.name.toUpperCase(),
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 8,
-                                fontWeight: FontWeight.w800,
-                                color: trackSelected ? _accent : Colors.white54,
-                              ),
+                          Icon(
+                            _timelineCategoryIcon(category),
+                            size: 15,
+                            color: trackSelected ? _accent : Colors.white54,
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            track.name.toUpperCase(),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 7,
+                              fontWeight: FontWeight.w800,
+                              color: trackSelected ? _accent : Colors.white54,
                             ),
                           ),
-
                         ],
                       ),
                     ),
@@ -3466,15 +3496,10 @@ class _EditorScreenState extends State<EditorScreen>
                         child: GestureDetector(
                           key: ValueKey('timeline-empty-lane-${track.id}'),
                             behavior: HitTestBehavior.opaque,
-                            onTap: () {
-                              if (_selectedTrackId != null ||
-                                  _selectedClipId != null) {
-                                setState(() {
-                                  _selectedTrackId = null;
-                                  _selectedClipId = null;
-                                });
-                              }
-                            },
+                            onTap: () => _focusTimelineCategory(
+                              category,
+                              trackId: track.id,
+                            ),
                             child: Container(
                               decoration: const BoxDecoration(
                                 border: Border(
@@ -3679,34 +3704,7 @@ class _EditorScreenState extends State<EditorScreen>
                   ),
                 ),
                 ),
-                Positioned(
-                  left: 2,
-                  top: 0,
-                  bottom: 0,
-                  child: GestureDetector(
-                    key: ValueKey('timeline-track-reorder-lane-handle-${track.id}'),
-                    behavior: HitTestBehavior.opaque,
-                    onVerticalDragStart: (_) =>
-                        _beginTimelineTrackReorder(track.id),
-                    onVerticalDragUpdate: (details) =>
-                        _updateTimelineTrackReorder(track.id, details.delta.dy),
-                    onVerticalDragEnd: (_) => _finishTimelineTrackReorder(),
-                    onVerticalDragCancel: _finishTimelineTrackReorder,
-                    child: Tooltip(
-                      message: 'Drag up or down to reorder track',
-                      child: SizedBox(
-                        width: 22,
-                        child: Center(
-                          child: Icon(
-                            Icons.drag_indicator_rounded,
-                            size: 15,
-                            color: trackSelected ? _accent : Colors.white38,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
+
               ],
             ),
           ),
