@@ -112,6 +112,7 @@ class _EditorScreenState extends State<EditorScreen>
   double _clipDragLastDx = 0;
   int? _timelineSnapFrame;
   final Map<int, Offset> _timelinePointers = {};
+  final Map<int, Offset> _timelinePointerOrigins = {};
   double _pinchStartDistance = 0;
   double _pinchStartZoom = 1;
   bool _pinchConsumedDrag = false;
@@ -785,6 +786,7 @@ class _EditorScreenState extends State<EditorScreen>
   void _onTimelinePointerDown(PointerDownEvent event) {
     _pausePlayback();
     _timelinePointers[event.pointer] = event.localPosition;
+    _timelinePointerOrigins[event.pointer] = event.localPosition;
     if (_timelinePointers.length != 2) return;
 
     final points = _timelinePointers.values.take(2).toList();
@@ -805,6 +807,37 @@ class _EditorScreenState extends State<EditorScreen>
   void _onTimelinePointerMove(PointerMoveEvent event) {
     if (!_timelinePointers.containsKey(event.pointer)) return;
     _timelinePointers[event.pointer] = event.localPosition;
+
+    // The timeline-level Listener owns the pointer stream after a long press.
+    // This keeps clip movement alive when the pointer leaves the narrow
+    // 33px-high category clip widget or is reparented into another lane.
+    if (_timelinePointers.length == 1 &&
+        !_pinchConsumedDrag &&
+        _clipDragTrackId != null &&
+        _clipDragClipId != null) {
+      final origin = _timelinePointerOrigins[event.pointer];
+      if (origin != null) {
+        final offset = event.localPosition - origin;
+        if (_clipDragAxis == null && offset.distance >= 12) {
+          _clipDragAxis =
+              offset.dy.abs() > offset.dx.abs() ? 'vertical' : 'horizontal';
+        }
+        if (_clipDragAxis == 'vertical') {
+          _moveClipToLaneFromOffset(offset.dy);
+        } else if (_clipDragAxis == 'horizontal') {
+          final deltaDx = offset.dx - _clipDragLastDx;
+          _clipDragLastDx = offset.dx;
+          _moveClipDuringDrag(
+            _clipDragTrackId!,
+            _clipDragClipId!,
+            deltaDx,
+            _timelineScaleWidth,
+          );
+        }
+      }
+      return;
+    }
+
     if (_timelinePointers.length < 2 || _pinchStartDistance <= 0) return;
 
     final points = _timelinePointers.values.take(2).toList();
@@ -819,6 +852,7 @@ class _EditorScreenState extends State<EditorScreen>
 
   void _onTimelinePointerEnd(PointerEvent event) {
     _timelinePointers.remove(event.pointer);
+    _timelinePointerOrigins.remove(event.pointer);
     if (_timelinePointers.isEmpty) {
       _pinchStartDistance = 0;
       _pinchConsumedDrag = false;
@@ -4091,29 +4125,6 @@ class _EditorScreenState extends State<EditorScreen>
                                       trackId: track.id,
                                       clipId: clip.id,
                                     );
-                                  },
-                                  onLongPressMoveUpdate: (details) {
-                                    final offset = details.offsetFromOrigin;
-                                    if (_clipDragAxis == null &&
-                                        offset.distance >= 12) {
-                                      _clipDragAxis = offset.dy.abs() >
-                                              offset.dx.abs()
-                                          ? 'vertical'
-                                          : 'horizontal';
-                                    }
-                                    if (_clipDragAxis == 'vertical') {
-                                      _moveClipToLaneFromOffset(offset.dy);
-                                    } else if (_clipDragAxis == 'horizontal') {
-                                      final deltaDx =
-                                          offset.dx - _clipDragLastDx;
-                                      _clipDragLastDx = offset.dx;
-                                      _moveClipDuringDrag(
-                                        _clipDragTrackId ?? track.id,
-                                        clip.id,
-                                        deltaDx,
-                                        scaleWidth,
-                                      );
-                                    }
                                   },
                                   onLongPressEnd: (_) => _finishClipDrag(),
                                   onLongPressCancel: _finishClipDrag,
