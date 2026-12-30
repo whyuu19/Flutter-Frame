@@ -1,7 +1,11 @@
 > Status: Phase 1 restart acceptance and Phase 2's user-reported 7/7 device checklist are confirmed passed. Phase 3's earlier checkpoint passed, but Phase 3 is now **reopened for targeted Preview/track UX repairs** (inactive Preview empty states, vertical track reorder, and Delete Track). Phase 4.1 passed CI/build and device acceptance 23/23. Phase 4.2b is accepted: user-reported Android validation 19/20 with no bug notes and CI #165 green; optional VFR coverage remains pending, not failed. Phase 4.3 seek/scrub Preview integration is **accepted: 25/25 passed** and Phase 4.4 bounded queue/cache is **accepted: 29/29 passed**. Phase 4.5 Xiaomi 12 editor/device regression is **accepted: 33/33 passed**. Hold the persistent-session diagnostic harness until the Phase 3 repair checkpoint clears CI and device regression.
-> Last updated: 2026-12-30
+> Last updated: 2026-12-31
 
 > **Phase 3 UX repair scope (2026-12-30):** add project name/resolution/FPS setup; replace the stock editor overflow popup; enable direct Preview object selection/transforms; support moving a single split clip into its own track; remove duplicate track drag affordances; clarify Android multi-file import without broad storage permission. Acceptance remains open pending CI and Xiaomi 12 regression.
+
+## Latest Timeline interaction update — 2026-12-31
+
+Horizontal clip movement is pointer-following rather than magnet-driven: clips are not attracted to the ruler, the fixed playhead, or neighbouring clips. The magnet belongs to the **playhead** during Timeline scrubbing, where it aligns to clip starts/ends within 6 logical pixels. Category clips must be draggable from any point inside the clip, with global pointer-coordinate tracking and only 2px axis-lock slop. Same-lane overlap and project-duration checks remain separate safety constraints. Transient pale-white drag guides are removed. Automated tests have been added; CI and Xiaomi 12 acceptance are still pending.
 
 ## Overall phase tracker
 
@@ -12,14 +16,14 @@ There are **9 phases in total: Phase 0–Phase 8**. Completion is based on demon
 | 0 | Repository and build baseline | **Complete** |
 | 1 | Project model and timebase | **Implementation and target-device restart acceptance passed** |
 | 2 | Media library and import | **User-reported device checklist 7/7 passed; CI closeout separate** |
-| 3 | Editing workspace | **Reopened — targeted Preview/track UX repairs pending CI/device acceptance** |
+| 3 | Editing workspace | **Reopened — free horizontal clip drag, playhead-to-clip-edge magnet, and category-lane drag repair pending CI/device acceptance** |
 | 4 | Playback and frame scheduling | **Active — 4.1–4.5 baseline/editor regression gates accepted; persistent-session diagnostics and continuous playback remain open** |
 | 5 | Animation and effect graph | **Not started** |
 | 6 | Native renderer and GPU resource management | **Not started** |
 | 7 | Audio and export pipeline | **Not started** |
 | 8 | Stabilization and performance | **Not started** |
 
-Execution order: Phase 1 and Phase 2 acceptance are confirmed. Phase 3 passed its current checkpoint after CI #154 and remains reopenable for evidence-backed regressions. Phase 4.1 is accepted after CI/build runs #155 and #156 and the user's 23/23 Android checklist. Phase 4.2a remains recorded as an earlier baseline with a partial 19/21 report. Phase 4.2b is accepted after the user's 19/20 device report, no bug notes, and user-confirmed green CI; VFR coverage remains optional/pending. Phase 4.3 seek/scrub Preview integration is accepted after the user reported **25/25 Android device checks passed**. The earlier CI #180 report is retained historically; the user clarified the apparent mid/end seek failures were a test misunderstanding and confirmed seeking works. Repeated scrubbing and rapid-scrub stale-frame rejection also passed. Continuous playback is not enabled.
+Execution order: Phase 1 and Phase 2 acceptance are confirmed. Phase 3 is reopened for the current Timeline interaction regression: clips move horizontally without clip-to-ruler/playhead/clip-edge snapping, the fixed playhead alone snaps to clip starts/ends during scrubbing, and category-lane clip movement remains reliable from any point inside a clip. Same-lane overlap and project-duration safety remain enforced. Phase 3 CI and Xiaomi 12 acceptance are pending. Phase 4.1 is accepted after CI/build runs #155 and #156 and the user's 23/23 Android checklist. Phase 4.2a remains recorded as an earlier baseline with a partial 19/21 report. Phase 4.2b is accepted after the user's 19/20 device report, no bug notes, and user-confirmed green CI; VFR coverage remains optional/pending. Phase 4.3 seek/scrub Preview integration is accepted after the user reported **25/25 Android device checks passed**. The earlier CI #180 report is retained historically; the user clarified the apparent mid/end seek failures were a test misunderstanding and confirmed seeking works. Repeated scrubbing and rapid-scrub stale-frame rejection also passed. Continuous playback is not enabled.
 
 ## Product north star
 - **Workspace/UX:** CapCut-inspired mobile editing workflow.
@@ -532,14 +536,23 @@ This is a targeted usability follow-up to the reopened Phase 3 workspace, not a 
 - [ ] Verify category navigation, track grouping, clip selection, Split/Delete/Undo/Redo, horizontal clip movement and trimming on Xiaomi 12 before accepting Phase 3.
 
 
+## Phase 3 — Timeline drag correction (2026-12-31)
+
+- [ ] Verify horizontal clip movement is no longer held by clip-to-playhead, ruler-tick, or neighbouring-clip snapping.
+- [ ] Verify the fixed playhead, not the clip, snaps to a clip start/end when the Timeline is scrubbed within the 6px radius.
+- [ ] Verify horizontal clip dragging from any point inside non-Main-Video category clips; confirm global pointer tracking survives row rebuilds and category focus changes.
+- [ ] Confirm same-lane overlap prevention and project-duration boundaries still behave intentionally, without adding visual drag guides.
+- [ ] Run widget tests, CI, and Xiaomi 12 regression before accepting the repair checkpoint.
+
 ## Phase 3 — Main-video-first Timeline, compact lanes and magnetic alignment (2026-12-31)
 
 - [ ] Timeline overview places the dedicated Main Video row at the **top**; focused category views keep it at the top for timing context.
 - [ ] A visible divider separates the Main Video row from all category lanes.
 - [ ] Main Video row height is **47px**, a 40% reduction from 78px; category lane height remains 33px.
-- [ ] Every category lane supports horizontal long-press clip movement and vertical long-press movement to a compatible lane in the same category; mixed media kinds in Overlay must not block compatible lane targets.
+- [ ] Every category lane supports horizontal long-press clip movement from any point inside the clip and vertical long-press movement to a compatible lane in the same category; mixed media kinds in Overlay must not block compatible lane targets. Pointer tracking remains stable across row rebuilds/reparenting and axis-lock slop is 2px.
 - [ ] Same-lane clips never overlap after horizontal movement, start/end trimming, insertion, or lane reparenting. Adjacent edges may touch exactly.
-- [ ] Timeline magnetic snapping aligns clip starts/ends with other clip edges, the playhead, and minor ruler divisions within a 10px visual tolerance; show a hairline guide at the active snap point.
+- [ ] Horizontal clip drag follows the pointer without snapping clips to ruler ticks, the playhead, or neighbouring clip edges; keep project-duration and same-lane overlap validation.
+- [ ] While the Timeline is scrubbed, the fixed playhead magnetically aligns to clip starts/ends within a 6px screen-space radius; no transient alignment guide is added to clip drag.
 - [ ] Ruler baseline and tick marks are pure white and 0.5px hairlines; major/minor tick positions and frame/time calculations remain unchanged.
 - [ ] Preview object translation magnetically snaps its horizontal/vertical centre to the canvas centre within a 10px screen-space tolerance; show matching centre guides and a CENTER marker only when both axes align.
 - [ ] Preview composition remains separate from Timeline row order: paint Main Video first, then overlay media, adjustments, effects/shapes and text, so Main Video remains the bottom/background visual layer.
