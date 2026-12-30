@@ -491,14 +491,14 @@ void main() {
       const ValueKey('preview-unified-transform-control'),
     );
 
-    expect(tester.getSize(visual), const Size(36, 36));
+    expect(tester.getSize(visual), const Size(28, 28));
     final icon = tester.widget<Icon>(
       find.descendant(
         of: visual,
         matching: find.byIcon(Icons.open_in_full_rounded),
       ),
     );
-    expect(icon.size, 22);
+    expect(icon.size, 16);
 
     var saved = await repository.load(projectId);
     expect(saved, isNotNull);
