@@ -267,6 +267,9 @@ class PlaybackMetrics {
   int _droppedFrames = 0;
   int _staleFrames = 0;
   int _cancelledFrames = 0;
+  int _residentFrameBytes = 0;
+  int _peakResidentFrameBytes = 0;
+  int _evictedFrames = 0;
 
   PlaybackMetricsSnapshot get snapshot => PlaybackMetricsSnapshot(
     requestedFrames: _requestedFrames,
@@ -274,6 +277,9 @@ class PlaybackMetrics {
     droppedFrames: _droppedFrames,
     staleFrames: _staleFrames,
     cancelledFrames: _cancelledFrames,
+    residentFrameBytes: _residentFrameBytes,
+    peakResidentFrameBytes: _peakResidentFrameBytes,
+    evictedFrames: _evictedFrames,
     decodeLatencySamplesMicroseconds: List<int>.unmodifiable(
       _decodeLatencies,
     ),
@@ -284,6 +290,13 @@ class PlaybackMetrics {
   void recordDropped() => _droppedFrames++;
   void recordStale() => _staleFrames++;
   void recordCancelled() => _cancelledFrames++;
+  void recordEvicted() => _evictedFrames++;
+
+  void setResidentFrameBytes(int bytes) {
+    if (bytes < 0) throw ArgumentError.value(bytes, 'bytes');
+    _residentFrameBytes = bytes;
+    if (bytes > _peakResidentFrameBytes) _peakResidentFrameBytes = bytes;
+  }
 
   void recordDecodeLatency(Duration latency) {
     if (latency.isNegative) {
@@ -303,6 +316,9 @@ class PlaybackMetricsSnapshot {
     required this.droppedFrames,
     required this.staleFrames,
     required this.cancelledFrames,
+    required this.residentFrameBytes,
+    required this.peakResidentFrameBytes,
+    required this.evictedFrames,
     required this.decodeLatencySamplesMicroseconds,
   });
 
@@ -311,6 +327,9 @@ class PlaybackMetricsSnapshot {
   final int droppedFrames;
   final int staleFrames;
   final int cancelledFrames;
+  final int residentFrameBytes;
+  final int peakResidentFrameBytes;
+  final int evictedFrames;
   final List<int> decodeLatencySamplesMicroseconds;
 
   double get averageDecodeLatencyMicroseconds {
