@@ -222,7 +222,7 @@ class _ProjectSetupDialogState extends State<_ProjectSetupDialog> {
                     .map((item) => DropdownMenuItem<String>(
                           value: item.label,
                           child: Text(
-                            '\${item.label} · \${item.width}×\${item.height}',
+                            '${item.label} · ${item.width}×${item.height}',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(fontSize: 11),
