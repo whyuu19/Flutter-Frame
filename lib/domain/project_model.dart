@@ -379,7 +379,8 @@ class EditorProject {
         final asset = assets.where((a) => a.id == clip.assetId).firstOrNull;
         if (clip.assetId != null && asset == null) {
           errors.add('Clip references a missing asset.');
-        } else if (asset?.durationFrames != null &&
+        } else if (asset?.kind != TrackKind.image &&
+            asset?.durationFrames != null &&
             clip.sourceInFrame + clip.durationFrames > asset!.durationFrames!) {
           errors.add('Clip source range exceeds asset duration.');
         }

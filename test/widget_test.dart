@@ -863,10 +863,19 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(
-        find.byKey(const ValueKey('timeline-track-scroll-video-track')),
-        findsOneWidget,
+      final mainVideoLane =
+          find.byKey(const ValueKey('timeline-track-scroll-video-track'));
+      final categoryTrackList = find.descendant(
+        of: find.byKey(const ValueKey('timeline-category-track-list')),
+        matching: find.byType(Scrollable),
+      ).first;
+      await tester.scrollUntilVisible(
+        mainVideoLane,
+        70,
+        scrollable: categoryTrackList,
       );
+      await tester.pumpAndSettle();
+      expect(mainVideoLane, findsOneWidget);
       expect(
         find.byKey(
           const ValueKey('timeline-track-scroll-empty-video-placeholder-track'),
