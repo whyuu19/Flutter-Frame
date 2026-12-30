@@ -30,6 +30,9 @@ class _FakePlaybackSource implements PersistentPlaybackFrameSource {
   int? blockAtIndex;
   int? endAfterIndex;
   Completer<AndroidPlaybackFrameResult?>? blockedPull;
+  bool blockSeek = false;
+  Completer<void>? seekStarted;
+  Completer<void>? seekGate;
 
   @override
   Future<void> openPlaybackSession({
@@ -83,6 +86,17 @@ class _FakePlaybackSource implements PersistentPlaybackFrameSource {
     required int timeMicroseconds,
   }) async {
     calls.add('seek');
+    if (blockSeek) {
+      seekStarted = Completer<void>();
+      seekGate = Completer<void>();
+      seekStarted!.complete();
+      await seekGate!.future;
+    }
+  }
+
+  void releaseSeek() {
+    seekGate!.complete();
+    blockSeek = false;
   }
 
   @override
@@ -185,6 +199,42 @@ void main() {
       preview.dispose();
     });
 
+    test('stop waits for an active seek before closing the native session', () async {
+      final source = _FakePlaybackSource();
+      final preview = PreviewFrameController(frameProvider: _NoopFrameProvider());
+      final controller = PersistentPreviewPlaybackController(
+        source: source,
+        preview: preview,
+        onPosition: (_) {},
+      );
+
+      await controller.start(
+        clipId: 'clip-seek-stop',
+        assetId: 'asset-seek-stop',
+        clipStartFrame: 0,
+        clipEndFrame: 20,
+        initialTimelineFrame: 0,
+        sourceFrameAtStart: 0,
+        frameRateNumerator: 30,
+        frameRateDenominator: 1,
+        projectDurationFrames: 60,
+      );
+      source.blockSeek = true;
+      final seek = controller.seekToFrame(3);
+      await source.seekStarted!.future;
+      final stop = controller.stop();
+      await Future<void>.delayed(Duration.zero);
+      expect(source.closed, isFalse);
+
+      source.releaseSeek();
+      await Future.wait<void>(<Future<void>>[seek, stop]);
+      expect(source.closed, isTrue);
+      expect(source.calls.last, 'close');
+      expect(controller.isActive, isFalse);
+
+      controller.dispose();
+      preview.dispose();
+    });
     test('stops the scheduler cleanly when the persistent decoder reaches EOS', () async {
       final source = _FakePlaybackSource()..endAfterIndex = 0;
       final preview = PreviewFrameController(frameProvider: _NoopFrameProvider());
