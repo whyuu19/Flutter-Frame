@@ -1,4 +1,4 @@
-> Status: Phase 1 restart acceptance and Phase 2's user-reported 7/7 device checklist are confirmed passed. Phase 3 remains **OPEN by explicit user direction**: the user installed the latest APK and reports the current tests are safe, but has instructed that Phase 3 must not be closed because later editor revisions are expected. Preserve the Phase 3 backlog for future returns. Phase 4.1 passed CI/build and device acceptance 23/23; Phase 4.2b was accepted at 19/20 with optional VFR still pending; Phase 4.3 seek/scrub Preview is accepted 25/25; Phase 4.4 bounded queue/cache is accepted 29/29; Phase 4.5 baseline Xiaomi 12 editor regression is accepted 33/33. A Debug/Profile-only persistent-decoder diagnostic sheet is now implemented and its CI run is in progress; it is not yet device-validated. Production Editor Play remains locked.
+> Status: Phase 1 restart acceptance and Phase 2's user-reported 7/7 device checklist are confirmed passed. Phase 3 remains **OPEN by explicit user direction**: the user installed the latest APK and reports the current tests are safe, but has instructed that Phase 3 must not be closed because later editor revisions are expected. Preserve the Phase 3 backlog for future returns. Phase 4.1 passed CI/build and device acceptance 23/23; Phase 4.2b was accepted at 19/20 with optional VFR still pending; Phase 4.3 seek/scrub Preview is accepted 25/25; Phase 4.4 bounded queue/cache is accepted 29/29; Phase 4.5 baseline Xiaomi 12 editor regression is accepted 33/33. A Debug/Profile-only persistent-session diagnostic harness is accepted on Xiaomi 12 (22/22 reported items). Phase 4.7 now connects the persistent decoder to the scheduler and Preview with bounded frame ownership and live cadence/lateness metrics; CI and integrated Xiaomi 12 acceptance remain pending. Production Editor Play remains locked.
 > Last updated: 2026-12-31
 
 > **Phase 3 UX repair scope (2026-12-30):** add project name/resolution/FPS setup; replace the stock editor overflow popup; enable direct Preview object selection/transforms; support moving a single split clip into its own track; remove duplicate track drag affordances; clarify Android multi-file import without broad storage permission. Acceptance remains open pending CI and Xiaomi 12 regression.
@@ -17,13 +17,13 @@ There are **9 phases in total: Phase 0–Phase 8**. Completion is based on demon
 | 1 | Project model and timebase | **Implementation and target-device restart acceptance passed** |
 | 2 | Media library and import | **User-reported device checklist 7/7 passed; CI closeout separate** |
 | 3 | Editing workspace | **OPEN by user direction — latest APK installed and current checks reported safe; retain backlog and do not close Phase 3** |
-| 4 | Playback and frame scheduling | **ACTIVE — baseline gates accepted; Debug/Profile persistent-session diagnostic sheet implemented, pending CI/device validation and production playback integration** |
+| 4 | Playback and frame scheduling | **ACTIVE — 4.1–4.6 accepted at recorded boundaries; 4.7 integrated scheduler/MediaCodec/Preview path under CI and Xiaomi 12 verification** |
 | 5 | Animation and effect graph | **Not started** |
 | 6 | Native renderer and GPU resource management | **Not started** |
 | 7 | Audio and export pipeline | **Not started** |
 | 8 | Stabilization and performance | **Not started** |
 
-Execution order: Phase 1 and Phase 2 acceptance are confirmed. Phase 3 stays intentionally open: the user says the latest installed APK's current checks are safe, but wants to return to editor refinement later, so do not close Phase 3. Timeline must remain non-magnetic, with same-lane overlap and project-duration constraints. Phase 4 is active in parallel. Phase 4.1–4.5 retain their recorded acceptance evidence (23/23, 19/20 with optional VFR pending, 25/25, 29/29, and 33/33 respectively). The persistent MediaCodec diagnostic panel has been added for Debug/Profile builds; CI and physical-device testing of this new panel remain pending. Continuous production playback is not enabled.
+Execution order: Phase 1 and Phase 2 acceptance are confirmed. Phase 3 stays intentionally open: the user says the latest installed APK's current checks are safe, but wants to return to editor refinement later, so do not close Phase 3. Timeline must remain non-magnetic, with same-lane overlap and project-duration constraints. Phase 4 is active in parallel. Phase 4.1–4.5 retain their recorded acceptance evidence (23/23, 19/20 with optional VFR pending, 25/25, 29/29, and 33/33 respectively). The persistent-session diagnostic harness passed 22/22 user-listed Xiaomi 12 checks (A1–D6). The Phase 4.7 integrated test panel now joins persistent MediaCodec pulls, the rational scheduler and Preview frame ownership, with same-session seek and cadence/drop metrics. CI and integrated device testing are pending; production Editor Play remains disabled.
 
 ## Product north star
 - **Workspace/UX:** CapCut-inspired mobile editing workflow.
@@ -386,6 +386,17 @@ Coverage:
 
 **Next gate — physical-device diagnostic acceptance:** open an imported video in Editor → More actions → Playback diagnostics in a Debug/Profile build. Verify repeated session start/stop, sequential increasing output PTS, same-session +1s seek, EOS, cancellation, background/foreground cleanup, and repeated editor open/close. Record observed FPS/cadence, pull latency, PTS deltas, CPU/RAM/thermal behavior and visible frame updates on Xiaomi 12. The current sheet reports frame count/FPS/pull latency/PTS/EOS and previews the last frame; it does not yet count presentation drops/late frames. Decide whether JPEG-over-MethodChannel needs a texture/Surface/HardwareBuffer transport only after measuring it.
 
+### Phase 4.7 — Persistent Playback Integration & Presentation (ACTIVE)
+
+The first integrated path is implemented behind a Debug/Profile-only editor action: **Editor → More actions → Persistent Preview playback test**. Put the playhead inside exactly one active video clip; the current test gate deliberately rejects overlapping/multi-video compositions until multi-stream scheduling is implemented.
+
+- `PersistentPreviewPlaybackController` joins the existing rational-FPS `PlaybackScheduler`/`PlaybackFrameDriver`, persistent `MediaCodec` session API, and `PreviewFrameController`.
+- Backpressure is bounded to one native pull in flight and one not-yet-due decoded frame. Stale/cancelled frames are disposed; only the selected clip is routed through the persistent Preview stream.
+- The panel supports same-session +1 second seek and reports pull-arrival FPS, Preview post-frame publication FPS, received/published frames, PTS delta/gaps, late/dropped/out-of-order frames, pull latency, and lateness.
+- Preview post-frame publication cadence is a Flutter UI presentation proxy, not confirmed physical display scanout FPS. Device validation must compare visible motion and measured cadence, not infer hardware presentation from this counter.
+- Added automated coverage for scheduler/Preview handoff, frame cadence sampling, late-frame dropping, same-session seek, cancellation/stop and EOS. CI has not yet been accepted for this revision.
+- Xiaomi 12 acceptance remains required for continuous visible playback, sustained cadence, drops/lateness, seek, EOS, repeated start/stop, background/foreground, memory/CPU/temperature and stable native release.
+- Keep normal Editor Play disabled until the integrated target-device checklist passes. Phase 3 remains open; Phase 5 has not started.
 ### Phase 4 exit criteria
 - [ ] Deterministic scheduler/state machine and generation/request-gate tests pass.
 - [ ] Rational frame-rate math has long-duration drift and boundary coverage.
@@ -582,7 +593,7 @@ This is a targeted usability follow-up to the reopened Phase 3 workspace, not a 
 
 ### Persistent-session diagnostic — Xiaomi 12 acceptance (2026-12-31)
 
-**User-reported: 25/25 passed, 0 failed, 0 untested.** The checks covered:
+**User-reported: 22/22 passed, 0 failed, 0 untested.** The checks covered:
 - Opening the diagnostics panel, selecting a video, starting a session, receiving the first and sequential frames, and confirming increasing PTS.
 - Seeking +1 second in-session, checking resulting PTS, stopping, and restarting.
 - EOS, cancellation, background/foreground transitions, panel close, and repeated open/close lifecycle.
