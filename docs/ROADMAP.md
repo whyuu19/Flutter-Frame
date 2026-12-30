@@ -436,15 +436,15 @@ Phase 8 Stabilization
 - **2026-12-30:** CI #144 showed the corner handle's `onPan` recognizer did not reliably receive the scale drag in the nested Preview/InteractiveViewer gesture arena. Changed the handle's manipulation path to raw pointer tracking with a tap recognizer retained for activation; this mirrors the existing working direct-object pointer path and preserves one-pointer gesture-mode locking. Rerun widget tests and APK build.
 - **2026-12-30:** Simplified the Preview corner handle to a single raw `Listener` instead of nesting a `GestureDetector` pan recognizer around it. Pointer movement beyond tap slop performs the locked Scale/Rotate gesture; a short pointer down/up activates Transform mode. This avoids gesture-arena competition with the Preview viewport and makes the handle's interaction path deterministic.
 - **2026-12-30:** CI #147 static analysis caught a PointerDownEvent API mismatch in the raw-pointer handle path (`position`, not `globalPosition`). Corrected the start-point read; format had passed, tests/build were blocked until analyze passes.
-## Phase 3 follow-up — free clip drag and playhead edge magnet (2026-12-31)
+## Phase 3 follow-up — free Timeline interaction with no magnets (2026-12-31)
 
 This is a targeted usability follow-up to the reopened Phase 3 workspace, not a change to the product direction or a Phase 4 playback task.
 
 - The fixed vertical playhead remains centered in the Timeline viewport and aligned with the dedicated Keyframe control. Existing Major/Minor ruler ticks are unchanged.
-- Horizontal clip drag follows the pointer without snapping the clip to ruler ticks, the playhead, or neighbouring clip edges. No transient pale-white alignment guides are shown during clip movement.
-- The magnet belongs to the playhead: while the user scrubs/scrolls the Timeline, the fixed center playhead snaps to a clip start or end within a 6 logical-pixel radius.
-- Timeline pointer tracking uses global coordinates so a row rebuild or category focus change does not shift the drag origin; axis-lock slop is reduced from 12px to 2px. The domain model continues to protect same-lane overlaps and project duration.
-- Preview center snapping uses a 5 logical-pixel per-axis radius. Widget regressions now cover category-lane horizontal clip movement and playhead-to-clip-edge alignment. CI and physical Xiaomi 12 verification remain pending; this note does not claim either has passed.
+- Horizontal clip drag follows the pointer directly; no clip-edge, playhead, ruler-tick, or neighbouring-clip magnet is active.
+- Timeline scrubbing follows the requested scroll position directly; the fixed playhead does not magnetically align to clip starts or ends.
+- No transient pale-white alignment guides are shown during Timeline clip movement. Timeline pointer tracking uses global coordinates so a row rebuild or category focus change does not shift the drag origin; axis-lock slop is 2px. Same-lane overlap and project-duration checks remain domain constraints.
+- Preview center alignment remains a separate Preview behavior and is not part of Timeline snapping. Widget regressions cover category-lane horizontal clip movement and free scrubbing close to a clip edge. CI and physical Xiaomi 12 verification remain pending; this note does not claim either has passed.
 
 ## Decision log
 - **2026-12-30:** Preview/transport layout revision: moved Preview pan and zoom controls into a dedicated strip above/outside the project canvas; moved and reduced the selected-object transform affordance so it no longer sits over the object; centered the Go to Start/Play/Go to End cluster and moved Keyframe to the right end. Added widget geometry assertions for these placement rules. CI and device verification are pending.
@@ -538,21 +538,21 @@ This is a targeted usability follow-up to the reopened Phase 3 workspace, not a 
 
 ## Phase 3 — Timeline drag correction (2026-12-31)
 
-- [ ] Verify horizontal clip movement is no longer held by clip-to-playhead, ruler-tick, or neighbouring-clip snapping.
-- [ ] Verify the fixed playhead, not the clip, snaps to a clip start/end when the Timeline is scrubbed within the 6px radius.
+- [ ] Verify horizontal clip movement follows the pointer with no clip-to-playhead, ruler-tick, or neighbouring-clip magnet.
+- [ ] Verify Timeline scrubbing follows the requested scroll position with no playhead-to-clip-edge magnet, including when stopping inside the former 6px snap radius.
 - [ ] Verify horizontal clip dragging from any point inside non-Main-Video category clips; confirm global pointer tracking survives row rebuilds and category focus changes.
 - [ ] Confirm same-lane overlap prevention and project-duration boundaries still behave intentionally, without adding visual drag guides.
 - [ ] Run widget tests, CI, and Xiaomi 12 regression before accepting the repair checkpoint.
 
-## Phase 3 — Main-video-first Timeline, compact lanes and magnetic alignment (2026-12-31)
+## Phase 3 — Main-video-first Timeline, compact lanes and non-magnetic Timeline interaction (2026-12-31)
 
 - [ ] Timeline overview places the dedicated Main Video row at the **top**; focused category views keep it at the top for timing context.
 - [ ] A visible divider separates the Main Video row from all category lanes.
 - [ ] Main Video row height is **47px**, a 40% reduction from 78px; category lane height remains 33px.
 - [ ] Every category lane supports horizontal long-press clip movement from any point inside the clip and vertical long-press movement to a compatible lane in the same category; mixed media kinds in Overlay must not block compatible lane targets. Pointer tracking remains stable across row rebuilds/reparenting and axis-lock slop is 2px.
 - [ ] Same-lane clips never overlap after horizontal movement, start/end trimming, insertion, or lane reparenting. Adjacent edges may touch exactly.
-- [ ] Horizontal clip drag follows the pointer without snapping clips to ruler ticks, the playhead, or neighbouring clip edges; keep project-duration and same-lane overlap validation.
-- [ ] While the Timeline is scrubbed, the fixed playhead magnetically aligns to clip starts/ends within a 6px screen-space radius; no transient alignment guide is added to clip drag.
+- [ ] Horizontal clip drag follows the pointer with no snapping to ruler ticks, the playhead, or neighbouring clip edges; keep project-duration and same-lane overlap validation.
+- [ ] Timeline scrubbing follows the requested scroll offset with no playhead-to-clip-edge snapping; no transient Timeline alignment guide is displayed.
 - [ ] Ruler baseline and tick marks are pure white and 0.5px hairlines; major/minor tick positions and frame/time calculations remain unchanged.
 - [ ] Preview object translation magnetically snaps its horizontal/vertical centre to the canvas centre within a 10px screen-space tolerance; show matching centre guides and a CENTER marker only when both axes align.
 - [ ] Preview composition remains separate from Timeline row order: paint Main Video first, then overlay media, adjustments, effects/shapes and text, so Main Video remains the bottom/background visual layer.
@@ -561,6 +561,8 @@ This is a targeted usability follow-up to the reopened Phase 3 workspace, not a 
 - [ ] Still-image clips can extend beyond nominal asset duration; source-timed video/audio remain constrained by their source duration.
 - [ ] Main-video transitions are separate persisted objects between adjacent main-video clips, displayed as tokens and distinguished from clip animations.
 - [ ] Preserve keyframe placement and ruler major/minor tick calculations; reduce lane height without changing either.
-- [ ] Verify row order, 47px/33px heights, divider, all-lane drag, overlap prevention, free horizontal clip movement, playhead-edge snapping, Preview centre snapping, image stretching, transitions, undo/redo and Xiaomi 12 layout before Phase 3 acceptance.
+- [ ] Verify row order, 47px/33px heights, divider, all-lane drag, overlap prevention, free horizontal clip movement and free scrubbing, separate Preview centre alignment, image stretching, transitions, undo/redo and Xiaomi 12 layout before Phase 3 acceptance.
 
-- **2026-12-31 — User correction:** Main Video is topmost in the Timeline but remains the bottom layer in Preview. Category lanes are 33px; Main Video was initially 78px and is now reduced by 40% to 47px, with a divider separating the two regions. Same-lane move/trim/add are overlap-safe; Timeline snapping and Preview centre snapping/indicator are included. This supersedes earlier wording that placed Main Video at the bottom of the Timeline.
+- **2026-12-31 — User correction:** Main Video is topmost in the Timeline but remains the bottom layer in Preview. Category lanes are 33px; Main Video is 47px, with a divider separating the two regions. Same-lane move/trim/add are overlap-safe. Timeline magnet behavior is disabled entirely; Preview centre alignment remains a separate behavior. This supersedes earlier wording that placed Main Video at the bottom of the Timeline.
+
+- **2026-12-31 — User correction: remove all Timeline magnets:** neither clip movement nor Timeline scrubbing should snap to clip edges, ruler ticks, the playhead, or neighbouring clips. The playhead follows the scroll position exactly. Keep overlap/duration safety checks and do not show Timeline alignment guides. This supersedes the earlier playhead-edge magnet refinement; Preview centre alignment remains separate.
