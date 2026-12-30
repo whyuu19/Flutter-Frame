@@ -855,6 +855,13 @@ class _EditorScreenState extends State<EditorScreen>
   }
 
   void _onTimelinePointerEnd(PointerEvent event) {
+    // Finalize at the timeline surface, not only at the clip recognizer: a
+    // clip can be reparented or its emptied source lane can be removed while
+    // the pointer is still down, which may detach the original recognizer.
+    if (!_pinchConsumedDrag &&
+        (_dragBefore != null || _clipDragTrackId != null)) {
+      _finishClipDragAndFocus();
+    }
     _timelinePointers.remove(event.pointer);
     _timelinePointerOrigins.remove(event.pointer);
     if (_timelinePointers.isEmpty) {
@@ -1140,6 +1147,7 @@ class _EditorScreenState extends State<EditorScreen>
   }
 
   void _finishClipDragAndFocus() {
+    if (_dragBefore == null && _clipDragTrackId == null) return;
     _finishClipDrag();
     final selectedTrack = _findTrack(_selectedTrackId);
     if (selectedTrack != null) {
