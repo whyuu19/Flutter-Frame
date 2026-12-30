@@ -374,6 +374,12 @@ This was the P6.1 closeout note. CI run #386 subsequently completed successfully
 - SurfaceProducer recreation is event-driven and serialized; this source work is not proof of recovery from every driver/context-loss mode.
 - P6.6 remains **OPEN** until the Xiaomi 12 and at least one lower-memory Android device pass the visual, playback/import, surface lifecycle, memory trim, disposal and recovery checklist.
 
+### CI #387 finding and correction — 2026-12-31
+
+- Flutter formatting, analysis, and all 129 tests passed. The Debug APK build reached the Android NDK C++ compile and stopped only at native_renderer_jni.cpp: `PFNGLEGLIMAGETARGETTEXTURE2DOESPROC` was undefined because the source included GLES3/gl3.h but not the GLES extension declaration header.
+- Include GLES2/gl2ext.h, which declares the GL_OES_EGL_image function-pointer type. The same extension header is already used by gles_renderer.cpp, which compiled successfully in that run.
+- The correction is source-level; it is not called build-fixed until a new CI run passes the Android NDK Debug and Profile builds.
+
 ### Validation to run for this changeset
 
 - bash tool/test_native_renderer.sh now runs two host CTest executables: the CPU reference renderer and GPU resource manager tests.

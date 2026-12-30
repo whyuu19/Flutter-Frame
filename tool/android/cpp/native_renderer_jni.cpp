@@ -5,6 +5,7 @@
 #include <EGL/egl.h>
 #include <EGL/eglext.h>
 #include <GLES3/gl3.h>
+#include <GLES2/gl2ext.h>  // GL_OES_EGL_image function-pointer declarations
 
 #include "cpu_reference_renderer.h"
 #include "gles_renderer.h"
