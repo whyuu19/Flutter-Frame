@@ -1428,6 +1428,7 @@ class _EditorScreenState extends State<EditorScreen>
     TrackKind kind, {
     String? nameOverride,
     String? initialText,
+    bool isPrimaryVideo = false,
   }) {
     final id = 'track_' + DateTime.now().microsecondsSinceEpoch.toString();
     final clipId = id + '_clip';
@@ -1453,9 +1454,62 @@ class _EditorScreenState extends State<EditorScreen>
         durationFrames: math.max(1, duration).toInt(),
         text: initialText,
       ),
+      isPrimaryVideo: isPrimaryVideo,
     );
     _applyEdit(next);
     _selectClip(id, clipId);
+  }
+
+  void _addGeneratedClip({
+    required TrackKind kind,
+    required String category,
+    required String laneName,
+    String? text,
+  }) {
+    final start = _safePlayhead.clamp(0, _durationFrames - 1).toInt();
+    final duration = math.max(1, math.min(90, _durationFrames - start)).toInt();
+    final candidateIds = _orderedTimelineTracks
+        .where((track) =>
+            _timelineCategoryForTrack(track) == category &&
+            track.kind == kind &&
+            !_isPrimaryVideoTrack(track))
+        .map((track) => track.id)
+        .toList();
+    final targetTrackId = TimelineEditing.findAvailableTrackId(
+      _project,
+      candidateTrackIds: candidateIds,
+      startFrame: start,
+      durationFrames: duration,
+    );
+    final clipId = 'clip_' + DateTime.now().microsecondsSinceEpoch.toString();
+    final clip = TimelineClip(
+      id: clipId,
+      startFrame: start,
+      durationFrames: duration,
+      text: text,
+    );
+    late final EditorProject next;
+    late final String selectedTrackId;
+    if (targetTrackId != null) {
+      selectedTrackId = targetTrackId;
+      next = TimelineEditing.addClipToTrack(
+        _project,
+        trackId: targetTrackId,
+        clip: clip,
+      );
+    } else {
+      selectedTrackId =
+          'track_' + DateTime.now().microsecondsSinceEpoch.toString();
+      next = TimelineEditing.addTrack(
+        _project,
+        trackId: selectedTrackId,
+        name: '$laneName ${candidateIds.length + 1}',
+        kind: kind,
+        initialClip: clip,
+      );
+    }
+    _applyEdit(next);
+    _selectClip(selectedTrackId, clipId);
   }
 
   Future<void> _importMedia(TrackKind kind) async {
@@ -1484,27 +1538,92 @@ class _EditorScreenState extends State<EditorScreen>
     }
   }
 
-  void _placeAssetOnTimeline(AssetReference asset) {
-    final trackId = 'track_' + DateTime.now().microsecondsSinceEpoch.toString();
-    final clipId = trackId + '_clip';
-    final next = TimelineEditing.placeAssetOnTimeline(
+  void _placeAssetOnTimeline(
+    AssetReference asset, {
+    String? category,
+  }) {
+    final requested = category ?? _focusedTimelineCategory ?? 'overlay';
+    final targetCategory = asset.kind == TrackKind.audio
+        ? 'audio'
+        : asset.kind == TrackKind.image
+            ? 'overlay'
+            : asset.kind == TrackKind.video && requested == 'overlay'
+                ? 'overlay'
+                : 'edit';
+    final isPrimaryVideo =
+        asset.kind == TrackKind.video && targetCategory == 'edit';
+    final duration = asset.durationFrames ?? _fps * 5;
+    var start = _safePlayhead.clamp(0, _durationFrames - 1).toInt();
+    final candidateIds = _orderedTimelineTracks
+        .where((track) =>
+            _timelineCategoryForTrack(track) == targetCategory &&
+            track.kind == asset.kind &&
+            _isPrimaryVideoTrack(track) == isPrimaryVideo)
+        .map((track) => track.id)
+        .toList();
+    var targetTrackId = TimelineEditing.findAvailableTrackId(
       _project,
-      assetId: asset.id,
-      trackId: trackId,
-      clipId: clipId,
-      startFrame: _safePlayhead,
-      fallbackDurationFrames: _fps * 5,
+      candidateTrackIds: candidateIds,
+      startFrame: start,
+      durationFrames: duration,
     );
+    if (isPrimaryVideo && targetTrackId == null && candidateIds.isNotEmpty) {
+      final mainTrack = _findTrack(candidateIds.first);
+      if (mainTrack != null && mainTrack.clips.isNotEmpty) {
+        start = mainTrack.clips
+            .map((clip) => clip.endFrame)
+            .reduce(math.max);
+      }
+      targetTrackId = candidateIds.first;
+    }
+
+    final clipId = 'clip_' + DateTime.now().microsecondsSinceEpoch.toString();
+    final clip = TimelineClip(
+      id: clipId,
+      startFrame: start,
+      durationFrames: duration,
+      assetId: asset.id,
+    );
+    late final EditorProject next;
+    late final String selectedTrackId;
+    if (targetTrackId != null) {
+      selectedTrackId = targetTrackId;
+      next = TimelineEditing.addClipToTrack(
+        _project,
+        trackId: targetTrackId,
+        clip: clip,
+      );
+    } else {
+      selectedTrackId =
+          'track_' + DateTime.now().microsecondsSinceEpoch.toString();
+      final laneName = targetCategory == 'edit'
+          ? 'Main video'
+          : _laneNameForCategory(
+              targetCategory,
+              asset.kind,
+              candidateIds.length + 1,
+            );
+      next = TimelineEditing.addTrack(
+        _project,
+        trackId: selectedTrackId,
+        name: laneName,
+        kind: asset.kind,
+        initialClip: clip,
+        isPrimaryVideo: isPrimaryVideo,
+      );
+    }
     if (next.encode() == _project.encode()) {
       _showMessage('Media tidak dapat ditambahkan ke timeline.');
       return;
     }
     _applyEdit(next);
-    _selectClip(trackId, clipId);
+    _selectClip(selectedTrackId, clipId);
     _showMessage('Media ditambahkan ke timeline.');
   }
 
-  void _showMediaLibrary() {
+  void _showMediaLibrary({String? placementCategory}) {
+    final targetCategory =
+        placementCategory ?? _focusedTimelineCategory;
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -1674,7 +1793,7 @@ class _EditorScreenState extends State<EditorScreen>
                                           : 'Source file missing',
                                       onPressed: sourceExists
                                           ? () {
-                                              _placeAssetOnTimeline(asset);
+                                              _placeAssetOnTimeline(asset, category: targetCategory);
                                               Navigator.pop(sheetContext);
                                             }
                                           : null,
@@ -4115,7 +4234,6 @@ class _EditorScreenState extends State<EditorScreen>
     return switch (category) {
       'edit' => [
           ('Import video', Icons.video_library_outlined),
-          ('Add video track', Icons.add_box_outlined),
         ],
       'overlay' => [
           ('Add overlay', Icons.add_photo_alternate_outlined),
@@ -4204,44 +4322,45 @@ class _EditorScreenState extends State<EditorScreen>
     setState(() => _activeTool = tool);
     switch (tool) {
       case 'Import video':
-      case 'Add overlay':
-      case 'Add audio':
-      case 'Replace':
-        _showMediaLibrary();
+        _showMediaLibrary(placementCategory: 'edit');
         break;
-      case 'Add video track':
-        _addTrack(TrackKind.video, nameOverride: 'Video track');
+      case 'Add overlay':
+      case 'Replace':
+        _showMediaLibrary(placementCategory: 'overlay');
+        break;
+      case 'Add audio':
+        _showMediaLibrary(placementCategory: 'audio');
         break;
       case 'Add text':
-        _addTrack(
-          TrackKind.text,
-          nameOverride:
-              'Text ${_project.tracks.where((t) => t.kind == TrackKind.text).length + 1}',
-          initialText: 'New text',
+        _addGeneratedClip(
+          kind: TrackKind.text,
+          category: 'text',
+          laneName: 'Text',
+          text: 'New text',
         );
         _editSelectedText();
         break;
       case 'Add caption':
-        _addTrack(
-          TrackKind.text,
-          nameOverride:
-              'Caption ${_project.tracks.where((t) => t.kind == TrackKind.text).length + 1}',
-          initialText: 'New caption',
+        _addGeneratedClip(
+          kind: TrackKind.text,
+          category: 'captions',
+          laneName: 'Caption',
+          text: 'New caption',
         );
         _editSelectedText();
         break;
       case 'Add effect':
-        _addTrack(
-          TrackKind.shape,
-          nameOverride:
-              'Effect ${_project.tracks.where((t) => t.kind == TrackKind.shape).length + 1}',
+        _addGeneratedClip(
+          kind: TrackKind.shape,
+          category: 'effects',
+          laneName: 'Effect',
         );
         break;
       case 'Add filter':
-        _addTrack(
-          TrackKind.adjustment,
-          nameOverride:
-              'Filter ${_project.tracks.where((t) => t.kind == TrackKind.adjustment).length + 1}',
+        _addGeneratedClip(
+          kind: TrackKind.adjustment,
+          category: 'filter',
+          laneName: 'Filter',
         );
         break;
       case 'Split':
