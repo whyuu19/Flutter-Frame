@@ -290,9 +290,13 @@ class _PersistentPlaybackDiagnosticsSheetState
 
   @override
   Widget build(BuildContext context) {
-    final selectedAsset = widget.videoAssets
-        .where((asset) => asset.id == _selectedAssetId)
-        .firstOrNull;
+    AssetReference? selectedAsset;
+    for (final asset in widget.videoAssets) {
+      if (asset.id == _selectedAssetId) {
+        selectedAsset = asset;
+        break;
+      }
+    }
     final fps = _observedFps;
 
     return SafeArea(
@@ -520,7 +524,6 @@ class _PersistentPlaybackDiagnosticsSheetState
               style: const TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w700,
-                fontFeatures: [],
               ),
             ),
           ],
