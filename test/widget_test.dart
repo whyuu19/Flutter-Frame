@@ -747,6 +747,7 @@ void main() {
     final handle = find.byWidgetPredicate(
       (widget) =>
           widget is ReorderableDelayedDragStartListener &&
+          widget.index == 0 &&
           widget.key is ValueKey<String> &&
           (widget.key! as ValueKey<String>).value
               .startsWith('timeline-track-reorder-lane-handle-'),
@@ -1085,7 +1086,7 @@ void main() {
         find.byKey(const ValueKey('timeline-track-scroll-future-video-track')),
       );
       await tester.tapAt(
-        Offset(laneViewport.left + 8, laneViewport.center.dy),
+        Offset(laneViewport.left + 40, laneViewport.center.dy),
       );
       await tester.pumpAndSettle();
       expect(
@@ -1309,6 +1310,37 @@ void main() {
       );
     },
   );
+
+
+
+  testWidgets('an empty project keeps the Preview canvas blank',
+      (tester) async {
+    const project = EditorProject(
+      id: 'empty-preview',
+      name: 'Empty Preview',
+      width: 1920,
+      height: 1080,
+      frameRateNumerator: 30,
+      durationFrames: 300,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: EditorScreen(
+          repository: _MemoryProjectStore(),
+          initialProject: project,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('preview-canvas')),
+        matching: find.text('YOUR NEXT FRAME STARTS HERE'),
+      ),
+      findsNothing,
+    );
+  });
 
 
 }
