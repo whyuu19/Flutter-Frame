@@ -222,11 +222,12 @@ void main() {
     final smartToggle =
         tester.getRect(find.byKey(const ValueKey('preview-tools-toggle')));
     expect(previewWorkspace.contains(smartToggle.center), isTrue);
-    expect(find.byTooltip('Pan preview canvas'), findsOneWidget);
-    await tester.tap(find.byTooltip('Pan preview canvas'));
+    expect(find.byKey(const ValueKey('preview-tool-pan')), findsOneWidget);
+    expect(find.byTooltip('Pan canvas'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('preview-tool-pan')));
     await tester.pump();
-    expect(find.byTooltip('Lock preview canvas'), findsOneWidget);
-    await tester.tap(find.byTooltip('Lock preview canvas'));
+    expect(find.byTooltip('Lock canvas'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('preview-tool-pan')));
     await tester.pump();
     await tester.tap(find.byTooltip('Zoom preview in'));
     await tester.pump();

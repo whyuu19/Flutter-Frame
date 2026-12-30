@@ -1996,11 +1996,13 @@ class _EditorScreenState extends State<EditorScreen> {
     required bool active,
     required VoidCallback onTap,
   }) {
-    return InkWell(
-      key: ValueKey(keyName),
-      borderRadius: BorderRadius.circular(7),
-      onTap: onTap,
-      child: SizedBox(
+    return Tooltip(
+      message: label,
+      child: InkWell(
+        key: ValueKey(keyName),
+        borderRadius: BorderRadius.circular(7),
+        onTap: onTap,
+        child: SizedBox(
         height: 32,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 5),
@@ -2032,6 +2034,7 @@ class _EditorScreenState extends State<EditorScreen> {
                   color: _accent,
                 ),
             ],
+          ),
           ),
         ),
       ),
