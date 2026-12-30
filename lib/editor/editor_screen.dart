@@ -163,33 +163,6 @@ class _EditorScreenState extends State<EditorScreen>
     );
   }
 
-  static const double _timelinePlayheadSnapRadius = 6.0;
-
-  int? _nearestTimelineClipBoundary(int frame, double scaleWidth) {
-    if (scaleWidth <= 0 || _project.tracks.isEmpty) return null;
-    final toleranceFrames = math.max(
-      1,
-      (_timelinePlayheadSnapRadius * _durationFrames / scaleWidth).ceil(),
-    ).toInt();
-    var nearestFrame = 0;
-    var nearestDistance = toleranceFrames + 1;
-    for (final track in _project.tracks) {
-      for (final clip in track.clips) {
-        final startDistance = (clip.startFrame - frame).abs();
-        if (startDistance < nearestDistance) {
-          nearestDistance = startDistance;
-          nearestFrame = clip.startFrame;
-        }
-        final endDistance = (clip.endFrame - frame).abs();
-        if (endDistance < nearestDistance) {
-          nearestDistance = endDistance;
-          nearestFrame = clip.endFrame;
-        }
-      }
-    }
-    return nearestDistance <= toleranceFrames ? nearestFrame : null;
-  }
-
   void _syncTimelineScroll(double offset, {bool fromPlayback = false}) {
     if (_syncingTimelineScroll) return;
     final scaleWidth = _timelineScaleWidth;
@@ -199,20 +172,8 @@ class _EditorScreenState extends State<EditorScreen>
         .clamp(0, _durationFrames)
         .toInt();
 
-    // Clip movement itself stays free of magnets. The snap belongs to the
-    // fixed playhead while the user scrubs the Timeline.
-    final canSnapPlayhead = !fromPlayback &&
-        _timelinePointers.isNotEmpty &&
-        _clipDragTrackId == null &&
-        _dragBefore == null;
-    if (canSnapPlayhead) {
-      final boundary = _nearestTimelineClipBoundary(frame, scaleWidth);
-      if (boundary != null) {
-        frame = boundary;
-        resolvedOffset = boundary / _durationFrames * scaleWidth;
-      }
-    }
-
+    // Timeline interaction is intentionally non-magnetic: the playhead
+    // follows the requested scroll position without snapping to clip edges.
     if (fromPlayback) {
       _playbackScrollNotificationTarget = resolvedOffset;
       WidgetsBinding.instance.addPostFrameCallback((_) {
