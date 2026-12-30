@@ -948,3 +948,13 @@ This accepts the persistent-session diagnostic harness and the exercised decoder
 
 
 - 2026-12-31 — Phase 4 complete; Phase 5 begins in one commit: user confirmed CI/build closeout. Xiaomi 12 integrated playback acceptance is 41/41; CI #381 succeeded, including tests and Debug/Profile APK build steps. Documentation-sync runs #382–#384 were intentionally cancelled by the user to conserve usage and are not failures. Phase 4 is complete at the agreed single-active-video boundary; optional VFR coverage, directional prefetch, and multi-video overlap remain deferred. Phase 5 initial domain foundation (typed clip-local animation, scalar interpolation, effect graph DAG, schema v4 and tests) is committed as one changeset with CI skipped intentionally. Phase 3 remains open.
+
+
+## Phase 7 — Audio and Export Pipeline
+**Status: ACTIVE — initial deterministic foundations implemented; production Android media integration and device acceptance remain open.**
+
+The subphase plan, implementation inventory, non-goals, engineering constraints, and acceptance gates are tracked in [docs/PHASE7_AUDIO_EXPORT_DESIGN.md](PHASE7_AUDIO_EXPORT_DESIGN.md).
+
+Initial one-commit implementation: validated export profiles; rational frame timestamp/duration clock; clip-local audio gain/mute/fade evaluation; bounded interleaved PCM mixer with deterministic summing and peak clamping; export plan and cancellation contracts; automated regression tests.
+
+Not yet implemented: persisted audio settings/project migration, Android audio decoding/resampling, Preview audio synchronization, native scene/effect rendering integration, MediaCodec/AAC encoding, MP4 muxing, export UI, output validation, and real-device acceptance. Physical-device testing is deferred to P7.9; CI/unit/build verification remains required during implementation.
