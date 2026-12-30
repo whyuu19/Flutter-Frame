@@ -57,6 +57,10 @@ class TimelineEditing {
     required String clipId,
     required int deltaFrames,
   }) {
+    final track = project.tracks
+        .where((item) => item.id == trackId)
+        .firstOrNull;
+    if (track == null) return project;
     return _mapClip(project, trackId, clipId, (clip) {
       var previousClipEnd = 0;
       for (final other in track.clips) {
@@ -138,7 +142,7 @@ class TimelineEditing {
     // applies to still images, whose nominal source duration is otherwise free.
     int? nextClipStart;
     for (final other in track.clips) {
-      if (other.id == clipId && other.startFrame == clip.startFrame) continue;
+      if (other.id == clipId) continue;
       if (other.startFrame >= clip.endFrame &&
           (nextClipStart == null || other.startFrame < nextClipStart)) {
         nextClipStart = other.startFrame;
