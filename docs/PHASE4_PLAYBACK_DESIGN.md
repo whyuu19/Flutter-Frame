@@ -1,117 +1,144 @@
 # Phase 4 — Playback and Frame Scheduling Design
 
-> Status: active, architecture/audit kickoff (2026-12-30). Phase 3 is passed for the current checkpoint, not final/permanently closed.
-> Scope: deterministic video preview playback and frame scheduling. Audio mixing/export, keyframe/effect evaluation, and a custom native/GPU renderer are later phases.
+> **Status:** Active. AbsentMotion architecture study and Flutter-Frame source audit completed; Phase 4.1 deterministic scheduler and frame-pipeline contracts are the first implementation slice.
+> **Phase 3:** Passed for the current checkpoint, not a final/permanent sign-off. It remains reopenable for evidence-backed regressions or acceptance findings.
+> **Reference:** [Comett1225/AbsentMotion](https://github.com/Comett1225/AbsentMotion), studied for architecture and engineering patterns only. Flutter-Frame remains an independent implementation.
 
-## 1. Current repository audit
+## 1. Purpose and boundaries
 
-The current codebase has useful timeline foundations:
-- `FrameTime` stores non-negative integer frames and converts using a rational frame rate.
-- `AssetReference` persists media URI, kind, duration/metadata, and thumbnail URI.
-- `TimelineClip` stores timeline start/duration and `sourceInFrame`.
-- The editor has a playhead frame and transport layout.
+Build a reliable Android-first playback pipeline that turns the canonical project-frame playhead into correct, timely Preview frames. Keep editor widgets thin: UI sends commands and displays state; playback scheduling, media decode coordination, frame ownership, and rendering are separate services.
 
-The following Phase 4 systems are **not implemented yet**:
-- playback controller/service and explicit lifecycle state;
-- immutable frame request/result contracts;
-- monotonic playback clock and deterministic scheduler;
-- asynchronous decoder/frame-provider interface;
-- cancellation and stale-result/generation protection;
-- bounded in-flight requests and directional prefetch;
-- playback metrics and memory accounting;
-- real decoded-frame presentation in Preview.
+Phase 4 includes playback clock/state, deterministic frame scheduling, request identity, cancellation/stale-result protection, Android video-frame decoding, Preview handoff, bounded prefetch, metrics, and device acceptance.
 
-The Play transport control is currently disabled with the tooltip `Playback not implemented`. Timeline navigation/scrubbing is not playback.
+Not included here: keyframe interpolation/effect-graph evaluation (Phase 5), a custom C++/GPU renderer and GPU resource manager (Phase 6), audio mixing/export (Phase 7), or final performance certification (Phase 8). Audio may later be used as a playback clock source, but a full audio engine is not part of Phase 4.
 
-## 2. Core invariants
+## 2. AbsentMotion architecture study — findings
 
-1. Project time is integer frames with the project's rational frame rate; do not use floating-point seconds as the canonical timeline position.
-2. Timeline-to-source mapping must account for clip start, source-in offset, source duration, and clip bounds.
-3. The current playhead frame always has priority over prefetch.
-4. Every asynchronous request belongs to a playback/project generation. A result from an obsolete generation or superseded request must never replace the current Preview frame.
-5. Cancellation is best-effort for underlying decode work; stale-result rejection is mandatory even when a decoder cannot cancel.
-6. Limit pending/in-flight decode work and prefetch memory explicitly.
-7. Widgets dispatch commands and render state; services own scheduling and decode coordination.
-8. Decoder and renderer implementations remain replaceable. Phase 4 must not force a specific Phase 6 native/GPU backend.
-9. Dispose decoder resources and cancel outstanding work on stop, project replacement, editor disposal, and app lifecycle changes.
-10. Measure actual target-device behavior before tuning prefetch/cache budgets.
+The study followed the Android execution path rather than treating the repository as a black-box player.
 
-## 3. Proposed component boundaries
+### 2.1 Playback clock and editor state
 
-- `PlaybackController`: public commands (play, pause, stop, seek, set rate), state stream/snapshot, end-of-composition behavior.
-- `PlaybackClock`: monotonic-time source used to derive frame deadlines; injectable for deterministic tests.
-- `FrameScheduler`: maps playback deadlines to integer frame requests; bounds concurrency and prioritizes the current frame.
-- `FrameProvider`: asynchronous contract that returns a decoded frame for a source asset and source frame index, with explicit disposal/ownership.
-- `FrameRequest`: immutable request identity with project/session generation, sequence, target timeline frame, source asset/frame, and preview dimensions/quality.
-- `FrameResult`: request identity plus frame payload, decode timing, and byte estimate; the ownership contract must say who disposes it.
-- `PlaybackMetrics`: bounded counters and rolling latency samples for requested, presented, dropped, stale, cancelled, prefetch-hit/miss, queue depth, and resident bytes.
+- `shared/kotlin/app/absentmotion/ui/editor/EditorScreen.kt` contains `PlaybackLoop`. It advances from Compose frame callbacks (`withFrameNanos`) and derives frame position from a monotonic-time anchor, start frame, rational project FPS, and playback speed. It does not accumulate a rounded frame duration over and over.
+- The loop handles pause/resume, forward/reverse shuttle, looping, composition bounds, and optional audio-position synchronization. `EditorState` holds editor playhead/play state; the loop is the clock-driving part.
+- `shared/kotlin/app/absentmotion/ui/editor/Preview.kt` observes renderer activity and adapts preview quality according to measured render time. Playback clock and image decoding/rendering are therefore not conflated.
 
-These names are conceptual contracts, not a demand to create every class in one commit. Keep APIs small and test-driven.
+### 2.2 Media decode coordination
 
-## 4. Scheduling and stale-result rules
+- `android/src/main/kotlin/app/absentmotion/media/VideoLibrary.kt` owns a conflated request channel, reconciles active video layers, and manages a separate `Session` for each visible video layer.
+- Each session has a conflated work queue and decoder lock. It rejects obsolete requests, avoids piling up old playhead positions, pools reusable decoders, and releases sessions no longer needed.
+- `shared/kotlin/app/absentmotion/media/VideoDecoder.kt` indexes presentation timestamps and sync samples. It chooses whether to continue, join/skip, or seek based on decoder position, sync points, lateness, and codec capabilities. It preserves bounded nearby frames for reverse/nearby access and disposes superseded decoded frames.
+- Android `MediaCodec` decodes into an `ImageReader`/surface path. `shared/kotlin/app/absentmotion/media/DecodedFrames.kt` wraps images and `HardwareBuffer` with explicit close/release semantics; `shared/cpp/ndk_images.cpp` implements the NDK image-reader bridge and waits for in-flight image operations before closing.
+- `shared/kotlin/app/absentmotion/media/MediaBackend.kt` provides an abstraction between Android system media readers and an optional FFamp backend, with fallback/rescue paths. It is a backend choice, not part of the editor UI.
 
-- Use a monotonic clock (not wall-clock time) to calculate expected frame deadlines.
-- For a project frame rate (N/D), frame (f)'s presentation deadline is derived from the playback anchor and (f × D/N); avoid accumulating rounded per-frame durations.
-- On seek, stop, project switch, or disposal: increment generation, clear obsolete queued work, cancel what can be cancelled, and reject any late completion from the old generation.
-- If decode requests complete out of order, present only the newest valid request appropriate to the current playback position.
-- Keep in-flight count and queued requests bounded. A new playhead request may evict lower-priority prefetch.
-- Prefetch follows playback direction and is cancelled/reprioritized immediately after a seek or direction change.
-- Define end-of-composition behavior explicitly: present the last valid frame, then pause at the composition boundary.
+### 2.3 Engine thread and render path
 
-## 5. Source mapping
+- `android/src/main/kotlin/app/absentmotion/engine/EngineThread.kt` owns a dedicated Android `HandlerThread` for native engine operations. Scene/view changes are coalesced, and `requestRender` uses an atomic posted flag so many invalidations do not enqueue unlimited render callbacks.
+- Video decode completion notifies the engine thread; render waits when the active video frame is not ready, then renders the current scene rather than displaying an arbitrary late frame.
+- `android/src/main/kotlin/app/absentmotion/engine/NativeEngine.kt` is the Kotlin/JNI boundary. Decoded `HardwareBuffer` frames are passed into the native engine with timestamps, crop, and color information.
+- `shared/cpp/engine.cpp` imports frame buffers as Skia images and manages GPU textures/resources. `shared/cpp/preview.cpp` composes the active scene, layer order, transforms, effects, guides, and selection overlay into the Preview surface.
+- The native engine supports Skia Graphite/Vulkan and Ganesh/OpenGL paths, GPU checks/fallback, memory monitoring, deferred texture release, and persistent pipeline caches. Those are advanced native-renderer concerns, not prerequisites for the first Dart scheduler.
 
-For a clip active at timeline frame (t):
-- clip-local frame = (t - clip.startFrame);
-- source frame = (clip.sourceInFrame + clipLocalFrame), subject to source bounds and any later retiming model.
-- Resolve overlapping visible clips according to the existing track/layer order, but do not implement Phase 5 effect/keyframe evaluation in this phase.
+### 2.4 Cache and handoff
 
-Before implementing, inspect the exact project model's frame-rate and clip-bound semantics and add tests for boundary frames.
+- `shared/kotlin/app/absentmotion/editor/PreviewCache.kt` contains bounded frame storage and a separate cache-frame decoder/player. It uses a worker thread, latest desired frame, a small ahead window, a decoded-image reuse pool, cache budgets, eviction, and generation/epoch checks.
+- `shared/kotlin/app/absentmotion/ui/editor/RenderPreview.kt` uses `LiveHandoff` to avoid a visual gap when switching between cached frames and the live renderer. The last valid cached frame can remain visible until the live surface reports a sufficiently new render.
+- This is an optional optimization layer. Flutter-Frame should first establish correctness and measure real device decode/render times before implementing a pre-render cache or choosing prefetch sizes.
 
-## 6. Decoder strategy
+### 2.5 Principles to adapt (not source to copy)
 
-Start with an interface and fake provider for deterministic unit tests. Then evaluate Android-compatible decoding options against:
-- ability to request/seek a specific source frame;
-- reliable timestamps and frame-rate behavior;
-- memory ownership and release;
-- cancellation/close semantics;
-- supported codecs on target Android versions;
-- Flutter texture/preview integration and UI-thread safety;
-- maintenance and dependency footprint.
+1. A monotonic playback clock owns timeline progression; decoder completion time must not become the playhead clock.
+2. Timeline positions are integer frames and project FPS stays rational. Convert to timestamps at system boundaries, not as the canonical position.
+3. Requests are latest-wins per clip/layer stream. Conflate obsolete work instead of building an unbounded queue.
+4. Each async result carries project/session generation and request sequence. Reject stale completions even when underlying decoder cancellation is unavailable.
+5. Keep one reusable decoder session per active source where practical; bound active work and every cache/resource pool.
+6. Decode off the UI isolate. Use an explicit platform boundary and document frame/buffer ownership.
+7. Keep composition/rendering separate from video decode. A decoded frame is an input to scene composition, not itself the whole project Preview.
+8. Handle lifecycle, project changes, resource pressure, GPU/decoder failure, and disposal explicitly.
+9. Measure Flutter-Frame on its target Android devices. Do not copy AbsentMotion's decoder limits, cache sizes, backend stack, or timing constants.
 
-Do not claim real playback until a real imported video is decoded and shown in Preview on an Android device. A generated color frame or fake provider is only a scheduler test fixture.
+## 3. Flutter-Frame source audit
 
-## 7. Metrics and resource limits
+Audited source files on 2026-12-30:
 
-Record requested/presented/dropped/stale/cancelled counts, decode latency, deadline lateness, queue depth, prefetch hits/misses, and estimated resident frame bytes. Keep rolling samples bounded. Begin with conservative configurable limits; tune only after measurements on the target phone. Do not copy cache or ahead-frame constants from the AbsentMotion notes.
+- `lib/domain/project_model.dart`: `FrameTime` and rational frame-rate fields already provide an integer-frame timebase. `EditorProject.evaluateAtFrame` resolves visible active clips in deterministic track/clip order and maps timeline frame to source frame using `sourceInFrame + frame - startFrame`.
+- `AssetReference` already stores imported URI, kind, duration, dimensions, MIME type, frame rate, codec, and audio metadata. `TimelineClip` stores timeline start/duration and source in-point.
+- `lib/data/media_import_service.dart`: source media is copied to app-private project storage; metadata and thumbnails are recorded in the project model. This gives the later decoder a stable app-owned path to open.
+- `lib/editor/editor_screen.dart`: `_playheadFrame` is currently UI-owned. The transport Play button is disabled and explicitly says playback is not implemented. Timeline scroll currently maps its center offset directly to the playhead. There is no playback controller, monotonic clock, frame scheduler, frame-provider contract, decoder session, cancellation gate, frame metrics, or decoded-frame Preview integration in the repository.
+- `pubspec.yaml`: there is no video playback/decoding dependency. Phase 4.2 must choose a platform decoder strategy after checking Android API support and frame access needs, rather than quietly coupling the domain scheduler to a package.
 
-## 8. Verification matrix
+**Consequence:** Phase 4.1 should establish the deterministic Dart control plane and test its invariants. It must not pretend that fake/test frames are real video playback. Phase 4.2 will implement the Android frame-provider adapter; Phase 4.3 will connect it to composition evaluation and the live Preview.
 
-### Automated
-- rational frame-rate deadline math, including 24, 25, 30, 60, and 30000/1001;
-- timeline/source mapping and clip boundary behavior;
-- play/pause/stop/seek state transitions and idempotent disposal;
-- out-of-order decode completion and stale-result rejection;
-- cancellation on rapid seek, project switch, and stop;
-- bounded queue and prefetch eviction/priority;
-- decode error, missing source, and provider disposal;
-- metrics counters and bounded latency samples.
+## 4. Architecture proposed for Flutter-Frame
 
-### Android device
-- play/pause/resume imported video;
-- seek and continuous scrub without old frames flashing back;
-- composition/clip end behavior;
-- background/foreground and screen lifecycle;
-- switching projects while playback work is pending;
-- repeated open/close and memory/resource release;
-- UI responsiveness while decoding.
+- **PlaybackScheduler:** pure Dart state machine for stopped/paused/playing, seek, rational speed, boundary handling, and monotonic clock anchoring. It calculates every position from the anchor instead of accumulating rounded deltas.
+- **MonotonicClock:** injectable time source. Production uses a stopwatch-backed clock; tests use a manually advanced clock.
+- **FrameRequest / FrameTicket:** immutable identity containing project, clip, asset, timeline frame, source frame, session generation, and request sequence; ticket carries cooperative cancellation.
+- **FrameRequestGate:** latest-wins validity gate per clip stream. A seek, project switch, stop, or disposal invalidates the previous generation. A provider may finish late, but the consumer must not publish an obsolete result.
+- **FrameProvider / FrameResult / DecodedVideoFrame:** async boundary for later platform decoders. Results expose timestamp and estimated memory size, and decoded resources have explicit disposal ownership.
+- **PlaybackMetrics:** bounded counters and latency samples for requests, presentations, drops, stale/cancelled results, and decode latency.
 
-## 9. Explicit exclusions
+These are independent contracts, not an assumption that Flutter-Frame should reproduce AbsentMotion's Kotlin class names or C++ engine.
 
-- Keyframe engine and effect graph: Phase 5.
-- Custom native renderer/GPU resource manager: Phase 6.
-- Audio mixing and export: Phase 7.
-- Final performance certification and broad stabilization: Phase 8.
+## 5. Implementation order and status
 
-## 10. Decision log
+### 4.1 — Deterministic scheduler and contracts
+**Current implementation slice.**
+- Playback state machine with monotonic clock injection and rational frame-rate/speed math.
+- Exact seek/pause/resume/stop/end-of-composition rules.
+- Request identity, per-clip latest-wins gate, cooperative cancellation, and generation invalidation.
+- Async frame-provider/resource ownership interface and bounded playback metrics.
+- Deterministic unit tests with a fake clock and fake frame resources.
+- No UI Play enablement and no real decoding in this sub-phase.
 
-- **2026-12-30:** Phase 3 accepted as passed for the current checkpoint, not final/permanently closed. Phase 4 kickoff authorized. The first source audit found timeline/timebase/media metadata foundations but no playback service, scheduler, decoder contract, cancellation/stale-frame protection, prefetch, metrics, or real playback integration. Phase 4 begins with contracts and deterministic scheduling before Android decoder integration.
+### 4.2 — Android frame provider
+- Compare Android MediaCodec/MediaExtractor, MediaMetadataRetriever limitations, and maintained Flutter/native integrations for exact timestamp access and frame ownership.
+- Implement frame extraction/decoding behind `FrameProvider`; keep expensive operations off the UI isolate.
+- Handle PTS, variable frame rate, codec support/fallback, cancellation/obsolete checks, hardware/software buffer ownership, and provider disposal.
+- Validate a real imported video and source-frame selection on Android.
+
+### 4.3 — Playback-to-Preview integration
+- Drive the editor playhead from `PlaybackScheduler`, not independent widget timers.
+- Resolve active clips through `EditorProject.evaluateAtFrame`; issue one current frame request per active video clip.
+- Submit decoded frame results to a composition/preview boundary; keep still images/text/shapes in the same layer ordering.
+- Keep last valid Preview frame during transient decode delay; never show future/out-of-order frames.
+- Connect play/pause/seek and timeline scrub without disturbing Phase 3 layout and gestures.
+
+### 4.4 — Prefetch, memory, and observability
+- Add a small bounded directional prefetch policy only after measured decode latency is known.
+- Bound decoder count, pending requests, decoded frames, and byte budget; evict/release explicitly.
+- Record decode latency, presentation lateness, dropped/stale/cancelled frames, queue depth, and estimated resident bytes.
+- Consider pre-render/cache handoff only if target-device measurements justify the complexity.
+
+### 4.5 — Android acceptance
+- Test imported video playback, pause/resume, exact seek, continuous and rapid scrub, end/loop behavior, multiple video layers, missing/corrupt media, project switch, app background/foreground, repeated editor open/close, and cleanup.
+- Confirm UI responsiveness and memory stability on the actual target Android device.
+
+## 6. Core invariants and test matrix
+
+- [ ] Every playback position is derived from a monotonic anchor and rational frame rate; no accumulated per-frame rounding drift.
+- [ ] Cover rational frame rates including 24/1, 25/1, 30/1, 60/1, and 30000/1001.
+- [ ] Playback state transitions are deterministic; play/pause/stop/seek/dispose are idempotent where appropriate.
+- [ ] End-of-composition pauses on the last valid frame (durationFrames - 1); restarting at an ended boundary starts from the appropriate edge.
+- [ ] Changing speed re-anchors without a time jump; forward and reverse boundaries are clamped.
+- [ ] Each clip stream has at most one current request identity; a newer request invalidates the earlier completion for that same clip.
+- [ ] A project/session generation change invalidates every outstanding ticket and signals cooperative cancellation.
+- [ ] Separate clip streams for the same composition frame remain independently valid.
+- [ ] A stale decoded resource is disposed rather than presented.
+- [ ] Provider contracts specify asynchronous work and explicit frame/resource disposal.
+- [ ] Metrics counters are monotonic and latency sample storage is bounded.
+- [ ] Format, static analysis, automated tests, Debug/Profile APK builds pass.
+- [ ] Real Android device acceptance is completed before calling Phase 4 complete.
+
+## 7. Explicit non-goals
+
+- Do not enable the Editor Play button during 4.1; no real video frame provider exists yet.
+- Do not use a test fake as evidence of media decoding or Preview playback.
+- Do not add an unbounded frame queue, speculative prefetch, or arbitrary cache constants.
+- Do not add a custom C++/Skia/Vulkan renderer in Phase 4; Phase 6 owns that.
+- Do not implement keyframe/effect evaluation, audio mixing, or export here.
+
+## 8. Decision log
+
+- **2026-12-30:** Phase 3 accepted for the current checkpoint, not final/permanently closed. Phase 4 kickoff authorized.
+- **2026-12-30:** Completed a source-level architecture study of AbsentMotion's playback loop, per-layer VideoLibrary sessions, PTS-aware VideoDecoder, ImageReader/HardwareBuffer handoff, dedicated EngineThread, JNI/C++/Skia composition, GPU recovery/resource management, and bounded PreviewCache/LiveHandoff. Adapt the separation, latest-wins requests, generation checks, explicit ownership, and measurement-first optimization; do not copy its implementation or performance constants.
+- **2026-12-30:** Flutter-Frame audit confirmed the canonical frame/project/media foundations already exist, while playback clock, scheduler, frame-provider contract, cancellation gate, metrics, real decoder, and Preview integration are absent. Start with 4.1 deterministic Dart scheduler and contracts.
