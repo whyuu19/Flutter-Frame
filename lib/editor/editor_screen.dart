@@ -491,18 +491,23 @@ class _EditorScreenState extends State<EditorScreen>
     final action = await showModalBottomSheet<String>(
       context: context,
       backgroundColor: Colors.transparent,
-      isScrollControlled: false,
+      isScrollControlled: true,
       builder: (sheetContext) => SafeArea(
         top: false,
-        child: Container(
-          padding: const EdgeInsets.fromLTRB(18, 10, 18, 22),
-          decoration: const BoxDecoration(
-            color: Color(0xFF1D1A27),
-            borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
-            border: Border(top: BorderSide(color: Colors.white12)),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.of(sheetContext).size.height * 0.85,
           ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
+          child: SingleChildScrollView(
+            child: Container(
+              padding: const EdgeInsets.fromLTRB(18, 10, 18, 22),
+              decoration: const BoxDecoration(
+                color: Color(0xFF1D1A27),
+                borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
+                border: Border(top: BorderSide(color: Colors.white12)),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
             children: [
               Container(
                 width: 38,
@@ -578,7 +583,9 @@ class _EditorScreenState extends State<EditorScreen>
                 title: 'New project',
                 subtitle: 'Start with a fresh canvas and frame rate',
               ),
-            ],
+                ],
+              ),
+            ),
           ),
         ),
       ),
@@ -1417,7 +1424,7 @@ class _EditorScreenState extends State<EditorScreen>
             final assets = _project.assets;
             return SafeArea(
               child: SizedBox(
-                height: MediaQuery.of(context).size.height * 0.78,
+                height: MediaQuery.of(context).size.height * 0.68,
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
                   child: Column(
