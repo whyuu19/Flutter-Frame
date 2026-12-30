@@ -1542,7 +1542,7 @@ class _EditorScreenState extends State<EditorScreen>
     AssetReference asset, {
     String? category,
   }) {
-    final requested = category ?? _focusedTimelineCategory ?? 'overlay';
+    final requested = category ?? _focusedTimelineCategory ?? 'edit';
     final targetCategory = asset.kind == TrackKind.audio
         ? 'audio'
         : asset.kind == TrackKind.image
@@ -1561,14 +1561,42 @@ class _EditorScreenState extends State<EditorScreen>
             _isPrimaryVideoTrack(track) == isPrimaryVideo)
         .map((track) => track.id)
         .toList();
-    var targetTrackId = TimelineEditing.findAvailableTrackId(
-      _project,
+
+    var placementProject = _project;
+    String? targetTrackId;
+    if (isPrimaryVideo && candidateIds.isNotEmpty) {
+      // Starter compositions contain an empty main-video placeholder. The
+      // first real video replaces that slot instead of being placed after it.
+      final mainTrack = placementProject.tracks
+          .where((track) => track.id == candidateIds.first)
+          .firstOrNull;
+      final emptyClipIds = mainTrack == null
+          ? <String>[]
+          : mainTrack.clips
+              .where((clip) => clip.assetId == null)
+              .map((clip) => clip.id)
+              .toList();
+      for (final emptyClipId in emptyClipIds) {
+        placementProject = TimelineEditing.deleteClip(
+          placementProject,
+          trackId: candidateIds.first,
+          clipId: emptyClipId,
+        );
+      }
+    }
+
+    targetTrackId = TimelineEditing.findAvailableTrackId(
+      placementProject,
       candidateTrackIds: candidateIds,
       startFrame: start,
       durationFrames: duration,
     );
-    if (isPrimaryVideo && targetTrackId == null && candidateIds.isNotEmpty) {
-      final mainTrack = _findTrack(candidateIds.first);
+    if (isPrimaryVideo &&
+        targetTrackId == null &&
+        candidateIds.isNotEmpty) {
+      final mainTrack = placementProject.tracks
+          .where((track) => track.id == candidateIds.first)
+          .firstOrNull;
       if (mainTrack != null && mainTrack.clips.isNotEmpty) {
         start = mainTrack.clips
             .map((clip) => clip.endFrame)
@@ -1583,13 +1611,14 @@ class _EditorScreenState extends State<EditorScreen>
       startFrame: start,
       durationFrames: duration,
       assetId: asset.id,
+      text: (asset.displayName ?? asset.id).toUpperCase(),
     );
     late final EditorProject next;
     late final String selectedTrackId;
     if (targetTrackId != null) {
       selectedTrackId = targetTrackId;
       next = TimelineEditing.addClipToTrack(
-        _project,
+        placementProject,
         trackId: targetTrackId,
         clip: clip,
       );
@@ -1604,7 +1633,7 @@ class _EditorScreenState extends State<EditorScreen>
               candidateIds.length + 1,
             );
       next = TimelineEditing.addTrack(
-        _project,
+        placementProject,
         trackId: selectedTrackId,
         name: laneName,
         kind: asset.kind,
