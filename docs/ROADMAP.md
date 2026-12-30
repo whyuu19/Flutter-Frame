@@ -1,11 +1,11 @@
-> Status: Phase 1 restart acceptance and Phase 2's user-reported 7/7 device checklist are confirmed passed. Phase 3's earlier checkpoint passed, but Phase 3 is **reopened for targeted Preview/track UX and Timeline drag repairs**: inactive Preview empty states, vertical track reorder, Delete Track, free horizontal clip drag across category lanes, and fully non-magnetic Timeline scrubbing. Phase 4.1 passed CI/build and device acceptance 23/23. Phase 4.2b is accepted: user-reported Android validation 19/20 with no bug notes and CI #165 green; optional VFR coverage remains pending, not failed. Phase 4.3 seek/scrub Preview integration is **accepted: 25/25 passed** and Phase 4.4 bounded queue/cache is **accepted: 29/29 passed**. Phase 4.5 Xiaomi 12 editor/device regression is **accepted: 33/33 passed**. Hold the persistent-session diagnostic harness until the Phase 3 repair checkpoint clears CI and device regression.
+> Status: Phase 1 restart acceptance and Phase 2's user-reported 7/7 device checklist are confirmed passed. Phase 3 remains **OPEN by explicit user direction**: the user installed the latest APK and reports the current tests are safe, but has instructed that Phase 3 must not be closed because later editor revisions are expected. Preserve the Phase 3 backlog for future returns. Phase 4.1 passed CI/build and device acceptance 23/23; Phase 4.2b was accepted at 19/20 with optional VFR still pending; Phase 4.3 seek/scrub Preview is accepted 25/25; Phase 4.4 bounded queue/cache is accepted 29/29; Phase 4.5 baseline Xiaomi 12 editor regression is accepted 33/33. A Debug/Profile-only persistent-decoder diagnostic sheet is now implemented and its CI run is in progress; it is not yet device-validated. Production Editor Play remains locked.
 > Last updated: 2026-12-31
 
 > **Phase 3 UX repair scope (2026-12-30):** add project name/resolution/FPS setup; replace the stock editor overflow popup; enable direct Preview object selection/transforms; support moving a single split clip into its own track; remove duplicate track drag affordances; clarify Android multi-file import without broad storage permission. Acceptance remains open pending CI and Xiaomi 12 regression.
 
 ## Latest Timeline interaction update — 2026-12-31
 
-Timeline interaction is fully non-magnetic: clips follow the pointer and the fixed playhead follows the scroll position without snapping to clip starts/ends, ruler ticks, or neighbouring clips. Category clips must be draggable from any point inside the clip, with global pointer-coordinate tracking and only 2px axis-lock slop. Same-lane overlap and project-duration checks remain separate safety constraints. Transient pale-white drag guides are removed. Preview centre alignment remains a separate Preview behavior. Automated tests have been added; CI and Xiaomi 12 acceptance are still pending.
+Timeline interaction is fully non-magnetic: clips follow the pointer and the fixed playhead follows the scroll position without snapping to clip starts/ends, ruler ticks, or neighbouring clips. Category clips must be draggable from any point inside the clip, with global pointer-coordinate tracking and only 2px axis-lock slop. Same-lane overlap and project-duration checks remain separate safety constraints. Transient pale-white drag guides are removed. Preview centre alignment remains a separate Preview behavior. The user installed the latest APK and reports the current tests are safe; Phase 3 nevertheless stays open for later refinements, by explicit instruction.
 
 ## Overall phase tracker
 
@@ -16,14 +16,14 @@ There are **9 phases in total: Phase 0–Phase 8**. Completion is based on demon
 | 0 | Repository and build baseline | **Complete** |
 | 1 | Project model and timebase | **Implementation and target-device restart acceptance passed** |
 | 2 | Media library and import | **User-reported device checklist 7/7 passed; CI closeout separate** |
-| 3 | Editing workspace | **Reopened — free horizontal clip drag, non-magnetic Timeline scrubbing, and category-lane drag repair pending CI/device acceptance** |
-| 4 | Playback and frame scheduling | **Active — 4.1–4.5 baseline/editor regression gates accepted; persistent-session diagnostics and continuous playback remain open** |
+| 3 | Editing workspace | **OPEN by user direction — latest APK installed and current checks reported safe; retain backlog and do not close Phase 3** |
+| 4 | Playback and frame scheduling | **ACTIVE — baseline gates accepted; Debug/Profile persistent-session diagnostic sheet implemented, pending CI/device validation and production playback integration** |
 | 5 | Animation and effect graph | **Not started** |
 | 6 | Native renderer and GPU resource management | **Not started** |
 | 7 | Audio and export pipeline | **Not started** |
 | 8 | Stabilization and performance | **Not started** |
 
-Execution order: Phase 1 and Phase 2 acceptance are confirmed. Phase 3 is reopened for the current Timeline interaction regression: clips move horizontally without clip-to-ruler/playhead/clip-edge snapping, Timeline scrubbing follows the requested scroll position without playhead-to-clip-edge snapping, and category-lane clip movement remains reliable from any point inside a clip. Same-lane overlap and project-duration safety remain enforced. Phase 3 CI and Xiaomi 12 acceptance are pending. Phase 4.1 is accepted after CI/build runs #155 and #156 and the user's 23/23 Android checklist. Phase 4.2a remains recorded as an earlier baseline with a partial 19/21 report. Phase 4.2b is accepted after the user's 19/20 device report, no bug notes, and user-confirmed green CI; VFR coverage remains optional/pending. Phase 4.3 seek/scrub Preview integration is accepted after the user reported **25/25 Android device checks passed**. The earlier CI #180 report is retained historically; the user clarified the apparent mid/end seek failures were a test misunderstanding and confirmed seeking works. Repeated scrubbing and rapid-scrub stale-frame rejection also passed. Continuous playback is not enabled.
+Execution order: Phase 1 and Phase 2 acceptance are confirmed. Phase 3 stays intentionally open: the user says the latest installed APK's current checks are safe, but wants to return to editor refinement later, so do not close Phase 3. Timeline must remain non-magnetic, with same-lane overlap and project-duration constraints. Phase 4 is active in parallel. Phase 4.1–4.5 retain their recorded acceptance evidence (23/23, 19/20 with optional VFR pending, 25/25, 29/29, and 33/33 respectively). The persistent MediaCodec diagnostic panel has been added for Debug/Profile builds; CI and physical-device testing of this new panel remain pending. Continuous production playback is not enabled.
 
 ## Product north star
 - **Workspace/UX:** CapCut-inspired mobile editing workflow.
@@ -249,12 +249,14 @@ The earlier Phase 3 checkpoint remains accepted as historical progress; this is 
 - [ ] Long-press horizontal clip movement and edge trimming remain functional.
 - [ ] Deleting a track requires confirmation, preserves Project Assets, and can be undone/redone.
 - [ ] Existing editor, Preview seek/scrub, and lifecycle regression tests remain green.
-- [ ] Build Debug/Profile APKs and complete Xiaomi 12 device regression before closing this repair checkpoint.
+- [ ] Build Debug/Profile APKs and complete Xiaomi 12 device regression before considering this repair checkpoint accepted.
 
-Phase 4 persistent-session diagnostic integration remains paused until this targeted Phase 3 repair checkpoint passes CI and device acceptance.
+**2026-12-31 user status:** the latest APK is installed and the user reports all current checks are safe. The user explicitly instructed that Phase 3 must remain open because additional editor work will return to this phase. Preserve its checklist and backlog; do not mark Phase 3 closed.
+
+Phase 4 persistent-session work is authorized to continue in parallel. The diagnostic sheet is implemented, while its CI/device validation and production playback integration remain open.
 
 ## Phase 4 — Playback and frame scheduling
-**Status: ACTIVE — 4.1–4.3 seek/scrub Preview integration accepted at their recorded gates; continuous playback remains deferred.** AbsentMotion's architecture study and the Flutter-Frame source audit are recorded in [docs/PHASE4_PLAYBACK_DESIGN.md](PHASE4_PLAYBACK_DESIGN.md). Phase 3 passed the current checkpoint, not final; it remains reopenable if later playback integration exposes an editing regression.
+**Status: ACTIVE — Phase 4.1–4.5 baseline gates accepted; persistent-session diagnostics are implemented as a first UI slice, while sustained playback and production Preview integration remain open.** AbsentMotion's architecture study and the Flutter-Frame source audit are recorded in [docs/PHASE4_PLAYBACK_DESIGN.md](PHASE4_PLAYBACK_DESIGN.md). Phase 3 remains intentionally open by user direction and can be revisited independently.
 
 ### AbsentMotion study — architecture findings (2026-12-30)
 - `PlaybackLoop` in shared Compose editor code uses monotonic frame callbacks and an anchored start frame/time/FPS/speed model, with optional audio-position sync. It derives position instead of accumulating rounded frame durations.
@@ -272,7 +274,7 @@ Phase 4 persistent-session diagnostic integration remains paused until this targ
 - `lib/data/media_import_service.dart` copies media into app-private per-project storage and persists metadata/thumbnail references.
 - `lib/editor/editor_screen.dart` still owns `_playheadFrame`; timeline navigation/scrubbing updates it, while Editor Play remains disabled. The editor schedules post-frame synchronization with `PreviewFrameController`.
 - `lib/engine/preview_frame_controller.dart` evaluates active video clips, resolves source timestamps through rational project FPS, and owns latest-wins requests and decoded-frame lifetimes. `lib/engine/android_frame_provider.dart` supplies MediaCodec frames; Preview displays the latest decoded video frame, source rotation, imported images, and a stored thumbnail while a replacement frame is decoding.
-- No continuous frame callback driver currently ticks `PlaybackScheduler` or advances the playhead. This slice is random-access seek/scrub presentation, not realtime playback; Editor Play stays disabled.
+- `PlaybackFrameDriver` and the editor-owned Flutter `Ticker` now tick `PlaybackScheduler` and synchronize the playhead/Timeline. This is only a monotonic editor clock; it does not prove realtime video presentation because the persistent MediaCodec session is not yet connected to the production Preview stream. Editor Play stays disabled.
 
 ### Component boundaries
 1. **PlaybackScheduler + MonotonicClock:** deterministic stopped/paused/playing state, rational speed/FPS math, seek and composition boundaries. Production clock is stopwatch-backed; tests inject a manual clock.
@@ -350,7 +352,7 @@ Remaining 4.3 scope:
 - `PreviewFrameController` now uses that queue and retains decoded frames in LRU order under a configurable resident-frame budget (32 MiB default, roughly five 1280×1280 RGBA estimates). Over-budget frames are explicitly disposed; current/peak estimated bytes and eviction counts are exposed through `PlaybackMetricsSnapshot`.
 - Queue diagnostics expose active/pending depth, peak pending depth, starts/completions, replacements, capacity drops, and cancelled-before-start work. Recent decode-latency samples remain bounded.
 - Unit tests cover single-worker serialization, priority under capacity pressure, pending cancellation/coalescing, disposal, stale-result rejection, previous-frame lifetime, and memory-budget eviction.
-- **Still open:** actual directional prefetch is intentionally not scheduled until physical-device decode latency is measured. The random-access seek/scrub path still creates one decoder per request. A separate persistent MediaCodec pull-session backend is now implemented as a bring-up slice, but it is not yet connected to the playback scheduler or Preview presentation. Frame lateness, sustained presentation metrics, and measured throughput remain outstanding. Keep Play locked.
+- **Still open:** actual directional prefetch is intentionally not scheduled until physical-device decode latency is measured. The random-access seek/scrub path still creates one decoder per request. The persistent MediaCodec pull-session backend now has a Debug/Profile diagnostic sheet, but is not connected to the production playback scheduler or Preview presentation. Frame lateness, sustained presentation metrics, and measured throughput remain outstanding. Keep Play locked.
 
 ### Persistent decoder backend — first implementation slice
 
@@ -358,6 +360,15 @@ Remaining 4.3 scope:
 - Native session cap: two concurrent sessions. Each session accepts only one in-flight `nextPlaybackFrame` pull at a time; session calls run on the existing single bounded native worker.
 - Each pull emits one decoded JPEG frame carrying the actual MediaCodec output PTS, or an explicit end-of-stream result. Seek flushes/repositions the existing codec/extractor pair and skips earlier output frames until the requested PTS boundary is reached.
 - The backend is not yet the final rendering transport. JPEG conversion and MethodChannel delivery remain potential throughput bottlenecks; this slice must not be described as 30/60 FPS playback.
+
+### Persistent-session diagnostic sheet — first implementation slice (2026-12-31)
+
+- Added `lib/editor/persistent_playback_diagnostics_sheet.dart`, available from **Editor → More actions → Playback diagnostics** only in Debug/Profile builds.
+- The sheet selects an imported video, opens one persistent `MediaExtractor`/`MediaCodec` session, and pulls the next frame only after the previous pull finishes on a Flutter display callback. No overlapping pulls are intentionally queued by the diagnostic widget.
+- It displays the most recent JPEG frame and reports total frames received, observed arrival FPS over a rolling bounded sample window, last pull latency, actual MediaCodec output PTS, PTS delta, in-flight state, EOS, and errors.
+- It supports a +1 second seek within the same native session, stop/cancel, deterministic session release, and closes the session when the app enters an inactive/background lifecycle state or the sheet is disposed.
+- The editor shares its existing `AndroidFrameProvider` with the sheet, but the diagnostic flow is deliberately separate from `PlaybackFrameDriver`, `PreviewFrameController`, and the normal Editor Play action. This is a diagnostic harness, not production playback.
+- CI and Xiaomi 12 diagnostic acceptance are pending. No measured FPS, stable cadence, or throughput claim is made until the user runs this panel on the physical device. Editor Play remains locked.
 
 ### 4.5 — Xiaomi 12 Android regression acceptance (passed)
 
@@ -373,7 +384,7 @@ Coverage:
 
 **Scope boundary:** this is acceptance of the existing editor, Preview/seek-scrub, lifecycle, and device-regression baseline on Xiaomi 12. It does **not** exercise the persistent MediaCodec session API through native start/next-frame/seek/close calls, prove sequential frame output on-device, measure sustained FPS/frame pacing, or validate continuous presentation. Keep Editor Play disabled.
 
-**Next gate:** add a controlled diagnostic harness for the persistent session. It must show actual output PTS, frame arrival cadence, decode/transport latency, observed FPS, dropped/late frames, cancellation/EOS behavior, and session cleanup. Measure the JPEG-over-MethodChannel path before choosing a texture-backed transport.
+**Next gate — physical-device diagnostic acceptance:** open an imported video in Editor → More actions → Playback diagnostics in a Debug/Profile build. Verify repeated session start/stop, sequential increasing output PTS, same-session +1s seek, EOS, cancellation, background/foreground cleanup, and repeated editor open/close. Record observed FPS/cadence, pull latency, PTS deltas, CPU/RAM/thermal behavior and visible frame updates on Xiaomi 12. The current sheet reports frame count/FPS/pull latency/PTS/EOS and previews the last frame; it does not yet count presentation drops/late frames. Decide whether JPEG-over-MethodChannel needs a texture/Surface/HardwareBuffer transport only after measuring it.
 
 ### Phase 4 exit criteria
 - [ ] Deterministic scheduler/state machine and generation/request-gate tests pass.
@@ -420,6 +431,8 @@ Phase 7 Audio + export
        |
 Phase 8 Stabilization
 ```
+
+- **2026-12-31 — Phase 3 remains open; Phase 4 work resumes:** the user installed the latest APK and reports the current checks are safe, but explicitly directed that Phase 3 must not be closed because the editor will be revisited later. Keep its backlog available. Phase 4 execution continues in parallel. A Debug/Profile-only persistent MediaCodec diagnostic sheet was added; it displays sequential frame output, observed FPS, pull latency, actual PTS/PTS delta, EOS/errors, and supports same-session seek and stop/release. This remains separate from production Editor Play/Preview and awaits CI plus Xiaomi 12 device validation.
 
 - **2026-12-30:** Corrected the Preview layout after user clarification: the transform affordance follows the selected object and sits just outside its top edge, while remaining within the Preview canvas. Pan/lock and zoom now belong in a collapsible smart panel at Preview's lower-right, with optional 3×3 grid, center guides, safe-area overlay, and reset view. The panel is collapsed by default; guide overlays ignore pointer input. Added geometry, toggle, and gesture regression assertions. CI/device verification pending.
 - **2026-12-30:** CI run #132 passed formatting and analysis but failed one Preview widget test because the new Pan row was still queried using its former toolbar tooltip. Added tooltips to smart-panel action rows and changed the test to use the stable Pan action key; CI run #134 will validate the correction.
