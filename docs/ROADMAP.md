@@ -1,4 +1,4 @@
-> Status: Phase 1 restart acceptance and Phase 2's user-reported 7/7 device checklist are confirmed passed. Phase 3 passed its current checkpoint and remains reopenable. Phase 4.1 passed CI/build and device acceptance 23/23. Phase 4.2a remains documented as the earlier baseline with two untested/deferred checks. Phase 4.2b is accepted: user-reported Android validation 19/20 with no bug notes and green CI; optional VFR coverage remains pending, not failed. Phase 4.3 seek/scrub Preview integration is active; continuous playback and Editor Play remain disabled.
+> Status: Phase 1 restart acceptance and Phase 2's user-reported 7/7 device checklist are confirmed passed. Phase 3 passed its current checkpoint and remains reopenable. Phase 4.1 passed CI/build and device acceptance 23/23. Phase 4.2a remains documented as the earlier baseline with two untested/deferred checks. Phase 4.2b is accepted: user-reported Android validation 19/20 with no bug notes and CI #165 green; optional VFR coverage remains pending, not failed. Phase 4.3 seek/scrub Preview integration is active; continuous playback and Editor Play remain disabled.
 > Last updated: 2026-12-30
 
 ## Overall phase tracker
@@ -283,7 +283,7 @@ Implemented:
 - Bound decode wall time (15 seconds), decoded output count (1,200), and queued work (8). Add request-ID cooperative cancellation from Dart through the native bridge.
 - Add Dart tests for PTS values, rotation, and in-flight cancellation.
 
-**Validation evidence:** the user confirmed the latest CI run was green and reported **19/20 Android device checks passed**, with no bug notes. The only unchecked item was optional VFR coverage when a suitable sample is available; record it as pending, not failed. The 4.2b decoder is accepted as a random-access frame-extraction provider, not as a realtime playback loop.
+**Validation evidence:** the user confirmed CI #165 was green and reported **19/20 Android device checks passed**, with no bug notes. The only unchecked item was optional VFR coverage when a suitable sample is available; record it as pending, not failed. The 4.2b decoder is accepted as a random-access frame-extraction provider, not as a realtime playback loop.
 
 ### 4.3 — playback and Preview integration
 **Active — first seek/scrub Preview slice implemented; CI and device acceptance pending.**
