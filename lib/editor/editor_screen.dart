@@ -1718,76 +1718,84 @@ class _EditorScreenState extends State<EditorScreen> {
                                             key: const ValueKey(
                                               'preview-selected-object',
                                             ),
-                                        ),
-                                        behavior: HitTestBehavior.opaque,
-                                        onPointerDown:
-                                            _handleObjectPointerDown,
-                                        onPointerMove:
-                                            _handleObjectPointerMove,
-                                        onPointerUp:
-                                            _handleObjectPointerEnd,
-                                        onPointerCancel:
-                                            _handleObjectPointerEnd,
-                                        child: Container(
-                                          constraints: const BoxConstraints(
-                                            minWidth: 100,
-                                            maxWidth: 300,
-                                          ),
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 14,
-                                            vertical: 12,
-                                          ),
-                                          decoration: BoxDecoration(
-                                            color: selectedTrack?.kind ==
-                                                    TrackKind.text
-                                                ? Colors.transparent
-                                                : objectColor.withValues(
-                                                    alpha: 0.72,
-                                                  ),
-                                            borderRadius:
-                                                BorderRadius.circular(8),
-                                            border: Border.all(
-                                              color: Colors.white,
-                                              width: 1.2,
-                                            ),
-                                          ),
-                                          child: Text(
-                                            previewText,
-                                            textAlign: TextAlign.center,
-                                            style: const TextStyle(
-                                              fontSize: 20,
-                                              height: 1.08,
-                                              fontWeight: FontWeight.w900,
-                                              color: Colors.white,
+                                            behavior: HitTestBehavior.opaque,
+                                            onPointerDown:
+                                                _handleObjectPointerDown,
+                                            onPointerMove:
+                                                _handleObjectPointerMove,
+                                            onPointerUp:
+                                                _handleObjectPointerEnd,
+                                            onPointerCancel:
+                                                _handleObjectPointerEnd,
+                                            child: Container(
+                                              constraints: const BoxConstraints(
+                                                minWidth: 100,
+                                                maxWidth: 300,
+                                              ),
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                horizontal: 14,
+                                                vertical: 12,
+                                              ),
+                                              decoration: BoxDecoration(
+                                                color: selectedTrack?.kind ==
+                                                        TrackKind.text
+                                                    ? Colors.transparent
+                                                    : objectColor.withValues(
+                                                        alpha: 0.72,
+                                                      ),
+                                                borderRadius:
+                                                    BorderRadius.circular(8),
+                                                border: Border.all(
+                                                  color: Colors.white,
+                                                  width: 1.2,
+                                                ),
+                                              ),
+                                              child: Text(
+                                                previewText,
+                                                textAlign: TextAlign.center,
+                                                style: const TextStyle(
+                                                  fontSize: 20,
+                                                  height: 1.08,
+                                                  fontWeight: FontWeight.w900,
+                                                  color: Colors.white,
+                                                ),
+                                              ),
                                             ),
                                           ),
                                           if (selectedClip != null)
                                             Positioned(
                                               top: -24,
                                               right: 0,
-                                              child: Tooltip(
-                                                message:
-                                                    'Transform selected object in Preview',
-                                                child: Container(
-                                                  key: const ValueKey(
-                                                    'preview-unified-transform-control',
-                                                  ),
-                                                  width: 22,
-                                                  height: 22,
-                                                  decoration: BoxDecoration(
-                                                    color: Colors.black
-                                                        .withValues(alpha: 0.38),
-                                                    border: Border.all(
-                                                      color: Colors.white54,
-                                                      width: 0.9,
+                                              child: IgnorePointer(
+                                                child: Tooltip(
+                                                  message:
+                                                      'Transform selected object in Preview',
+                                                  child: Container(
+                                                    key: const ValueKey(
+                                                      'preview-unified-transform-control',
                                                     ),
-                                                    borderRadius:
-                                                        BorderRadius.circular(6),
-                                                  ),
-                                                  child: const Icon(
-                                                    Icons.open_with_rounded,
-                                                    size: 13,
-                                                    color: Colors.white,
+                                                    width: 22,
+                                                    height: 22,
+                                                    decoration: BoxDecoration(
+                                                      color: Colors.black
+                                                          .withValues(
+                                                        alpha: 0.38,
+                                                      ),
+                                                      border: Border.all(
+                                                        color: Colors.white54,
+                                                        width: 0.9,
+                                                      ),
+                                                      borderRadius:
+                                                          BorderRadius.circular(
+                                                        6,
+                                                      ),
+                                                    ),
+                                                    child: const Icon(
+                                                      Icons.open_with_rounded,
+                                                      size: 13,
+                                                      color: Colors.white,
+                                                    ),
                                                   ),
                                                 ),
                                               ),
