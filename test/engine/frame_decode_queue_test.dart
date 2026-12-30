@@ -129,6 +129,45 @@ void main() {
       await queue.dispose();
     });
 
+    test('invalidating a session safely removes queued cancellation listeners',
+        () async {
+      final gate = FrameRequestGate()..beginSession('project-invalidate');
+      final queue = FrameDecodeQueue(maxPendingRequests: 2);
+      final activeStarted = Completer<void>();
+      final releaseActive = Completer<void>();
+      final activeTicket = gate.issue(
+        clipId: 'active',
+        assetId: 'asset-active',
+        timelineFrame: 0,
+        sourceFrame: 0,
+      );
+      final pendingTicket = gate.issue(
+        clipId: 'pending',
+        assetId: 'asset-pending',
+        timelineFrame: 1,
+        sourceFrame: 1,
+      );
+
+      queue.enqueue(
+        ticket: activeTicket,
+        decode: () async {
+          activeStarted.complete();
+          await releaseActive.future;
+        },
+      );
+      await activeStarted.future;
+      queue.enqueue(ticket: pendingTicket, decode: () async {});
+
+      expect(() => gate.invalidate(), returnsNormally);
+      expect(activeTicket.cancellation.isCancelled, isTrue);
+      expect(pendingTicket.cancellation.isCancelled, isTrue);
+      expect(queue.snapshot.pendingCount, 0);
+
+      releaseActive.complete();
+      await queue.whenIdle;
+      await queue.dispose();
+    });
+
     test('cancels pending and active work during disposal', () async {
       final gate = FrameRequestGate()..beginSession('project-dispose');
       final queue = FrameDecodeQueue(maxPendingRequests: 2);
