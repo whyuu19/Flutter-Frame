@@ -3199,14 +3199,8 @@ class _EditorScreenState extends State<EditorScreen>
         return track.id;
       }
     }
-    // Backward-compatible fallback for projects saved before primary-video
-    // identity was stored explicitly.
-    for (final track in _project.tracks) {
-      if (track.kind == TrackKind.video &&
-          track.clips.any((clip) => clip.assetId != null)) {
-        return track.id;
-      }
-    }
+    // Backward-compatible fallback: the first video track is the main-video
+    // base even when it is an empty placeholder in an older project.
     for (final track in _project.tracks) {
       if (track.kind == TrackKind.video) return track.id;
     }
