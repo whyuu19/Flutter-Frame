@@ -825,6 +825,7 @@ void main() {
             id: 'video-track',
             name: 'Main video',
             kind: TrackKind.video,
+            isPrimaryVideo: true,
             clips: [
               TimelineClip(
                 id: 'video-clip',
