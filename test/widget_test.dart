@@ -1,7 +1,9 @@
 import 'dart:io';
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_frame/data/media_import_service.dart';
 import 'package:flutter_frame/data/project_repository.dart';
@@ -65,6 +67,122 @@ void main() {
     expect(find.byTooltip('Delete clip'), findsOneWidget);
     expect(find.byTooltip('Clip inspector'), findsNothing);
   });
+
+  testWidgets(
+    'timeline swipes request new Preview frames at middle and near clip end',
+    (tester) async {
+      const channel = MethodChannel('com.flutterframe/media_frames');
+      final requestedTimes = <int>[];
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (call) async {
+        switch (call.method) {
+          case 'openAsset':
+            return <String, Object?>{
+              'durationUs': 10000000,
+              'sourceWidth': 1920,
+              'sourceHeight': 1080,
+              'rotationDegrees': 0,
+            };
+          case 'decodeFrame':
+            final arguments = call.arguments as Map<Object?, Object?>;
+            final timeUs = arguments['timeUs'] as int;
+            requestedTimes.add(timeUs);
+            return <String, Object?>{
+              // A deliberately tiny invalid JPEG is sufficient here: the
+              // Preview Image errorBuilder handles painting while this test
+              // verifies the real widget-to-provider request handoff.
+              'bytes': Uint8List.fromList(<int>[0xff, 0xd8, 0xff, 0xd9]),
+              'timestampUs': timeUs,
+              'timestampIsExact': true,
+              'width': 1,
+              'height': 1,
+              'rotationDegrees': 0,
+            };
+          case 'cancelFrame':
+          case 'closeAsset':
+            return true;
+          default:
+            throw MissingPluginException('Unexpected method: ${call.method}');
+        }
+      });
+      addTearDown(() {
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(channel, null);
+      });
+
+      const project = EditorProject(
+        id: 'phase-4-3-scrub-test',
+        name: 'Scrub integration',
+        width: 1920,
+        height: 1080,
+        frameRateNumerator: 30,
+        durationFrames: 300,
+        assets: <AssetReference>[
+          AssetReference(
+            id: 'scrub-video',
+            uri: '/tmp/flutter_frame_scrub_sample.mp4',
+            kind: TrackKind.video,
+            durationFrames: 300,
+            durationMilliseconds: 10000,
+            width: 1920,
+            height: 1080,
+          ),
+        ],
+        tracks: <TimelineTrack>[
+          TimelineTrack(
+            id: 'scrub-video-track',
+            name: 'Video',
+            kind: TrackKind.video,
+            clips: <TimelineClip>[
+              TimelineClip(
+                id: 'scrub-video-clip',
+                startFrame: 0,
+                durationFrames: 300,
+                assetId: 'scrub-video',
+              ),
+            ],
+          ),
+        ],
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: EditorScreen(
+            repository: _MemoryProjectStore(),
+            initialProject: project,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(requestedTimes, isNotEmpty);
+      final initialTimeUs = requestedTimes.last;
+
+      final ruler = find.byKey(const ValueKey('timeline-ruler-scroll'));
+      final rulerScrollable = find.descendant(
+        of: ruler,
+        matching: find.byType(Scrollable),
+      );
+      final scrollState = tester.state<ScrollableState>(rulerScrollable);
+      final initialOffset = scrollState.position.pixels;
+
+      // The center playhead is fixed by design. Move the ruler/track contents
+      // underneath it to seek forward through the source clip.
+      await tester.drag(ruler, const Offset(-220, 0));
+      await tester.pumpAndSettle();
+
+      expect(scrollState.position.pixels, greaterThan(initialOffset));
+      expect(requestedTimes.last, greaterThan(initialTimeUs));
+      final middleTimeUs = requestedTimes.last;
+
+      await tester.drag(ruler, const Offset(-300, 0));
+      await tester.pumpAndSettle();
+
+      expect(scrollState.position.pixels, greaterThan(initialOffset + 300));
+      expect(requestedTimes.last, greaterThan(middleTimeUs));
+      expect(requestedTimes.last, lessThan(10000000));
+    },
+  );
 
   testWidgets('new, save, and open project flows use the project store',
       (tester) async {
