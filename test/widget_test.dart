@@ -492,6 +492,13 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byKey(const ValueKey('preview-canvas')),
+        matching: find.text('Your title'),
+      ),
+    );
+    await tester.pumpAndSettle();
     await tester.pump(const Duration(milliseconds: 800));
 
     final projectId = (await repository.listProjectIds()).single;
@@ -1024,7 +1031,7 @@ void main() {
     await tester.pumpAndSettle();
 
     final trackListScrollable = find.descendant(
-      of: find.byType(ReorderableListView),
+      of: find.byKey(const ValueKey('timeline-category-track-list')),
       matching: find.byType(Scrollable),
     ).first;
     await tester.scrollUntilVisible(
