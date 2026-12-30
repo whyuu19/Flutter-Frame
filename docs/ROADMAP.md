@@ -1040,3 +1040,5 @@ Not yet implemented: persisted audio settings/project migration, Android audio d
 - CI and Xiaomi 12 regression are required before accepting this slice. Phase 3 remains OPEN; Bundle Manager, multi-selection, Copy/Paste Attributes, favorites/recents, and the remaining expanded track tool matrix remain open.
 - **Direction correction:** Timeline magnets are disabled entirely. No clip movement snaps to Playhead, ruler ticks, or neighbouring clips; scrubbing remains exact. Preview centre alignment is independent. This supersedes the earlier soft-magnet proposal.
 
+
+- **2026-12-31 — CI #396 analyzer repair:** the Home Screen metric label used an unavailable `Colors.white45` constant. Replaced it with supported `Colors.white54`; no behavior or layout changed. The feature slice remains pending a fresh full CI run and Xiaomi 12 regression.
