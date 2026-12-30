@@ -1008,7 +1008,7 @@ class _EditorScreenState extends State<EditorScreen>
     return (snappedStart.clamp(0, _durationFrames).toInt(), guideFrame);
   }
 
-  void _moveClipDuringDrag(  void _moveClipDuringDrag(
+  void _moveClipDuringDrag(
     String trackId,
     String clipId,
     double deltaDx,
@@ -3785,7 +3785,7 @@ class _EditorScreenState extends State<EditorScreen>
                                   child: Text(
                                     'TIME',
                                     style: TextStyle(
-                                      color: Colors.white38,
+                                      color: Colors.white,
                                       fontSize: 9,
                                       fontWeight: FontWeight.w700,
                                     ),
