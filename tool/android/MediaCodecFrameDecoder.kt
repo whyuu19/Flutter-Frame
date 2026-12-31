@@ -1,7 +1,5 @@
 package com.flutterframe.flutter_frame
 
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.graphics.ImageFormat
 import android.graphics.Rect
 import android.graphics.YuvImage
@@ -324,6 +322,26 @@ internal object MediaCodecFrameDecoder {
             throw IllegalStateException("Decoded frame exceeds the safe pixel budget.")
         }
 
+        val scale = min(
+            1.0,
+            min(maxWidth.toDouble() / width, maxHeight.toDouble() / height)
+        )
+        // YUV 4:2:0 requires even output dimensions. Keep the original size
+        // when it already fits, otherwise sample directly into a bounded NV21
+        // buffer instead of encoding/decoding a full-resolution JPEG first.
+        val outputWidth = if (scale < 1.0) {
+            max(2, ((width * scale).toInt() / 2) * 2).coerceAtMost(width)
+        } else {
+            width
+        }
+        val outputHeight = if (scale < 1.0) {
+            max(2, ((height * scale).toInt() / 2) * 2).coerceAtMost(height)
+        } else {
+            height
+        }
+        val scaleX = width.toDouble() / outputWidth
+        val scaleY = height.toDouble() / outputHeight
+
         val planes = image.planes
         if (planes.size < 3) {
             throw IllegalStateException("Decoder returned incomplete YUV planes.")
@@ -331,62 +349,38 @@ internal object MediaCodecFrameDecoder {
         val yPlane = planes[0]
         val uPlane = planes[1]
         val vPlane = planes[2]
-        val nv21 = ByteArray(width * height * 3 / 2)
+        val nv21 = ByteArray(outputWidth * outputHeight * 3 / 2)
         var output = 0
 
-        for (row in 0 until height) {
-            for (column in 0 until width) {
-                nv21[output++] = planeByte(yPlane, left + column, top + row)
+        for (row in 0 until outputHeight) {
+            val sourceY = (row * scaleY).toInt().coerceIn(0, height - 1)
+            for (column in 0 until outputWidth) {
+                val sourceX = (column * scaleX).toInt().coerceIn(0, width - 1)
+                nv21[output++] = planeByte(yPlane, left + sourceX, top + sourceY)
             }
         }
-        for (row in 0 until height step 2) {
-            for (column in 0 until width step 2) {
-                val chromaX = (left + column) / 2
-                val chromaY = (top + row) / 2
+        for (row in 0 until outputHeight step 2) {
+            val sourceY = (row * scaleY).toInt().coerceIn(0, height - 1)
+            val chromaY = (top + sourceY) / 2
+            for (column in 0 until outputWidth step 2) {
+                val sourceX = (column * scaleX).toInt().coerceIn(0, width - 1)
+                val chromaX = (left + sourceX) / 2
                 nv21[output++] = planeByte(vPlane, chromaX, chromaY)
                 nv21[output++] = planeByte(uPlane, chromaX, chromaY)
             }
         }
 
         val jpeg = ByteArrayOutputStream()
-        val yuv = YuvImage(nv21, ImageFormat.NV21, width, height, null)
-        if (!yuv.compressToJpeg(Rect(0, 0, width, height), quality, jpeg)) {
+        val yuv = YuvImage(nv21, ImageFormat.NV21, outputWidth, outputHeight, null)
+        if (!yuv.compressToJpeg(
+                Rect(0, 0, outputWidth, outputHeight),
+                quality,
+                jpeg
+            )
+        ) {
             throw IllegalStateException("Could not encode decoder output as JPEG.")
         }
-        val originalBytes = jpeg.toByteArray()
-        if (width <= maxWidth && height <= maxHeight) {
-            return EncodedImage(originalBytes, width, height)
-        }
-
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeByteArray(originalBytes, 0, originalBytes.size, bounds)
-        var sampleSize = 1
-        while (max(bounds.outWidth / sampleSize, bounds.outHeight / sampleSize) >
-            max(maxWidth, maxHeight) * 2
-        ) {
-            sampleSize *= 2
-        }
-        val bitmap = BitmapFactory.decodeByteArray(
-            originalBytes,
-            0,
-            originalBytes.size,
-            BitmapFactory.Options().apply { inSampleSize = sampleSize }
-        ) ?: throw IllegalStateException("Could not decode the intermediate frame bitmap.")
-        val scaled = scaleDown(bitmap, maxWidth, maxHeight)
-        val outputWidth = scaled.width
-        val outputHeight = scaled.height
-        val outputBytes = try {
-            ByteArrayOutputStream().use { stream ->
-                if (!scaled.compress(Bitmap.CompressFormat.JPEG, quality, stream)) {
-                    throw IllegalStateException("Could not encode the scaled frame.")
-                }
-                stream.toByteArray()
-            }
-        } finally {
-            if (scaled !== bitmap) scaled.recycle()
-            bitmap.recycle()
-        }
-        return EncodedImage(outputBytes, outputWidth, outputHeight)
+        return EncodedImage(jpeg.toByteArray(), outputWidth, outputHeight)
     }
 
     private fun planeByte(plane: Image.Plane, x: Int, y: Int): Byte {
@@ -396,16 +390,5 @@ internal object MediaCodecFrameDecoder {
             throw IllegalStateException("Decoder returned an invalid YUV plane layout.")
         }
         return buffer.get(index)
-    }
-
-    private fun scaleDown(bitmap: Bitmap, maxWidth: Int, maxHeight: Int): Bitmap {
-        val scale = min(
-            1.0,
-            min(maxWidth.toDouble() / bitmap.width, maxHeight.toDouble() / bitmap.height)
-        )
-        if (scale >= 1.0) return bitmap
-        val width = max(1, (bitmap.width * scale).toInt())
-        val height = max(1, (bitmap.height * scale).toInt())
-        return Bitmap.createScaledBitmap(bitmap, width, height, true)
     }
 }

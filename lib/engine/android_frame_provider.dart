@@ -139,6 +139,9 @@ class AndroidFrameProvider implements FrameProvider, PersistentPlaybackFrameSour
     this.maxWidth = 1280,
     this.maxHeight = 1280,
     this.jpegQuality = 92,
+    this.playbackMaxWidth = 720,
+    this.playbackMaxHeight = 1280,
+    this.playbackJpegQuality = 82,
   }) : _channel = channel ?? MethodChannelAndroidFrameChannel() {
     if (maxWidth <= 0 ||
         maxHeight <= 0 ||
@@ -149,6 +152,15 @@ class AndroidFrameProvider implements FrameProvider, PersistentPlaybackFrameSour
     if (jpegQuality < 50 || jpegQuality > 100) {
       throw ArgumentError.value(jpegQuality, 'jpegQuality');
     }
+    if (playbackMaxWidth <= 0 ||
+        playbackMaxHeight <= 0 ||
+        playbackMaxWidth > 4096 ||
+        playbackMaxHeight > 4096) {
+      throw ArgumentError('Playback frame bounds must be between 1 and 4096 pixels.');
+    }
+    if (playbackJpegQuality < 50 || playbackJpegQuality > 100) {
+      throw ArgumentError.value(playbackJpegQuality, 'playbackJpegQuality');
+    }
   }
 
   static const String channelName = 'com.flutterframe/media_frames';
@@ -158,6 +170,9 @@ class AndroidFrameProvider implements FrameProvider, PersistentPlaybackFrameSour
   final int maxWidth;
   final int maxHeight;
   final int jpegQuality;
+  final int playbackMaxWidth;
+  final int playbackMaxHeight;
+  final int playbackJpegQuality;
   final Map<String, String> _openedAssets = <String, String>{};
   final Set<String> _playbackSessionIds = <String>{};
 
@@ -384,9 +399,9 @@ class AndroidFrameProvider implements FrameProvider, PersistentPlaybackFrameSour
       response = await _channel.invokeMapMethod('nextPlaybackFrame', {
         'sessionId': sessionId,
         'requestId': requestId,
-        'maxWidth': maxWidth,
-        'maxHeight': maxHeight,
-        'jpegQuality': jpegQuality,
+        'maxWidth': playbackMaxWidth,
+        'maxHeight': playbackMaxHeight,
+        'jpegQuality': playbackJpegQuality,
       });
     } finally {
       removeCancellationListener();

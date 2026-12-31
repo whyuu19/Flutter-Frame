@@ -333,3 +333,13 @@ The normal Editor Play button is enabled and connected to the existing playback 
 - This is a single-active-video sequential playback path. It does not claim simultaneous overlapping video decode/compositing, real-time audio monitoring/mixing, full export audio, or production GPU renderer integration. Audio decode/mixing/export remains Phase 7 work.
 - The user requested this source update without running tests. No test suite or APK build was run for this rollout. CI and physical Xiaomi 12 acceptance are required before reporting the newly enabled path as verified.
 
+
+
+### 4.9 — Normal Play frame starvation and decode-cost correction (2026-12-31)
+
+- Persistent Preview now publishes the newest monotonic decoder frame even when it arrives more than one nominal frame interval late. Lateness remains measured; frames that are genuinely out of PTS order are still rejected. This avoids a starvation loop where every sequential JPEG frame is discarded because the scheduler has advanced during decode.
+- Continuous playback uses a dedicated output profile (720×1280 maximum, JPEG quality 82 by default) while random-access seek/scrub retains its higher-quality profile.
+- Android now downsamples the YUV 4:2:0 planes directly into the bounded NV21 output before JPEG encoding. It no longer creates a full-resolution JPEG, decodes that JPEG into a Bitmap, scales it, and encodes it a second time.
+- Automated coverage now expects a delayed but monotonic frame to be presented and checks the playback-only output profile. These changes reduce a known starvation/per-frame CPU cost path; they do not certify a target FPS or replace physical-device validation.
+
+**Validation boundary:** CI and source-level verification remain required for this commit. No new Xiaomi 12 playback measurement is claimed here.

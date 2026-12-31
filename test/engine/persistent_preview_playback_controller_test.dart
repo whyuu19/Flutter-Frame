@@ -160,7 +160,7 @@ void main() {
       preview.dispose();
     });
 
-    test('drops frames that arrive more than one frame interval late', () async {
+    test('publishes a late monotonic frame instead of starving Preview', () async {
       final clock = _ManualClock();
       final source = _FakePlaybackSource()..blockAtIndex = 1;
       final preview = PreviewFrameController(frameProvider: _NoopFrameProvider());
@@ -190,7 +190,11 @@ void main() {
       source.releaseBlockedFrame();
       await Future<void>.delayed(Duration.zero);
       await Future<void>.delayed(Duration.zero);
-      expect(controller.snapshot.droppedLateFrames, greaterThan(0));
+      final visible = preview.displayedFrameForClip('clip-a')
+          as AndroidEncodedVideoFrame;
+      expect(visible.encodedBytes.first, greaterThanOrEqualTo(1));
+      expect(controller.snapshot.lateFrames, greaterThan(0));
+      expect(controller.snapshot.droppedLateFrames, 0);
 
       await controller.stop();
       controller.dispose();

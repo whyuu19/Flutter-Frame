@@ -11,9 +11,9 @@ import 'frame_pipeline.dart';
 /// Bounded bridge between the monotonic playback clock, persistent Android
 /// decoder, and the editor's existing Preview frame owner.
 ///
-/// At most one native pull and one not-yet-due frame are retained. This class
-/// is an integration experiment; production Play remains feature-gated until
-/// separate physical-device acceptance.
+/// At most one native pull and one not-yet-due frame are retained. Late
+/// monotonic frames remain eligible for Preview publication so decoder
+/// throughput below the project frame rate does not freeze the video layer.
 class PersistentPreviewPlaybackController extends ChangeNotifier {
   PersistentPreviewPlaybackController({
     required PersistentPlaybackFrameSource source,
@@ -427,13 +427,11 @@ class PersistentPreviewPlaybackController extends ChangeNotifier {
     final pts = frame.presentationTimeMicroseconds;
     final latenessUs = targetTimeUs - pts;
     final earlyToleranceUs = _frameIntervalUs ~/ 2;
-    if (latenessUs > _frameIntervalUs) {
-      _pendingFrame = null;
-      _droppedLateFrames++;
-      frame.dispose();
-      _notify();
-      return;
-    }
+    // A late frame is still newer video content. Dropping it solely because
+    // the scheduler advanced while JPEG decoding was in flight can create a
+    // starvation loop: every sequential frame arrives late and is discarded.
+    // Publish the newest monotonic PTS and report lateness instead. Only wait
+    // for frames that are materially ahead of the current timeline position.
     if (pts - targetTimeUs > earlyToleranceUs) return;
     _pendingFrame = null;
     final lastPresentedPts = _lastPresentedPtsUs;

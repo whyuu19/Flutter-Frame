@@ -198,6 +198,12 @@ void main() {
 
       expect(first?.frame?.presentationTimeMicroseconds, 33333);
       expect(second?.frame?.presentationTimeMicroseconds, 33333);
+      final playbackArgs = channel.arguments.firstWhere(
+        (arguments) => arguments?['requestId'] == 'playback-1',
+      )!;
+      expect(playbackArgs['maxWidth'], 720);
+      expect(playbackArgs['maxHeight'], 1280);
+      expect(playbackArgs['jpegQuality'], 82);
       expect(
         channel.methods.where((method) => method == 'startPlaybackSession').length,
         1,
