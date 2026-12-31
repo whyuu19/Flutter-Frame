@@ -1,6 +1,9 @@
 import 'dart:io';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
+import 'package:flutter_localizations/flutter_localizations.dart';
+
+import 'l10n/indonesian_text.dart';
 import 'package:path_provider/path_provider.dart';
 
 import 'data/project_repository.dart';
@@ -22,6 +25,9 @@ class FlutterFrameApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'Flutter Frame',
+      locale: const Locale('id'),
+      supportedLocales: const [Locale('id'), Locale('en')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         brightness: Brightness.dark,
@@ -397,7 +403,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 onChanged: (value) => setState(() => _searchQuery = value),
                 style: const TextStyle(fontSize: 13, color: Colors.white),
                 decoration: InputDecoration(
-                  hintText: 'Search project name or canvas size',
+                  hintText: translateUiText('Search project name or canvas size'),
                   hintStyle: const TextStyle(color: Colors.white38, fontSize: 12),
                   prefixIcon: const Icon(Icons.search_rounded, color: Color(0xFFC58AFF)),
                   filled: true,
@@ -595,6 +601,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     children: [
                       Text(
                         project.name,
+                        translate: false,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(

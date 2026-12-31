@@ -1,4 +1,6 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
+
+import '../l10n/indonesian_text.dart';
 
 /// A shared project-name dialog with an explicitly managed input focus.
 ///
@@ -7,8 +9,8 @@ import 'package:flutter/material.dart';
 Future<String?> showProjectNameDialog({
   required BuildContext context,
   required String title,
-  String label = 'Project name',
-  String hintText = 'Give your next idea a name',
+  String label = 'Nama proyek',
+  String hintText = 'Beri nama untuk ide berikutnya',
   String initialValue = '',
 }) {
   return showDialog<String>(
@@ -77,8 +79,8 @@ class _ProjectNameDialogState extends State<_ProjectNameDialog> {
         autofocus: false,
         textInputAction: TextInputAction.done,
         decoration: InputDecoration(
-          labelText: widget.label,
-          hintText: widget.hintText.isEmpty ? null : widget.hintText,
+          labelText: translateUiText(widget.label),
+          hintText: widget.hintText.isEmpty ? null : translateUiText(widget.hintText),
         ),
         onSubmitted: (_) => _submit(),
       ),

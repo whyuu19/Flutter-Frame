@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
+
+import '../l10n/indonesian_text.dart';
 import 'package:flutter/scheduler.dart';
 
 import '../domain/project_model.dart';
@@ -324,7 +326,7 @@ class _PersistentPlaybackDiagnosticsSheetState
                       ),
                     ),
                     IconButton(
-                      tooltip: 'Close diagnostics',
+                      tooltip: translateUiText('Close diagnostics'),
                       onPressed: () => Navigator.of(context).pop(),
                       icon: const Icon(Icons.close_rounded),
                     ),
@@ -345,8 +347,8 @@ class _PersistentPlaybackDiagnosticsSheetState
                   DropdownButtonFormField<String>(
                     value: _selectedAssetId,
                     isExpanded: true,
-                    decoration: const InputDecoration(
-                      labelText: 'Video source',
+                    decoration: InputDecoration(
+                      labelText: translateUiText('Video source'),
                       border: OutlineInputBorder(),
                     ),
                     items: [

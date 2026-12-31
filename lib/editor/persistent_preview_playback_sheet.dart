@@ -1,4 +1,6 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
+
+import '../l10n/indonesian_text.dart';
 
 import '../engine/persistent_preview_playback_controller.dart';
 
@@ -46,7 +48,7 @@ class PersistentPreviewPlaybackSheet extends StatelessWidget {
                         ),
                       ),
                       IconButton(
-                        tooltip: 'Stop and close',
+                        tooltip: translateUiText('Stop and close'),
                         onPressed: onStop,
                         icon: const Icon(Icons.close_rounded),
                       ),

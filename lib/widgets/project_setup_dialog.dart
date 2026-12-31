@@ -1,4 +1,6 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
+
+import '../l10n/indonesian_text.dart';
 
 class ProjectSetupData {
   const ProjectSetupData({
@@ -22,8 +24,8 @@ class _ProjectResolution {
 }
 
 const _resolutions = <_ProjectResolution>[
-  _ProjectResolution('Full HD · Landscape · 16:9', 1920, 1080),
   _ProjectResolution('Full HD · Portrait · 9:16', 1080, 1920),
+  _ProjectResolution('Full HD · Landscape · 16:9', 1920, 1080),
   _ProjectResolution('Square · 1:1', 1080, 1080),
   _ProjectResolution('HD · Landscape · 16:9', 1280, 720),
   _ProjectResolution('4K · Landscape · 16:9', 3840, 2160),
@@ -34,8 +36,8 @@ Future<ProjectSetupData?> showProjectSetupDialog({
   required BuildContext context,
   required String title,
   String initialName = '',
-  int initialWidth = 1920,
-  int initialHeight = 1080,
+  int initialWidth = 1080,
+  int initialHeight = 1920,
   int initialFrameRate = 30,
 }) {
   return showDialog<ProjectSetupData>(
@@ -108,8 +110,8 @@ class _ProjectSetupDialogState extends State<_ProjectSetupDialog> {
   }
 
   void _submit() {
-    final name = _nameController.text.trim();
-    if (name.isEmpty) return;
+    final enteredName = _nameController.text.trim();
+    final name = enteredName.isEmpty ? 'Proyek Tanpa Nama' : enteredName;
     Navigator.of(context).pop(
       ProjectSetupData(
         name: name,
@@ -179,7 +181,7 @@ class _ProjectSetupDialogState extends State<_ProjectSetupDialog> {
                 textInputAction: TextInputAction.done,
                 onSubmitted: (_) => _submit(),
                 decoration: InputDecoration(
-                  hintText: 'Name your next edit',
+                  hintText: translateUiText('Name your next edit'),
                   filled: true,
                   fillColor: Colors.white.withValues(alpha: 0.045),
                   prefixIcon: const Icon(Icons.edit_outlined, size: 18),

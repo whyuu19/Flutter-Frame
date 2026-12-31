@@ -1,7 +1,9 @@
 import 'dart:convert';
 
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
+
+import '../l10n/indonesian_text.dart';
 
 import '../data/content_bundle_repository.dart';
 import '../domain/content_bundle_model.dart';
@@ -116,12 +118,12 @@ class _ContentBundleManagerSheetState extends State<ContentBundleManagerSheet> {
                   child: ExpansionTile(
                     key: PageStorageKey('bundle-${item.id}'),
                     leading: Icon(_icon(item.family), color: const Color(0xFFC58AFF)),
-                    title: Text(item.name, style: const TextStyle(fontWeight: FontWeight.w700)),
+                    title: Text(item.name, translate: false, style: const TextStyle(fontWeight: FontWeight.w700)),
                     subtitle: Text('${item.family.name} • v${item.version} • ${(item.estimatedBytes / 1024).toStringAsFixed(1)} KB',
                       style: const TextStyle(color: Colors.white54, fontSize: 10)),
                     childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
                     children: [
-                      Align(alignment: Alignment.centerLeft, child: Text(item.description,
+                      Align(alignment: Alignment.centerLeft, child: Text(item.description, translate: false,
                         style: const TextStyle(color: Colors.white70, fontSize: 12))),
                       const SizedBox(height: 5),
                       Align(alignment: Alignment.centerLeft, child: Text(

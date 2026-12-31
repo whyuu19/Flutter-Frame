@@ -1,4 +1,6 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
+
+import '../l10n/indonesian_text.dart';
 
 import '../data/clip_preset_repository.dart';
 import '../domain/clip_attribute_model.dart';
@@ -41,7 +43,7 @@ class _ClipPresetLibrarySheetState extends State<ClipPresetLibrarySheet> {
       builder: (context) => AlertDialog(
         title: const Text('Save clip preset'),
         content: TextField(controller: controller, autofocus: true, maxLength: 48,
-          decoration: const InputDecoration(labelText: 'Preset name')),
+          decoration: InputDecoration(labelText: translateUiText('Preset name'))),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
           FilledButton(onPressed: () => Navigator.pop(context, controller.text), child: const Text('Save')),
@@ -124,14 +126,14 @@ class _ClipPresetLibrarySheetState extends State<ClipPresetLibrarySheet> {
                           icon: Icon(item.favorite ? Icons.star : Icons.star_border,
                             color: const Color(0xFFFFD166)),
                         ),
-                        title: Text(item.name),
+                        title: Text(item.name, translate: false),
                         subtitle: Text(item.snapshot.kind.name,
                           style: const TextStyle(color: Colors.white54, fontSize: 10)),
                         trailing: Wrap(children: [
-                          IconButton(tooltip: 'Delete preset', onPressed: () async {
+                          IconButton(tooltip: translateUiText('Delete preset'), onPressed: () async {
                             await widget.repository.delete(item.id); await _refresh();
                           }, icon: const Icon(Icons.delete_outline, size: 19)),
-                          IconButton(tooltip: 'Apply preset', onPressed: () => _apply(item),
+                          IconButton(tooltip: translateUiText('Apply preset'), onPressed: () => _apply(item),
                             icon: const Icon(Icons.check_circle_outline, size: 19)),
                         ]),
                         onTap: () => _apply(item),

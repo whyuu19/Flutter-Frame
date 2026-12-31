@@ -5,10 +5,12 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart' show kDebugMode, kProfileMode;
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
+
+import '../l10n/indonesian_text.dart';
 
 import '../data/media_import_service.dart';
 import '../data/project_repository.dart';
@@ -134,11 +136,15 @@ class _EditorScreenState extends State<EditorScreen>
   late final Ticker _playbackTicker;
   PlaybackFrameDriver? _playbackFrameDriver;
   bool _isPlaying = false;
+  bool _playbackRequested = false;
+  bool _playbackHandoffQueued = false;
+  bool _persistentSegmentTransitionQueued = false;
+  int _playbackSessionToken = 0;
+  int _persistentSegmentEndFrame = 0;
+  String? _persistentPlaybackFailureClipId;
+  OverlayEntry? _clipInspectorOverlay;
   double? _playbackScrollNotificationTarget;
 
-  // Keep transport locked until continuous decoder/Preview synchronization
-  // has passed target-device acceptance. The engine driver is wired below.
-  final bool _playbackControlsEnabled = false;
   final List<EditorProject> _undoStack = [];
   final List<EditorProject> _redoStack = [];
   EditorProject? _dragBefore;
@@ -327,9 +333,9 @@ class _EditorScreenState extends State<EditorScreen>
     _project = widget.initialProject ??
         _starterProject(
           id: 'project_' + DateTime.now().microsecondsSinceEpoch.toString(),
-          name: widget.initialProjectName ?? 'Untitled composition',
-          width: initialSettings?.width ?? 1920,
-          height: initialSettings?.height ?? 1080,
+          name: widget.initialProjectName ?? 'Komposisi Tanpa Judul',
+          width: initialSettings?.width ?? 1080,
+          height: initialSettings?.height ?? 1920,
           frameRate: initialSettings?.frameRate ?? 30,
         );
     _androidFrameProvider = AndroidFrameProvider(
@@ -343,7 +349,7 @@ class _EditorScreenState extends State<EditorScreen>
       source: _androidFrameProvider,
       preview: _previewFrameController,
       onPosition: _onPlaybackSnapshot,
-    );
+    )..addListener(_onPersistentPlaybackStateChanged);
     _initializeStorage();
   }
 
@@ -366,20 +372,20 @@ class _EditorScreenState extends State<EditorScreen>
       tracks: [
         TimelineTrack(
           id: id + '_track_text',
-          name: 'Text • Title',
+          name: 'Teks • Judul',
           kind: TrackKind.text,
           clips: [
             TimelineClip(
               id: id + '_clip_text',
               startFrame: 0,
               durationFrames: fps * 5 + fps ~/ 2,
-              text: 'Your title',
+              text: 'Judul Anda',
             ),
           ],
         ),
         TimelineTrack(
           id: id + '_track_shape',
-          name: 'Shape • Accent',
+          name: 'Bentuk • Aksen',
           kind: TrackKind.shape,
           clips: [
             TimelineClip(
@@ -391,7 +397,7 @@ class _EditorScreenState extends State<EditorScreen>
         ),
         TimelineTrack(
           id: id + '_track_video',
-          name: 'Main video',
+          name: 'Video utama',
           kind: TrackKind.video,
           isPrimaryVideo: true,
           clips: [
@@ -615,7 +621,7 @@ class _EditorScreenState extends State<EditorScreen>
                     ),
                   ),
                   IconButton(
-                    tooltip: 'Close project menu',
+                    tooltip: translateUiText('Close project menu'),
                     onPressed: () => Navigator.pop(sheetContext),
                     icon: const Icon(Icons.close_rounded, size: 19),
                   ),
@@ -1081,7 +1087,7 @@ class _EditorScreenState extends State<EditorScreen>
                     children: projects.reversed
                         .map(
                           (project) => ListTile(
-                            title: Text(project.name),
+                            title: Text(project.name, translate: false),
                             subtitle: Text(
                               project.width.toString() +
                                   ' × ' +
@@ -1127,6 +1133,7 @@ class _EditorScreenState extends State<EditorScreen>
   }
 
   void _selectClip(String trackId, String clipId) {
+    _closeClipInspector();
     final track = _findTrack(trackId);
     setState(() {
       _selectedTrackId = trackId;
@@ -1860,8 +1867,8 @@ class _EditorScreenState extends State<EditorScreen>
           controller: controller,
           autofocus: true,
           maxLines: 4,
-          decoration: const InputDecoration(
-            hintText: 'Type your text',
+          decoration: InputDecoration(
+            hintText: translateUiText('Type your text'),
             border: OutlineInputBorder(),
           ),
         ),
@@ -2227,7 +2234,7 @@ class _EditorScreenState extends State<EditorScreen>
                             ),
                           ),
                           IconButton(
-                            tooltip: 'Close media library',
+                            tooltip: translateUiText('Close media library'),
                             onPressed: () => Navigator.pop(sheetContext),
                             icon: const Icon(Icons.close_rounded),
                           ),
@@ -2348,6 +2355,7 @@ class _EditorScreenState extends State<EditorScreen>
                                     ),
                                     title: Text(
                                       asset.displayName ?? asset.id,
+                                      translate: false,
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                     ),
@@ -2430,7 +2438,7 @@ class _EditorScreenState extends State<EditorScreen>
         title: const Text('Rename track'),
         content: TextField(
           autofocus: true,
-          decoration: const InputDecoration(labelText: 'Track name'),
+          decoration: InputDecoration(labelText: translateUiText('Track name')),
           onChanged: (value) => draftName = value,
           onSubmitted: (value) => Navigator.pop(context, value.trim()),
         ),
@@ -2499,12 +2507,24 @@ class _EditorScreenState extends State<EditorScreen>
       _showMessage('Pilih klip terlebih dahulu.');
       return;
     }
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: const Color(0xFF1D1C26),
-      builder: (context) {
-        return StatefulBuilder(
+    _closeClipInspector();
+    late final OverlayEntry inspectorEntry;
+    inspectorEntry = OverlayEntry(
+      builder: (overlayContext) {
+        final media = MediaQuery.of(overlayContext);
+        return Positioned(
+          left: 8,
+          right: 8,
+          bottom: media.padding.bottom + 72,
+          child: Material(
+            color: const Color(0xFF1D1C26),
+            borderRadius: BorderRadius.circular(18),
+            clipBehavior: Clip.antiAlias,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: math.min(media.size.height * 0.70, 620),
+              ),
+              child: StatefulBuilder(
           builder: (context, setSheetState) {
             final currentTrack = _findTrack(trackId);
             final currentClip = _findClip(trackId, clipId);
@@ -2558,17 +2578,23 @@ class _EditorScreenState extends State<EditorScreen>
                           ),
                         ),
                         IconButton(
-                          tooltip: 'Rename track',
+                          tooltip: translateUiText('Rename track'),
                           onPressed: () {
-                            Navigator.pop(context);
+                            _closeClipInspector();
                             _renameSelectedTrack(trackId);
                           },
                           icon: const Icon(Icons.edit_outlined),
                         ),
+                        IconButton(
+                          tooltip: translateUiText('Tutup inspector'),
+                          onPressed: _closeClipInspector,
+                          icon: const Icon(Icons.close_rounded),
+
                       ],
                     ),
                     Text(
                       currentTrack.name,
+                      translate: false,
                       style: const TextStyle(
                         color: _accent,
                         fontSize: 18,
@@ -2778,7 +2804,7 @@ class _EditorScreenState extends State<EditorScreen>
                         if (currentTrack.kind == TrackKind.text)
                           FilledButton.tonal(
                             onPressed: () {
-                              Navigator.pop(context);
+                              _closeClipInspector();
                               _editSelectedText();
                             },
                             child: const Text('Edit text'),
@@ -2969,7 +2995,7 @@ class _EditorScreenState extends State<EditorScreen>
                       const SizedBox(height: 8),
                       DropdownButtonFormField<String>(
                         value: currentClip.shapeType,
-                        decoration: const InputDecoration(labelText: 'Geometry', isDense: true, border: OutlineInputBorder()),
+                        decoration: InputDecoration(labelText: translateUiText('Geometry'), isDense: true, border: OutlineInputBorder()),
                         dropdownColor: const Color(0xFF282633),
                         items: const [
                           DropdownMenuItem(value:'rectangle',child:Text('Rectangle')),
@@ -3117,7 +3143,7 @@ class _EditorScreenState extends State<EditorScreen>
                           Text('${(currentTransform.opacity * 100).round()}%',
                             style: const TextStyle(color: Colors.white54, fontSize: 11)),
                           IconButton(
-                            tooltip: 'Reduce opacity',
+                            tooltip: translateUiText('Reduce opacity'),
                             onPressed: () {
                               final t = currentTransform;
                               setSheetState(() => _applyEdit(TimelineEditing.updateClipTransformAtFrame(
@@ -3133,7 +3159,7 @@ class _EditorScreenState extends State<EditorScreen>
                             icon: const Icon(Icons.remove_circle_outline),
                           ),
                           IconButton(
-                            tooltip: 'Increase opacity',
+                            tooltip: translateUiText('Increase opacity'),
                             onPressed: () {
                               final t = currentTransform;
                               setSheetState(() => _applyEdit(TimelineEditing.updateClipTransformAtFrame(
@@ -3162,25 +3188,140 @@ class _EditorScreenState extends State<EditorScreen>
               ),
             );
           },
+              ),
+            ),
+          ),
         );
       },
     );
+    _clipInspectorOverlay = inspectorEntry;
+    Overlay.of(context).insert(inspectorEntry);
+  }
+
+  void _closeClipInspector() {
+    final entry = _clipInspectorOverlay;
+    _clipInspectorOverlay = null;
+    if (entry != null) {
+      entry.remove();
+      entry.dispose();
+    }
   }
 
   void _togglePlayback() {
-    final current = _playbackFrameDriver;
-    if (current?.isRunning == true) {
+    if (_playbackRequested ||
+        _isPlaying ||
+        (_playbackFrameDriver?.isRunning ?? false)) {
       _pausePlayback();
       return;
     }
 
-    current?.dispose();
+    if (_safePlayhead >= _durationFrames) {
+      setState(() => _playheadFrame = 0);
+      _syncTimelineScroll(0, fromPlayback: true);
+    }
+    setState(() {
+      _playbackRequested = true;
+      _isPlaying = true;
+    });
+    _playbackSessionToken++;
+    _persistentPlaybackFailureClipId = null;
+    _playbackHandoffQueued = false;
+    _persistentSegmentTransitionQueued = false;
+    unawaited(_startPlaybackAtFrame(_safePlayhead, _playbackSessionToken));
+  }
+
+  EvaluatedClip? _activeVideoClipAt(int frame) {
+    final active = _project.evaluateAtFrame(frame).where((item) {
+      if (item.track.kind != TrackKind.video || item.clip.assetId == null) {
+        return false;
+      }
+      final asset = _findAsset(item.clip.assetId);
+      return asset != null &&
+          asset.kind == TrackKind.video &&
+          asset.uri.trim().isNotEmpty;
+    }).toList(growable: false);
+    if (active.isEmpty) return null;
+    for (final item in active) {
+      if (item.track.isPrimaryVideo) return item;
+    }
+    return active.first;
+  }
+
+  Future<void> _startPlaybackAtFrame(int timelineFrame, int token) async {
+    if (!mounted || !_playbackRequested || token != _playbackSessionToken) return;
+    final frame = timelineFrame
+        .clamp(0, math.max(0, _durationFrames - 1))
+        .toInt();
+    if (frame != _safePlayhead) {
+      _playheadFrame = frame;
+      _syncTimelineScroll(
+        frame / math.max(1, _durationFrames) * _timelineScaleWidth,
+        fromPlayback: true,
+      );
+    }
+
+    final video = _activeVideoClipAt(frame);
+    final assetId = video?.clip.assetId;
+    if (Platform.isAndroid &&
+        video != null &&
+        assetId != null &&
+        _persistentPlaybackFailureClipId != video.clip.id) {
+      _playbackFrameDriver?.dispose();
+      _playbackFrameDriver = null;
+      if (_playbackTicker.isActive) _playbackTicker.stop();
+      _previewFrameSources
+        ..clear()
+        ..addEntries(
+          _project.assets
+              .where((asset) => asset.kind == TrackKind.video)
+              .map((asset) => MapEntry(
+                    asset.id,
+                    AndroidFrameSource(path: asset.uri),
+                  )),
+        );
+      final clipEndFrame = video.clip.endFrame
+          .clamp(video.clip.startFrame + 1, _durationFrames)
+          .toInt();
+      _persistentSegmentEndFrame = clipEndFrame;
+      try {
+        await _persistentPreviewPlaybackController.start(
+          clipId: video.clip.id,
+          assetId: assetId,
+          clipStartFrame: video.clip.startFrame,
+          clipEndFrame: clipEndFrame,
+          initialTimelineFrame: frame,
+          sourceFrameAtStart: video.sourceFrame,
+          frameRateNumerator: _project.frameRateNumerator,
+          frameRateDenominator: _project.frameRateDenominator,
+          projectDurationFrames: _durationFrames,
+        );
+        if (!mounted ||
+            !_playbackRequested ||
+            token != _playbackSessionToken) {
+          await _persistentPreviewPlaybackController.stop();
+          return;
+        }
+        if (!_playbackTicker.isActive) _playbackTicker.start();
+        if (!_isPlaying) setState(() => _isPlaying = true);
+        return;
+      } catch (error) {
+        _persistentPlaybackFailureClipId = video.clip.id;
+        debugPrint('[FlutterFramePlayback] persistent decoder fallback: $error');
+      }
+    }
+
+    if (!mounted || !_playbackRequested || token != _playbackSessionToken) return;
+    _startTimelineFrameDriver(frame);
+  }
+
+  void _startTimelineFrameDriver(int frame) {
+    _playbackFrameDriver?.dispose();
     final scheduler = PlaybackScheduler(
       clock: StopwatchMonotonicClock(),
       frameRateNumerator: _project.frameRateNumerator,
       frameRateDenominator: _project.frameRateDenominator,
       durationFrames: _durationFrames,
-      initialFrame: _safePlayhead,
+      initialFrame: frame,
     );
     final driver = PlaybackFrameDriver(
       scheduler: scheduler,
@@ -3193,23 +3334,141 @@ class _EditorScreenState extends State<EditorScreen>
     }
   }
 
+  void _queuePersistentHandoff(int frame, int token) {
+    if (_playbackHandoffQueued) return;
+    _playbackHandoffQueued = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted || !_playbackRequested || token != _playbackSessionToken) {
+        _playbackHandoffQueued = false;
+        return;
+      }
+      if (_playbackTicker.isActive) _playbackTicker.stop();
+      _playbackFrameDriver?.pause();
+      _playbackFrameDriver?.dispose();
+      _playbackFrameDriver = null;
+      _playbackHandoffQueued = false;
+      await _startPlaybackAtFrame(frame, token);
+    });
+  }
+
+  void _queuePersistentSegmentContinue(int token) {
+    if (_persistentSegmentTransitionQueued) return;
+    _persistentSegmentTransitionQueued = true;
+    final nextFrame = _persistentSegmentEndFrame;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (_playbackTicker.isActive) _playbackTicker.stop();
+      await _persistentPreviewPlaybackController.stop();
+      if (!mounted || !_playbackRequested || token != _playbackSessionToken) {
+        _persistentSegmentTransitionQueued = false;
+        return;
+      }
+      _persistentSegmentTransitionQueued = false;
+      _persistentSegmentEndFrame = 0;
+      if (nextFrame >= _durationFrames) {
+        _finishPlayback();
+        return;
+      }
+      await _startPlaybackAtFrame(nextFrame, token);
+    });
+  }
+
+  void _queuePersistentFallback(int frame, int token) {
+    if (_playbackHandoffQueued) return;
+    _playbackHandoffQueued = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (_playbackTicker.isActive) _playbackTicker.stop();
+      await _persistentPreviewPlaybackController.stop();
+      if (!mounted || !_playbackRequested || token != _playbackSessionToken) {
+        _playbackHandoffQueued = false;
+        return;
+      }
+      _playbackHandoffQueued = false;
+      _startTimelineFrameDriver(frame);
+    });
+  }
+
+  void _onPersistentPlaybackStateChanged() {
+    if (!mounted ||
+        !_playbackRequested ||
+        !_persistentPreviewPlaybackController.isActive) {
+      return;
+    }
+    final snapshot = _persistentPreviewPlaybackController.snapshot;
+    if (snapshot.error != null) {
+      final failedClipId = _persistentPreviewPlaybackController.clipId;
+      if (failedClipId != null) {
+        _persistentPlaybackFailureClipId = failedClipId;
+      }
+      _queuePersistentFallback(_safePlayhead, _playbackSessionToken);
+    } else if (snapshot.isAtEndOfStream) {
+      _queuePersistentSegmentContinue(_playbackSessionToken);
+    }
+  }
+
   void _pausePlayback() {
+    _playbackRequested = false;
+    _playbackSessionToken++;
+    _playbackHandoffQueued = false;
+    _persistentSegmentTransitionQueued = false;
     if (_playbackTicker.isActive) _playbackTicker.stop();
     if (_persistentPreviewPlaybackController.isActive) {
       unawaited(_persistentPreviewPlaybackController.stop());
     }
     _playbackFrameDriver?.pause();
+    if (mounted && _isPlaying) setState(() => _isPlaying = false);
+  }
+
+  void _finishPlayback() {
+    _playbackRequested = false;
+    _playbackHandoffQueued = false;
+    _persistentSegmentTransitionQueued = false;
+    if (_playbackTicker.isActive) _playbackTicker.stop();
+    _playbackFrameDriver?.dispose();
+    _playbackFrameDriver = null;
+    if (mounted && _isPlaying) setState(() => _isPlaying = false);
   }
 
   void _onPlaybackSnapshot(PlaybackSnapshot snapshot) {
     if (!mounted) return;
     final frame = snapshot.frame.clamp(0, _durationFrames).toInt();
     if (frame != _safePlayhead) {
-      final target = frame / _durationFrames * _timelineScaleWidth;
+      final target = frame / math.max(1, _durationFrames) * _timelineScaleWidth;
       _syncTimelineScroll(target, fromPlayback: true);
     }
-    if (_isPlaying != snapshot.isPlaying) {
-      setState(() => _isPlaying = snapshot.isPlaying);
+
+    final persistent = _persistentPreviewPlaybackController;
+    if (_playbackRequested &&
+        persistent.isActive &&
+        !snapshot.isPlaying &&
+        frame >= _persistentSegmentEndFrame - 1 &&
+        !_persistentSegmentTransitionQueued) {
+      _queuePersistentSegmentContinue(_playbackSessionToken);
+    } else if (_playbackRequested &&
+        !persistent.isActive &&
+        snapshot.isPlaying &&
+        !_playbackHandoffQueued &&
+        Platform.isAndroid) {
+      final activeVideo = _activeVideoClipAt(frame);
+      if (activeVideo != null &&
+          activeVideo.clip.id != _persistentPlaybackFailureClipId) {
+        _queuePersistentHandoff(frame, _playbackSessionToken);
+      }
+    } else if (_playbackRequested &&
+        !snapshot.isPlaying &&
+        !persistent.isActive &&
+        !_playbackHandoffQueued &&
+        !_persistentSegmentTransitionQueued &&
+        frame >= _durationFrames) {
+      _finishPlayback();
+    }
+
+    final shouldShowPlaying = _playbackRequested &&
+        (snapshot.isPlaying ||
+            persistent.isActive ||
+            _playbackHandoffQueued ||
+            _persistentSegmentTransitionQueued);
+    if (_isPlaying != shouldShowPlaying) {
+      setState(() => _isPlaying = shouldShowPlaying);
     }
   }
 
@@ -3277,8 +3536,7 @@ class _EditorScreenState extends State<EditorScreen>
 
   Widget _previewTransformHandleControl() {
     return Tooltip(
-      message:
-          'Drag outward or inward to resize • Move around the center to rotate',
+      message: translateUiText('Drag outward or inward to resize • Move around the center to rotate'),
       child: Listener(
         key: const ValueKey('preview-transform-handle-hitbox'),
         behavior: HitTestBehavior.opaque,
@@ -3321,7 +3579,8 @@ class _EditorScreenState extends State<EditorScreen>
             const Icon(Icons.movie_outlined, color: Colors.white38, size: 30),
             const SizedBox(height: 7),
             Text(
-              asset.displayName ?? 'Preparing preview',
+              asset.displayName ?? translateUiText('Preparing preview'),
+              translate: false,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(color: Colors.white54, fontSize: 10),
@@ -3658,6 +3917,8 @@ class _EditorScreenState extends State<EditorScreen>
 
   @override
   void dispose() {
+    _closeClipInspector();
+    _persistentPreviewPlaybackController.removeListener(_onPersistentPlaybackStateChanged);
     WidgetsBinding.instance.removeObserver(this);
     if (_playbackTicker.isActive) _playbackTicker.stop();
     _playbackFrameDriver?.dispose();
@@ -3700,6 +3961,7 @@ class _EditorScreenState extends State<EditorScreen>
             Expanded(
               child: Text(
                 _project.name,
+                translate: false,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(fontSize: 10, color: Colors.white54),
@@ -3709,7 +3971,7 @@ class _EditorScreenState extends State<EditorScreen>
         ),
         actions: [
           IconButton(
-            tooltip: 'Undo',
+            tooltip: translateUiText('Undo'),
             visualDensity: VisualDensity.compact,
             constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
             padding: EdgeInsets.zero,
@@ -3717,7 +3979,7 @@ class _EditorScreenState extends State<EditorScreen>
             icon: const Icon(Icons.undo_rounded, size: 18),
           ),
           IconButton(
-            tooltip: 'Redo',
+            tooltip: translateUiText('Redo'),
             visualDensity: VisualDensity.compact,
             constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
             padding: EdgeInsets.zero,
@@ -3725,7 +3987,7 @@ class _EditorScreenState extends State<EditorScreen>
             icon: const Icon(Icons.redo_rounded, size: 18),
           ),
           IconButton(
-            tooltip: 'More editor actions',
+            tooltip: translateUiText('More editor actions'),
             visualDensity: VisualDensity.compact,
             onPressed: _showEditorActions,
             icon: const Icon(Icons.more_vert_rounded, size: 21),
@@ -4038,7 +4300,7 @@ class _EditorScreenState extends State<EditorScreen>
                       child: Row(
                         children: [
                           IconButton(
-                            tooltip: 'Zoom preview out',
+                            tooltip: translateUiText('Zoom preview out'),
                             visualDensity: VisualDensity.compact,
                             padding: EdgeInsets.zero,
                             constraints: const BoxConstraints.tightFor(
@@ -4063,7 +4325,7 @@ class _EditorScreenState extends State<EditorScreen>
                             ),
                           ),
                           IconButton(
-                            tooltip: 'Zoom preview in',
+                            tooltip: translateUiText('Zoom preview in'),
                             visualDensity: VisualDensity.compact,
                             padding: EdgeInsets.zero,
                             constraints: const BoxConstraints.tightFor(
@@ -4196,7 +4458,7 @@ class _EditorScreenState extends State<EditorScreen>
                 children: [
                   IconButton(
                     key: const ValueKey('transport-go-to-start'),
-                    tooltip: 'Go to start',
+                    tooltip: translateUiText('Go to start'),
                     visualDensity: VisualDensity.compact,
                     padding: EdgeInsets.zero,
                     constraints: const BoxConstraints.tightFor(
@@ -4208,17 +4470,14 @@ class _EditorScreenState extends State<EditorScreen>
                   ),
                   IconButton.filled(
                     key: const ValueKey('transport-play'),
-                    tooltip: _playbackControlsEnabled
-                        ? (_isPlaying ? 'Pause playback' : 'Play')
-                        : 'Playback pending decoder validation',
+                    tooltip: _isPlaying ? 'Pause playback' : 'Play',
                     visualDensity: VisualDensity.compact,
                     padding: EdgeInsets.zero,
                     constraints: const BoxConstraints.tightFor(
                       width: 40,
                       height: 40,
                     ),
-                    onPressed:
-                        _playbackControlsEnabled ? _togglePlayback : null,
+                    onPressed: _togglePlayback,
                     icon: Icon(
                       _isPlaying
                           ? Icons.pause_rounded
@@ -4227,7 +4486,7 @@ class _EditorScreenState extends State<EditorScreen>
                   ),
                   IconButton(
                     key: const ValueKey('transport-go-to-end'),
-                    tooltip: 'Go to end',
+                    tooltip: translateUiText('Go to end'),
                     visualDensity: VisualDensity.compact,
                     padding: EdgeInsets.zero,
                     constraints: const BoxConstraints.tightFor(
@@ -4596,7 +4855,7 @@ class _EditorScreenState extends State<EditorScreen>
                       ),
                     ),
                     PopupMenuButton<TrackKind>(
-                      tooltip: 'Add track',
+                      tooltip: translateUiText('Add track'),
                       icon: const Icon(Icons.add_rounded, size: 19),
                       onSelected: _addTrack,
                       itemBuilder: (context) => const [
@@ -4633,7 +4892,7 @@ class _EditorScreenState extends State<EditorScreen>
                     ),
                     IconButton(
                       key: const ValueKey('timeline-zoom-out-control'),
-                      tooltip: 'Zoom timeline out',
+                      tooltip: translateUiText('Zoom timeline out'),
                       visualDensity: VisualDensity.compact,
                       onPressed: () => _changeTimelineZoom(
                         math.max(0.5, _timelineZoom - 0.5).toDouble(),
@@ -4642,7 +4901,7 @@ class _EditorScreenState extends State<EditorScreen>
                     ),
                     IconButton(
                       key: const ValueKey('timeline-zoom-control'),
-                      tooltip: 'Zoom timeline in',
+                      tooltip: translateUiText('Zoom timeline in'),
                       visualDensity: VisualDensity.compact,
                       onPressed: () => _changeTimelineZoom(
                         math.min(_maxTimelineZoom, _timelineZoom + 0.5).toDouble(),
@@ -4693,8 +4952,7 @@ class _EditorScreenState extends State<EditorScreen>
                                       key: const ValueKey(
                                         'playhead-keyframe-control',
                                       ),
-                                      tooltip:
-                                          'Keyframe at ${_formatFrame(_safePlayhead)}',
+                                      tooltip: translateUiText('Keyframe at ${_formatFrame(_safePlayhead)}'),
                                       visualDensity: VisualDensity.compact,
                                       padding: EdgeInsets.zero,
                                       constraints:
@@ -4935,7 +5193,8 @@ class _EditorScreenState extends State<EditorScreen>
                           ),
                           SizedBox(height: isPrimaryVideo ? 2 : 1),
                           Text(
-                            (isPrimaryVideo ? 'MAIN VIDEO' : track.name).toUpperCase(),
+                            (isPrimaryVideo ? translateUiText('MAIN VIDEO') : track.name).toUpperCase(),
+                            translate: false,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             textAlign: TextAlign.center,
@@ -5086,6 +5345,7 @@ class _EditorScreenState extends State<EditorScreen>
                                             clip.text?.isNotEmpty == true
                                                 ? clip.text!
                                                 : track.name,
+                                            translate: false,
                                             maxLines: 1,
                                             overflow: TextOverflow.clip,
                                             style: const TextStyle(
@@ -5192,7 +5452,7 @@ class _EditorScreenState extends State<EditorScreen>
                           width: 22,
                           height: 22,
                           child: Tooltip(
-                            message: '${transition.preset} transition',
+                            message: translateUiText('${transition.preset} transition'),
                             child: Container(
                               key: ValueKey(
                                 'timeline-transition-${transition.id}',
@@ -5570,7 +5830,7 @@ class _EditorScreenState extends State<EditorScreen>
             height: 64,
             child: IconButton(
               key: const ValueKey('contextual-toolbar-back'),
-              tooltip: 'Back to all timeline categories',
+              tooltip: translateUiText('Back to all timeline categories'),
               onPressed: _showAllTimelineTracks,
               icon: const Icon(Icons.keyboard_double_arrow_left_rounded),
             ),
@@ -5692,7 +5952,7 @@ class _EditorScreenState extends State<EditorScreen>
           kind: TrackKind.text,
           category: 'text',
           laneName: 'Text',
-          text: 'New text',
+          text: 'Teks baru',
         );
         _editSelectedText();
         break;
@@ -5701,7 +5961,7 @@ class _EditorScreenState extends State<EditorScreen>
           kind: TrackKind.text,
           category: 'captions',
           laneName: 'Caption',
-          text: 'New caption',
+          text: 'Takarir baru',
         );
         _editSelectedText();
         break;

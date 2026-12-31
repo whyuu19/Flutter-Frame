@@ -1,7 +1,10 @@
 # Phase 4 — Playback and Frame Scheduling Design
 
 > **Status:** **COMPLETE for the agreed single-active-video scope.** Phase 4.7 integrated persistent MediaCodec → rational scheduler → Preview passed the user-reported **41/41 Xiaomi 12 checklist, 0 failed, 0 skipped**. The user confirmed CI/build closeout; CI #381 completed successfully, including automated tests and Debug/Profile APK builds. Documentation-sync runs #382–#384 were intentionally cancelled by the user to conserve usage, not because of failures. Optional VFR coverage, directional prefetch, and multi-video overlap remain deferred follow-ups. Phase 3 remains open by explicit user direction.
-> **Phase 3:** The user installed the latest APK and reports current tests safe, but explicitly instructed that Phase 3 must remain open for future editor work. Do not close Phase 3. Phase 4 execution continues in parallel.
+> **Phase 3:** The user explicitly instructed that Phase 3 must remain open for future editor work. Do not close Phase 3.
+
+> **2026-12-31 playback UI rollout:** Editor Play is now enabled and routes active video clips through the persistent MediaCodec controller, with a frame-clock path for gaps/generated-only compositions and random-access Preview fallback on persistent-session errors. The implementation has not been tested in this update and still needs CI plus Xiaomi 12 verification. Phase 4's earlier 41/41 acceptance is historical evidence for the prior integrated single-active-video test scope; it does not certify this newly enabled production UI path. Audio mixing remains Phase 7; simultaneous overlapping video playback remains deferred.
+
 > **Reference:** [Comett1225/AbsentMotion](https://github.com/Comett1225/AbsentMotion), studied for architecture and engineering patterns only. Flutter-Frame remains an independent implementation.
 
 ## 1. Purpose and boundaries
@@ -317,3 +320,16 @@ The user reports **22/22 listed checks passed, 0 failed, 0 untested** for the pe
 - **F. Xiaomi 12 observations (6/6):** CPU, RAM and temperature observed; memory did not continuously increase; no freeze/crash; visible motion stable.
 
 **Acceptance boundary:** this closes Phase 4 for the integrated single-active-video persistent playback path tested on Xiaomi 12. The user supplied pass/fail results but no numeric measurements, so do not invent FPS, latency, CPU, RAM or temperature figures. Preview publish FPS remains a Flutter post-frame publication metric, not physical display scanout FPS. Optional VFR coverage, directional prefetch, and multi-video overlap are deferred follow-ups. The normal Editor Play control is unchanged by this closeout; production UI rollout is not implied by the Debug/Profile test panel. Phase 3 remains open and Phase 5 is active.
+
+
+## 4.8 — Editor Play UI rollout (2026-12-31)
+
+The normal Editor Play button is enabled and connected to the existing playback subsystems:
+
+- When a video clip is active on Android, the editor opens one persistent MediaCodec session for that clip and advances its sequential frame pulls against the rational-FPS monotonic scheduler.
+- At a clip boundary the session is closed and the next active video clip is opened; timeline gaps and compositions containing only generated visual layers use the monotonic frame driver.
+- If opening or pulling a persistent video session reports an error, the editor returns to the existing random-access Preview decoder for that clip instead of leaving Play locked.
+- Play/Pause, the fixed playhead, ruler/track scrolling, app lifecycle pause, and persistent decoder cleanup share the existing editor state and controller ownership.
+- This is a single-active-video sequential playback path. It does not claim simultaneous overlapping video decode/compositing, real-time audio monitoring/mixing, full export audio, or production GPU renderer integration. Audio decode/mixing/export remains Phase 7 work.
+- The user requested this source update without running tests. No test suite or APK build was run for this rollout. CI and physical Xiaomi 12 acceptance are required before reporting the newly enabled path as verified.
+
