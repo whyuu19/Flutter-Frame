@@ -385,3 +385,10 @@ Effect and filter thumbnails are painted at runtime with Flutter CustomPaint and
 
 
 - **2026-12-31 — Editor Play playback correction:** corrected a Preview starvation condition that discarded every sequential frame arriving more than one nominal frame interval late. The latest monotonic PTS frame is now published and lateness remains diagnostic; out-of-order frames are still rejected. Continuous playback has its own 720×1280 / JPEG quality 82 output profile, leaving seek/scrub quality unchanged. Android now downsamples YUV planes before JPEG encoding to avoid a full-size JPEG plus Bitmap scale/re-encode cycle. Automated coverage was updated; this source change still requires CI and Xiaomi 12 playback verification.
+
+
+## 2026-12-31 — AbsentMotion-inspired HardwareBuffer decoder foundation
+
+Added an Android decoder-side implementation using persistent MediaCodec output to an API 29+ GPU-sampled ImageReader, with explicit HardwareBuffer frame ownership and exact PTS/crop/rotation metadata. This new seam avoids JPEG encoding internally.
+
+**Boundary:** it is not yet connected to AndroidFrameBridge, NativeRendererHost, JNI, or production Editor Play. The current JPEG path remains production. Full decoder → HardwareBuffer import → textured native composition → Flutter texture presentation remains Phase 6 work. See docs/PHASE6_HARDWARE_BUFFER_PIPELINE.md. No tests/build/device validation were run.

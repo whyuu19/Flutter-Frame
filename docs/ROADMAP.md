@@ -1058,3 +1058,16 @@ Implemented in one changeset: a local declarative Content Bundle Manager for sev
 
 
 - **2026-12-31 — Play/Preview starvation and frame-cost correction:** late but monotonic decoder frames are no longer discarded solely for missing a one-frame deadline, preventing the Preview from remaining frozen when decoder throughput is below project FPS. Continuous playback now uses a lighter 720×1280 / JPEG quality 82 frame profile; seek/scrub output settings remain unchanged. Native YUV frames are sampled into the bounded output buffer before JPEG encoding. Automated tests cover late-frame publication and playback profile arguments. Xiaomi 12 runtime verification remains outstanding; Phase 3 remains OPEN.
+
+
+## Phase 6 — HardwareBuffer decoder foundation (2026-12-31)
+
+**Status: decoder-side source foundation added; production Preview integration remains OPEN.**
+
+- Persistent MediaCodec output to a GPU-sampled ImageReader surface on Android 10+.
+- Explicit decoded-frame ownership with PTS, crop, dimensions, and rotation metadata.
+- Not yet connected to AndroidFrameBridge, NativeRendererHost, JNI import, or production Preview.
+- Existing JPEG seek/scrub and Editor Play remain unchanged; no playback performance improvement is claimed.
+- Next: serialized decoder/native ownership, JNI import and render-fence lifetime, textured GLES scene composition, Flutter texture handoff, lifecycle generations, and JPEG fallback.
+
+Detailed contract: docs/PHASE6_HARDWARE_BUFFER_PIPELINE.md.
