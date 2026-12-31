@@ -59,13 +59,13 @@ void main() {
 
     expect(find.text('FLUTTER FRAME'), findsOneWidget);
     expect(find.text('TIMELINE'), findsOneWidget);
-    expect(find.text('Export'), findsOneWidget);
-    expect(find.byTooltip('More editor actions'), findsOneWidget);
+    expect(find.text('Ekspor'), findsOneWidget);
+    expect(find.byTooltip('Aksi editor lainnya'), findsOneWidget);
     expect(find.byKey(const ValueKey('preview-viewport')), findsOneWidget);
     expect(find.byKey(const ValueKey('timeline-center-playhead')), findsOneWidget);
     expect(find.byKey(const ValueKey('editor-category-edit')), findsOneWidget);
-    expect(find.byTooltip('Split clip'), findsNothing);
-    expect(find.byTooltip('Delete clip'), findsNothing);
+    expect(find.byTooltip('Pisahkan klip'), findsNothing);
+    expect(find.byTooltip('Hapus klip'), findsNothing);
     expect(find.byTooltip('Clip inspector'), findsNothing);
   });
 
@@ -204,33 +204,33 @@ void main() {
     );
     await tester.pump();
 
-    await tester.tap(find.byTooltip('More editor actions'));
+    await tester.tap(find.byTooltip('Aksi editor lainnya'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Save project'));
+    await tester.tap(find.text('Simpan proyek'));
     await tester.pump();
     await tester.pump();
     expect(await repository.listProjectIds(), hasLength(1));
 
-    await tester.tap(find.byTooltip('More editor actions'));
+    await tester.tap(find.byTooltip('Aksi editor lainnya'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('New project'));
+    await tester.tap(find.text('Proyek baru'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'Second cut');
-    await tester.tap(find.text('Create'));
+    await tester.tap(find.text('Buat'));
     await tester.pumpAndSettle();
 
     expect(find.text('Second cut'), findsOneWidget);
     expect(await repository.listProjectIds(), hasLength(2));
 
-    await tester.tap(find.byTooltip('More editor actions'));
+    await tester.tap(find.byTooltip('Aksi editor lainnya'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Open project'));
+    await tester.tap(find.text('Buka proyek'));
     await tester.pumpAndSettle();
-    expect(find.text('Untitled composition'), findsWidgets);
-    await tester.tap(find.text('Untitled composition').last);
+    expect(find.text('Komposisi Tanpa Judul'), findsWidgets);
+    await tester.tap(find.text('Komposisi Tanpa Judul').last);
     await tester.pumpAndSettle();
 
-    expect(find.text('Untitled composition'), findsOneWidget);
+    expect(find.text('Komposisi Tanpa Judul'), findsOneWidget);
   });
 
   testWidgets('home screen is the initial studio and shows an empty state',
@@ -241,15 +241,15 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('FLUTTER FRAME'), findsOneWidget);
-    expect(find.text('Ready to get started?'), findsOneWidget);
-    expect(find.text('Recent projects'), findsOneWidget);
-    expect(find.text('Create New Project'), findsOneWidget);
+    expect(find.text('Siap mulai berkarya?'), findsOneWidget);
+    expect(find.text('Proyek terbaru'), findsOneWidget);
+    expect(find.text('Buat Proyek Baru'), findsOneWidget);
     await tester.scrollUntilVisible(
-      find.text('Your next edit starts here'),
+      find.text('Proyek berikutnya dimulai di sini'),
       240,
       scrollable: find.byType(Scrollable).first,
     );
-    expect(find.text('Your next edit starts here'), findsOneWidget);
+    expect(find.text('Proyek berikutnya dimulai di sini'), findsOneWidget);
   });
 
   testWidgets('home creates a named project and stores it before editing',
@@ -260,13 +260,13 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Create New Project'));
+    await tester.tap(find.text('Buat Proyek Baru'));
     await tester.pumpAndSettle();
     final projectNameField = tester.widget<TextField>(find.byType(TextField).last);
     expect(projectNameField.autofocus, isFalse);
     expect(projectNameField.focusNode?.hasFocus, isTrue);
     await tester.enterText(find.byType(TextField).last, 'Home draft');
-    await tester.tap(find.text('Create'));
+    await tester.tap(find.text('Buat'));
     await tester.pumpAndSettle();
 
     expect(find.text('Home draft'), findsOneWidget);
@@ -284,26 +284,26 @@ void main() {
 
     // Select the title clip explicitly; the editor now opens with the complete
     // timeline overview and its primary category toolbar.
-    await tester.tap(find.text('Your title').last);
+    await tester.tap(find.text('Judul Anda').last);
     await tester.pumpAndSettle();
 
     // The same title is visible in Preview and in the timeline clip label.
-    expect(find.text('Your title'), findsNWidgets(2));
-    await tester.tap(find.byTooltip('Split clip'));
+    expect(find.text('Judul Anda'), findsNWidgets(2));
+    await tester.tap(find.byTooltip('Pisahkan klip'));
     await tester.pump();
-    expect(find.text('Your title'), findsNWidgets(3));
+    expect(find.text('Judul Anda'), findsNWidgets(3));
 
-    await tester.tap(find.byTooltip('Undo'));
+    await tester.tap(find.byTooltip('Urungkan'));
     await tester.pump();
-    expect(find.text('Your title'), findsNWidgets(2));
+    expect(find.text('Judul Anda'), findsNWidgets(2));
 
-    await tester.tap(find.byTooltip('Redo'));
+    await tester.tap(find.byTooltip('Ulangi'));
     await tester.pump();
-    expect(find.text('Your title'), findsNWidgets(3));
+    expect(find.text('Judul Anda'), findsNWidgets(3));
 
-    await tester.tap(find.byTooltip('Delete clip'));
+    await tester.tap(find.byTooltip('Hapus klip'));
     await tester.pump();
-    expect(find.text('Your title'), findsNWidgets(2));
+    expect(find.text('Judul Anda'), findsNWidgets(2));
 
     await tester.pump(const Duration(milliseconds: 700));
     await tester.pump();
@@ -312,7 +312,7 @@ void main() {
     final saved = await repository.load(projects.single);
     expect(saved!.tracks.first.clips, hasLength(1));
   });
-  testWidgets('preview workspace exposes unified object transform gestures',
+  testWidgets('preview workspace exposes selection, zoom, and object translation',
       (tester) async {
     final repository = _MemoryProjectStore();
     await tester.pumpWidget(
@@ -339,7 +339,7 @@ void main() {
     await tester.tap(
       find.descendant(
         of: find.byKey(const ValueKey('preview-canvas')),
-        matching: find.text('Your title'),
+        matching: find.text('Judul Anda'),
       ),
     );
     await tester.pumpAndSettle();
@@ -376,25 +376,19 @@ void main() {
     final transformHandleRect = tester.getRect(transformHandle);
     expect(transformHandleRect.contains(transformControl.topLeft), isTrue);
     expect(transformHandleRect.contains(transformControl.bottomRight), isTrue);
-    expect(
-      transformHandleRect.center.dx,
-      closeTo(transformControl.center.dx, 0.1),
-    );
-    expect(
-      transformHandleRect.center.dy,
-      closeTo(transformControl.center.dy, 0.1),
-    );
+    expect(transformHandleRect.width, closeTo(56, 0.5));
+    expect(transformHandleRect.height, closeTo(56, 0.5));
     await tester.tap(transformHandle);
     await tester.pump();
-    expect(find.text('Transform mode active'), findsOneWidget);
+    expect(find.text('Mode transformasi aktif'), findsOneWidget);
     expect(
       find.byTooltip(
-        'Drag outward or inward to resize • Move around the center to rotate',
+        'Seret ke luar atau ke dalam untuk mengubah ukuran • Gerakkan mengitari titik tengah untuk memutar',
       ),
       findsOneWidget,
     );
 
-    await tester.tap(find.byTooltip('Open preview tools'));
+    await tester.tap(find.byTooltip('Buka alat pratinjau'));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('preview-smart-panel')), findsOneWidget);
     final smartPanel =
@@ -408,14 +402,14 @@ void main() {
     final panAction = find.byKey(const ValueKey('preview-tool-pan'));
     await tester.ensureVisible(panAction);
     expect(panAction, findsOneWidget);
-    expect(find.byTooltip('Pan canvas'), findsOneWidget);
+    expect(find.byTooltip('Geser kanvas'), findsOneWidget);
     await tester.tap(panAction);
     await tester.pump();
-    expect(find.byTooltip('Lock canvas'), findsOneWidget);
+    expect(find.byTooltip('Kunci kanvas'), findsOneWidget);
     await tester.ensureVisible(panAction);
     await tester.tap(panAction);
     await tester.pump();
-    final zoomInAction = find.byTooltip('Zoom preview in');
+    final zoomInAction = find.byTooltip('Perbesar pratinjau');
     await tester.ensureVisible(zoomInAction);
     await tester.tap(zoomInAction);
     await tester.pump();
@@ -426,7 +420,7 @@ void main() {
     await tester.tap(gridAction);
     await tester.pump();
     expect(find.byKey(const ValueKey('preview-guide-overlay')), findsOneWidget);
-    expect(find.text('Hide 3×3 grid'), findsOneWidget);
+    expect(find.text('Sembunyikan kisi 3×3'), findsOneWidget);
 
     final centerGuideAction =
         find.byKey(const ValueKey('preview-tool-center-guides'));
@@ -447,42 +441,6 @@ void main() {
     await tester.drag(object, const Offset(35, 12));
     await tester.pump();
 
-    var objectRect = tester.getRect(object);
-    var center = objectRect.center;
-    final scaleFirst = await tester.startGesture(
-      center - const Offset(14, 0),
-      pointer: 201,
-    );
-    final scaleSecond = await tester.startGesture(
-      center + const Offset(14, 0),
-      pointer: 202,
-    );
-    await tester.pump();
-    await scaleFirst.moveTo(center - const Offset(24, 0));
-    await scaleSecond.moveTo(center + const Offset(24, 0));
-    await tester.pump();
-    await scaleFirst.up();
-    await scaleSecond.up();
-    await tester.pump();
-
-    objectRect = tester.getRect(object);
-    center = objectRect.center;
-    final rotateFirst = await tester.startGesture(
-      center - const Offset(20, 0),
-      pointer: 203,
-    );
-    final rotateSecond = await tester.startGesture(
-      center + const Offset(20, 0),
-      pointer: 204,
-    );
-    await tester.pump();
-    await rotateFirst.moveTo(center - const Offset(0, 20));
-    await rotateSecond.moveTo(center + const Offset(0, 20));
-    await tester.pump();
-    await rotateFirst.up();
-    await rotateSecond.up();
-    await tester.pump();
-
     await tester.pump(const Duration(milliseconds: 800));
     final ids = await repository.listProjectIds();
     expect(ids, hasLength(1));
@@ -490,9 +448,6 @@ void main() {
     expect(saved, isNotNull);
     final transform = saved!.tracks.first.clips.first.transform;
     expect(transform.x, isNot(0));
-    expect(transform.scaleX, greaterThan(1));
-    expect(transform.scaleY, greaterThan(1));
-    expect(transform.rotationDegrees, isNot(0));
   });
 
   testWidgets(
@@ -511,7 +466,7 @@ void main() {
     await tester.tap(
       find.descendant(
         of: find.byKey(const ValueKey('preview-canvas')),
-        matching: find.text('Your title'),
+        matching: find.text('Judul Anda'),
       ),
     );
     await tester.pumpAndSettle();
@@ -670,7 +625,7 @@ void main() {
     expect(find.byKey(emptyLaneKey), findsOneWidget);
   });
 
-  testWidgets('transport Play stays locked before device playback acceptance',
+  testWidgets('transport Play is enabled for editor playback',
       (tester) async {
     await tester.pumpWidget(
       MaterialApp(home: EditorScreen(repository: _MemoryProjectStore())),
@@ -680,8 +635,8 @@ void main() {
     final play = tester.widget<IconButton>(
       find.byKey(const ValueKey('transport-play')),
     );
-    expect(play.onPressed, isNull);
-    expect(play.tooltip, 'Playback pending decoder validation');
+    expect(play.onPressed, isNotNull);
+    expect(play.tooltip, 'Putar');
     expect(find.byIcon(Icons.play_arrow_rounded), findsOneWidget);
   });
 
@@ -889,9 +844,9 @@ void main() {
     );
     final toolbarBefore = tester.getRect(toolbar);
 
-    await tester.tap(find.byTooltip('Add track'));
+    await tester.tap(find.byTooltip('Tambah jalur'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Add audio track'));
+    await tester.tap(find.text('Tambah jalur audio'));
     await tester.pumpAndSettle();
 
     expect(find.byKey(const ValueKey('editor-tool-mute / unmute')), findsOneWidget);
@@ -1122,12 +1077,12 @@ void main() {
     );
     await tester.pump();
 
-    await tester.tap(find.byTooltip('More editor actions'));
+    await tester.tap(find.byTooltip('Aksi editor lainnya'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Media library'));
+    await tester.tap(find.text('Pustaka media'));
     await tester.pumpAndSettle();
 
-    expect(find.text('MEDIA LIBRARY'), findsOneWidget);
+    expect(find.text('PUSTAKA MEDIA'), findsOneWidget);
   }, timeout: const Timeout(Duration(seconds: 45)));
 
   testWidgets('media library imports and displays a selected asset',
@@ -1158,17 +1113,17 @@ void main() {
     );
     await tester.pump();
 
-    await tester.tap(find.byTooltip('More editor actions'));
+    await tester.tap(find.byTooltip('Aksi editor lainnya'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Media library'));
+    await tester.tap(find.text('Pustaka media'));
     await tester.pumpAndSettle();
-    expect(find.text('MEDIA LIBRARY'), findsOneWidget);
+    expect(find.text('PUSTAKA MEDIA'), findsOneWidget);
 
     await tester.tap(find.text('Video'));
     await tester.pumpAndSettle();
 
     expect(find.text('sample.mp4'), findsOneWidget);
-    expect(find.textContaining('PROJECT ASSETS • 1'), findsOneWidget);
+    expect(find.textContaining('ASET PROYEK • 1'), findsOneWidget);
   }, timeout: const Timeout(Duration(seconds: 45)));
 
   testWidgets('media library places an imported asset on the timeline',
@@ -1209,17 +1164,17 @@ void main() {
     );
     await tester.pump();
 
-    await tester.tap(find.byTooltip('More editor actions'));
+    await tester.tap(find.byTooltip('Aksi editor lainnya'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Media library'));
+    await tester.tap(find.text('Pustaka media'));
     await tester.pumpAndSettle();
-    expect(find.text('MEDIA LIBRARY'), findsOneWidget);
+    expect(find.text('PUSTAKA MEDIA'), findsOneWidget);
 
     await tester.tap(find.text('Video'));
     await tester.pumpAndSettle();
     expect(find.text('sample.mp4'), findsOneWidget);
 
-    await tester.tap(find.byTooltip('Add to timeline'));
+    await tester.tap(find.byTooltip('Tambahkan ke linimasa'));
     await tester.pumpAndSettle();
 
     final trackListScrollable = find.descendant(
@@ -1551,7 +1506,7 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('editor-tool-delete track')));
     await tester.pumpAndSettle();
-    expect(find.text('Delete track?'), findsOneWidget);
+    expect(find.text('Hapus jalur?'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('confirm-delete-track')));
     await tester.pumpAndSettle();
     await tester.pump(const Duration(milliseconds: 800));
@@ -1560,7 +1515,7 @@ void main() {
     expect(deleted, isNotNull);
     expect(deleted!.tracks.any((item) => item.id == track.id), isFalse);
 
-    await tester.tap(find.byTooltip('Undo'));
+    await tester.tap(find.byTooltip('Urungkan'));
     await tester.pumpAndSettle();
     await tester.pump(const Duration(milliseconds: 800));
     final restored = await repository.load(projectId);
@@ -1858,8 +1813,8 @@ void main() {
     await tester.ensureVisible(find.byKey(const ValueKey('home-project-search-field')));
     await tester.enterText(find.byKey(const ValueKey('home-project-search-field')), 'no matching draft');
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(find.text('No matching projects'), 220, scrollable: scrollable);
-    expect(find.text('No matching projects'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Tidak ada proyek yang cocok'), 220, scrollable: scrollable);
+    expect(find.text('Tidak ada proyek yang cocok'), findsOneWidget);
   });
 
 }

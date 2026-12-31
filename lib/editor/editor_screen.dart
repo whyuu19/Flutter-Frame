@@ -2371,9 +2371,11 @@ class _EditorScreenState extends State<EditorScreen>
                                       ),
                                     ),
                                     trailing: IconButton(
-                                      tooltip: sourceExists
-                                          ? 'Add to timeline'
-                                          : 'Source file missing',
+                                      tooltip: translateUiText(
+                                        sourceExists
+                                            ? 'Add to timeline'
+                                            : 'Source file missing',
+                                      ),
                                       onPressed: sourceExists
                                           ? () {
                                               _placeAssetOnTimeline(asset, category: targetCategory);
@@ -2589,7 +2591,7 @@ class _EditorScreenState extends State<EditorScreen>
                           tooltip: translateUiText('Tutup inspector'),
                           onPressed: _closeClipInspector,
                           icon: const Icon(Icons.close_rounded),
-
+                        ),
                       ],
                     ),
                     Text(
@@ -3572,21 +3574,38 @@ class _EditorScreenState extends State<EditorScreen>
   Widget _previewMediaFallback(AssetReference asset) {
     return ColoredBox(
       color: const Color(0xFF15161B),
-      child: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(Icons.movie_outlined, color: Colors.white38, size: 30),
-            const SizedBox(height: 7),
-            Text(
-              asset.displayName ?? translateUiText('Preparing preview'),
-              translate: false,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: Colors.white54, fontSize: 10),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final availableHeight =
+              constraints.maxHeight.isFinite ? constraints.maxHeight : 80.0;
+          final iconSize =
+              (availableHeight * 0.42).clamp(16.0, 30.0).toDouble();
+          final spacing = math.min(7.0, availableHeight * 0.08);
+          final fontSize = availableHeight < 48 ? 8.0 : 10.0;
+          return Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.movie_outlined,
+                  color: Colors.white38,
+                  size: iconSize,
+                ),
+                SizedBox(height: spacing),
+                Text(
+                  asset.displayName ?? translateUiText('Preparing preview'),
+                  translate: false,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: Colors.white54,
+                    fontSize: fontSize,
+                  ),
+                ),
+              ],
             ),
-          ],
-        ),
+          );
+        },
       ),
     );
   }
@@ -3860,40 +3879,60 @@ class _EditorScreenState extends State<EditorScreen>
                 child: Stack(
                   clipBehavior: Clip.none,
                   children: [
-                    Padding(
-                      padding: const EdgeInsets.all(40),
-                      child: IgnorePointer(
-                        ignoring: false,
-                        child: Listener(
-                          key: ValueKey(
-                            'preview-object-interaction-' + evaluated.clip.id,
-                          ),
-                          behavior: HitTestBehavior.opaque,
-                          onPointerDown: (event) => _handleObjectPointerDown(event, evaluated.track.id, evaluated.clip.id),
-                          onPointerMove: _handleObjectPointerMove,
-                          onPointerUp: _handleObjectPointerEnd,
-                          onPointerCancel: _handleObjectPointerEnd,
+                    IgnorePointer(
+                      ignoring: false,
+                      child: Listener(
+                        key: ValueKey(
+                          'preview-object-interaction-' + evaluated.clip.id,
+                        ),
+                        behavior: HitTestBehavior.opaque,
+                        onPointerDown: (event) => _handleObjectPointerDown(
+                          event,
+                          evaluated.track.id,
+                          evaluated.clip.id,
+                        ),
+                        onPointerMove: _handleObjectPointerMove,
+                        onPointerUp: _handleObjectPointerEnd,
+                        onPointerCancel: _handleObjectPointerEnd,
+                        child: Padding(
+                          padding: const EdgeInsets.all(40),
                           child: KeyedSubtree(
                             key: isSelected
                                 ? const ValueKey('preview-selected-object')
                                 : null,
                             child: Container(
                               key: isSelected ? _previewSelectedObjectKey : null,
-                            width: isText ? null : 220,
-                            decoration: BoxDecoration(
-                              color: isText ? Colors.transparent : Color(evaluated.clip.shapeFillColor),
-                              shape: evaluated.clip.shapeType == 'ellipse' ? BoxShape.circle : BoxShape.rectangle,
-                              borderRadius: evaluated.clip.shapeType == 'ellipse'
-                                  ? null
-                                  : BorderRadius.circular(
-                                      evaluated.clip.shapeType == 'rectangle' ? 0 : evaluated.clip.shapeCornerRadius,
-                                    ),
-                              border: evaluated.clip.shapeStrokeWidth > 0
-                                  ? Border.all(color:Color(evaluated.clip.shapeStrokeColor),
-                                      width:evaluated.clip.shapeStrokeWidth)
-                                  : isSelected ? Border.all(color:Colors.white,width:1.2) : null,
-                            ),
-                              child: _applyClipEffectGraph(content, evaluated.clip),
+                              width: isText ? null : 220,
+                              decoration: BoxDecoration(
+                                color: isText
+                                    ? Colors.transparent
+                                    : Color(evaluated.clip.shapeFillColor),
+                                shape: evaluated.clip.shapeType == 'ellipse'
+                                    ? BoxShape.circle
+                                    : BoxShape.rectangle,
+                                borderRadius: evaluated.clip.shapeType == 'ellipse'
+                                    ? null
+                                    : BorderRadius.circular(
+                                        evaluated.clip.shapeType == 'rectangle'
+                                            ? 0
+                                            : evaluated.clip.shapeCornerRadius,
+                                      ),
+                                border: evaluated.clip.shapeStrokeWidth > 0
+                                    ? Border.all(
+                                        color: Color(evaluated.clip.shapeStrokeColor),
+                                        width: evaluated.clip.shapeStrokeWidth,
+                                      )
+                                    : isSelected
+                                        ? Border.all(
+                                            color: Colors.white,
+                                            width: 1.2,
+                                          )
+                                        : null,
+                              ),
+                              child: _applyClipEffectGraph(
+                                content,
+                                evaluated.clip,
+                              ),
                             ),
                           ),
                         ),
@@ -3901,7 +3940,7 @@ class _EditorScreenState extends State<EditorScreen>
                     ),
                     if (isSelected)
                       Positioned(
-                        right: 8,
+                        right: 3.1,
                         bottom: 8,
                         child: _previewTransformHandleControl(),
                       ),
@@ -4289,7 +4328,9 @@ class _EditorScreenState extends State<EditorScreen>
                       icon: _previewPanMode
                           ? Icons.lock_outline_rounded
                           : Icons.pan_tool_alt_rounded,
-                      label: _previewPanMode ? 'Lock canvas' : 'Pan canvas',
+                      label: translateUiText(
+                        _previewPanMode ? 'Lock canvas' : 'Pan canvas',
+                      ),
                       active: _previewPanMode,
                       onTap: () => setState(
                         () => _previewPanMode = !_previewPanMode,
@@ -4361,9 +4402,11 @@ class _EditorScreenState extends State<EditorScreen>
         if (_previewToolsExpanded) const SizedBox(height: 6),
         IconButton.filled(
           key: const ValueKey('preview-tools-toggle'),
-          tooltip: _previewToolsExpanded
-              ? 'Close preview tools'
-              : 'Open preview tools',
+          tooltip: translateUiText(
+            _previewToolsExpanded
+                ? 'Close preview tools'
+                : 'Open preview tools',
+          ),
           visualDensity: VisualDensity.compact,
           onPressed: () => setState(
             () => _previewToolsExpanded = !_previewToolsExpanded,
@@ -4470,7 +4513,9 @@ class _EditorScreenState extends State<EditorScreen>
                   ),
                   IconButton.filled(
                     key: const ValueKey('transport-play'),
-                    tooltip: _isPlaying ? 'Pause playback' : 'Play',
+                    tooltip: translateUiText(
+                      _isPlaying ? 'Pause playback' : 'Play',
+                    ),
                     visualDensity: VisualDensity.compact,
                     padding: EdgeInsets.zero,
                     constraints: const BoxConstraints.tightFor(
@@ -4840,9 +4885,11 @@ class _EditorScreenState extends State<EditorScreen>
                     ),
                     const Spacer(),
                     IconButton(
-                      tooltip: _trackHeadersVisible
-                          ? 'Hide track headers'
-                          : 'Show track headers',
+                      tooltip: translateUiText(
+                        _trackHeadersVisible
+                            ? 'Hide track headers'
+                            : 'Show track headers',
+                      ),
                       visualDensity: VisualDensity.compact,
                       onPressed: () => setState(
                         () => _trackHeadersVisible = !_trackHeadersVisible,
@@ -5842,13 +5889,15 @@ class _EditorScreenState extends State<EditorScreen>
                 children: tools.map((tool) {
                   final selected = _activeTool == tool.$1;
                   return Tooltip(
-                    message: tool.$1 == 'Split'
-                        ? 'Split clip'
-                        : tool.$1 == 'Delete'
-                            ? 'Delete clip'
-                            : tool.$1 == 'Delete Track'
-                                ? 'Delete selected track and its clips'
-                                : tool.$1,
+                    message: translateUiText(
+                      tool.$1 == 'Split'
+                          ? 'Split clip'
+                          : tool.$1 == 'Delete'
+                              ? 'Delete clip'
+                              : tool.$1 == 'Delete Track'
+                                  ? 'Delete selected track and its clips'
+                                  : tool.$1,
+                    ),
                     child: InkWell(
                       key: ValueKey(
                         'editor-tool-' + tool.$1.toLowerCase(),

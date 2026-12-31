@@ -4,6 +4,18 @@ import 'package:flutter/material.dart' as material;
 /// User-authored project names, media names and text content opt out with
 /// [Text.translate] so their contents are never silently rewritten.
 String translateUiText(String value) {
+  const batchDeletePrefix = 'Batch delete selesai. ';
+  const batchDeleteSuffix = ' klip terkunci dilewati.';
+  if (value.startsWith(batchDeletePrefix) &&
+      value.endsWith(batchDeleteSuffix)) {
+    final lockedCount = value.substring(
+      batchDeletePrefix.length,
+      value.length - batchDeleteSuffix.length,
+    );
+    return 'Penghapusan massal selesai. ' + lockedCount +
+        ' klip terkunci dilewati.';
+  }
+
   final translated = _id[value];
   if (translated != null) return translated;
 
@@ -288,6 +300,7 @@ const Map<String, String> _id = {
   'Delete': 'Hapus',
   'Delete clip': 'Hapus klip',
   'Delete Track': 'Hapus Jalur',
+  'Delete track?': 'Hapus jalur?',
   'Delete track': 'Hapus jalur',
   'Delete selected track and its clips': 'Hapus jalur terpilih beserta klipnya',
   'Delete Selected Clips': 'Hapus Klip Terpilih',
@@ -367,8 +380,6 @@ const Map<String, String> _id = {
   'Tidak ada klip kompatibel.': 'Tidak ada klip yang kompatibel.',
   'Tidak ada ruang kosong untuk duplikasi.':
       'Tidak ada ruang kosong untuk menggandakan klip.',
-  'Batch delete selesai. $lockedCount klip terkunci dilewati.':
-      'Penghapusan massal selesai. $lockedCount klip terkunci dilewati.',
   'A transition already exists at this cut.':
       'Transisi sudah tersedia pada titik potong ini.',
   'Export video belum tersedia; pipeline masuk Phase 7.':
@@ -429,7 +440,7 @@ const Map<String, String> _id = {
 class Text extends material.StatelessWidget {
   const Text(
     this.data, {
-    super.key,
+    material.Key? key,
     this.style,
     this.strutStyle,
     this.textAlign,
@@ -445,8 +456,10 @@ class Text extends material.StatelessWidget {
     this.textHeightBehavior,
     this.selectionColor,
     this.translate = true,
-  });
+  })  : _textKey = key,
+        super(key: null);
 
+  final material.Key? _textKey;
   final String data;
   final material.TextStyle? style;
   final material.StrutStyle? strutStyle;
@@ -468,7 +481,7 @@ class Text extends material.StatelessWidget {
   material.Widget build(material.BuildContext context) {
     return material.Text(
       translate ? translateUiText(data) : data,
-      key: key,
+      key: _textKey,
       style: style,
       strutStyle: strutStyle,
       textAlign: textAlign,
