@@ -11,7 +11,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Serial owner for native renderer, EGL context, GPU resources and imported
- * HardwareBuffers. The editor's production JPEG Preview remains independent.
+ * HardwareBuffers. Imported frames are released after the native render fence.
  */
 internal class NativeRendererHost(
     activity: Activity,
@@ -30,6 +30,7 @@ internal class NativeRendererHost(
     private val mainHandler = Handler(Looper.getMainLooper())
     private val closed = AtomicBoolean(false)
     private val textureReleased = AtomicBoolean(false)
+    private val producerReleased = AtomicBoolean(false)
     private val surfaceProducer = textureRegistry.createSurfaceProducer(
         TextureRegistry.SurfaceLifecycle.resetInBackground
     )
@@ -151,7 +152,9 @@ internal class NativeRendererHost(
             }
             // Queue the Flutter texture release on the platform thread after
             // native EGL detach has completed.
-            mainHandler.post { surfaceProducer.release() }
+            if (producerReleased.compareAndSet(false, true)) {
+                mainHandler.post { surfaceProducer.release() }
+            }
             mapOf("ok" to true, "released" to true)
         }
     }
@@ -215,6 +218,67 @@ internal class NativeRendererHost(
                 "HardwareBuffer import is unsupported for this buffer format/driver or GPU budget."
             }
             resourceId
+        }
+    }
+
+    /** Imports a decoded Image, renders its GPU texture, then releases the Image. */
+    fun presentHardwareBuffer(
+        frame: HardwareBufferDecodedFrame,
+        callback: (Result<Map<String, Any>>) -> Unit
+    ) {
+        val accepted = renderHandler.post {
+            var importedId = 0L
+            var pinned = false
+            val outcome = try {
+                check(!closed.get()) { "Native renderer host is closed." }
+                val handle = ensureEngine()
+                check(surfaceAttached) { "Flutter output surface is not available." }
+                importedId = NativeRendererJni.nativeImportHardwareBuffer(handle, frame.hardwareBuffer)
+                check(importedId > 0L) {
+                    "HardwareBuffer import is unsupported for this format/driver or GPU budget."
+                }
+                check(NativeRendererJni.nativePinGpuResource(handle, importedId)) {
+                    "Imported GPU frame could not be pinned."
+                }
+                pinned = true
+                check(NativeRendererJni.nativeRenderImportedFrame(handle, importedId)) {
+                    "Native renderer could not present the imported video frame."
+                }
+                check(NativeRendererJni.nativeUnpinGpuResource(handle, importedId)) {
+                    "GPU frame could not be unpinned after its render fence completed."
+                }
+                pinned = false
+                check(NativeRendererJni.nativeReleaseGpuResource(handle, importedId)) {
+                    "GPU frame could not be released after presentation."
+                }
+                val presentedId = importedId
+                importedId = 0L
+                Result.success(mapOf(
+                    "ok" to true,
+                    "presented" to true,
+                    "resourceId" to presentedId,
+                    "timestampUs" to frame.presentationTimeUs,
+                    "width" to frame.width,
+                    "height" to frame.height,
+                    "rotationDegrees" to frame.rotationDegrees
+                ))
+            } catch (error: Throwable) {
+                if (importedId > 0L) {
+                    val handle = nativeHandle
+                    if (handle > 0L) {
+                        if (pinned) NativeRendererJni.nativeUnpinGpuResource(handle, importedId)
+                        NativeRendererJni.nativeReleaseGpuResource(handle, importedId)
+                    }
+                }
+                Result.failure(error)
+            } finally {
+                frame.close()
+            }
+            deliver(callback, outcome)
+        }
+        if (!accepted) {
+            frame.close()
+            deliver(callback, Result.failure(IllegalStateException("Native render thread is unavailable.")))
         }
     }
 
@@ -355,11 +419,15 @@ internal class NativeRendererHost(
                 runCatching { NativeRendererJni.nativeDetachSurface(handle) }
                 runCatching { NativeRendererJni.nativeDestroyEngine(handle) }
             }
-            mainHandler.post { surfaceProducer.release() }
+            if (producerReleased.compareAndSet(false, true)) {
+                mainHandler.post { surfaceProducer.release() }
+            }
             renderThread.quitSafely()
         }
         if (!accepted) {
-            mainHandler.post { surfaceProducer.release() }
+            if (producerReleased.compareAndSet(false, true)) {
+                mainHandler.post { surfaceProducer.release() }
+            }
             renderThread.quitSafely()
         }
     }

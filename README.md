@@ -392,3 +392,10 @@ Effect and filter thumbnails are painted at runtime with Flutter CustomPaint and
 Added an Android decoder-side implementation using persistent MediaCodec output to an API 29+ GPU-sampled ImageReader, with explicit HardwareBuffer frame ownership and exact PTS/crop/rotation metadata. This new seam avoids JPEG encoding internally.
 
 **Boundary:** it is not yet connected to AndroidFrameBridge, NativeRendererHost, JNI, or production Editor Play. The current JPEG path remains production. Full decoder → HardwareBuffer import → textured native composition → Flutter texture presentation remains Phase 6 work. See docs/PHASE6_HARDWARE_BUFFER_PIPELINE.md. No tests/build/device validation were run.
+
+
+## 2026-12-31 — Native HardwareBuffer Preview integration
+
+The Android Editor Play path now prefers the native-first decoder route: MediaCodec decodes to a GPU-sampled ImageReader, JNI imports the HardwareBuffer through EGLImage, the GLES textured-quad renderer presents it to a Flutter SurfaceProducer texture, and Flutter displays that texture as the active video layer. GPU resources are held through the native render fence and released immediately after it completes to keep the decoded-frame budget bounded. The existing persistent JPEG path remains the startup compatibility fallback; a later native frame failure returns playback to the existing JPEG/random-access Preview fallback.
+
+This is a single-active-video path. The native renderer does not yet compose multiple videos, Flutter overlays, effects, keyframes, or audio into a complete native scene; those responsibilities remain separate. Export code and output quality settings were not changed. Implementation and bootstrap wiring are committed, but CI, Android NDK/Debug/Profile builds, and Xiaomi 12 device acceptance have not been run for this integration. See docs/PHASE6_HARDWARE_BUFFER_PIPELINE.md.

@@ -27,6 +27,7 @@ internal object NativeRendererJni {
         handle: Long,
         hardwareBuffer: HardwareBuffer
     ): Long
+    external fun nativeRenderImportedFrame(handle: Long, resourceId: Long): Boolean
     external fun nativeReleaseGpuResource(handle: Long, resourceId: Long): Boolean
     external fun nativePinGpuResource(handle: Long, resourceId: Long): Boolean
     external fun nativeUnpinGpuResource(handle: Long, resourceId: Long): Boolean

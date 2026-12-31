@@ -150,6 +150,10 @@ class _PersistentPlaybackDiagnosticsSheetState
 
       final frame = result.frame;
       if (frame == null) return;
+      if (frame is! AndroidEncodedVideoFrame) {
+        frame.dispose();
+        throw StateError('Playback diagnostics requires the JPEG compatibility provider.');
+      }
       final previousFrame = _lastFrame;
       final previousPts = _lastPtsUs;
       final arrivalUs = _elapsed.elapsedMicroseconds;

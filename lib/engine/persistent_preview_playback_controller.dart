@@ -38,7 +38,7 @@ class PersistentPreviewPlaybackController extends ChangeNotifier {
   Future<void>? _pendingPull;
   Future<void>? _pendingSeek;
   Completer<void>? _openSettled;
-  AndroidEncodedVideoFrame? _pendingFrame;
+  DecodedVideoFrame? _pendingFrame;
   bool _isOpening = false;
   bool _isRunning = false;
   bool _requestInFlight = false;

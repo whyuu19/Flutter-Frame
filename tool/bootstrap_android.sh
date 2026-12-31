@@ -16,9 +16,11 @@ cp "tool/android/MainActivity.kt" "$kotlin_dir/MainActivity.kt"
 cp "tool/android/AndroidFrameBridge.kt" "$kotlin_dir/AndroidFrameBridge.kt"
 cp "tool/android/MediaCodecFrameDecoder.kt" "$kotlin_dir/MediaCodecFrameDecoder.kt"
 cp "tool/android/MediaCodecPlaybackSession.kt" "$kotlin_dir/MediaCodecPlaybackSession.kt"
+cp "tool/android/HardwareBufferPlaybackSession.kt" "$kotlin_dir/HardwareBufferPlaybackSession.kt"
 cp "tool/android/NativeRendererJni.kt" "$kotlin_dir/NativeRendererJni.kt"
 cp "tool/android/NativeRendererHost.kt" "$kotlin_dir/NativeRendererHost.kt"
 cp "tool/android/NativeRendererControlBridge.kt" "$kotlin_dir/NativeRendererControlBridge.kt"
+cp "tool/android/NativeHardwareBufferPlaybackBridge.kt" "$kotlin_dir/NativeHardwareBufferPlaybackBridge.kt"
 
 if [[ -f "android/app/build.gradle.kts" ]]; then
   app_gradle="android/app/build.gradle.kts"

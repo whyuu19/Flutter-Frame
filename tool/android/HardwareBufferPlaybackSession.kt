@@ -16,7 +16,7 @@ import java.io.File
  * The returned frame owns its Image until native import has retained its
  * own AHardwareBuffer reference. This seam does not encode JPEG.
  *
- * Not yet wired into production Editor Play or the native compositor.
+ * Consumed by NativeHardwareBufferPlaybackBridge; output remains unverified on physical devices.
  */
 internal class HardwareBufferPlaybackSession private constructor(
     private val extractor: MediaExtractor,
@@ -28,14 +28,15 @@ internal class HardwareBufferPlaybackSession private constructor(
     val rotationDegrees: Int,
     private var firstFrameFloorUs: Long
 ) : AutoCloseable {
+    val outputWidth: Int get() = reader.width
+    val outputHeight: Int get() = reader.height
     companion object {
         private const val MAX_WAIT_MS = 750L
         private const val MAX_DIMENSION = 4096
 
-        fun open(path: String, startUs: Long, outputWidth: Int, outputHeight: Int)
+        fun open(path: String, startUs: Long)
             : HardwareBufferPlaybackSession {
             require(startUs >= 0L)
-            require(outputWidth in 2..MAX_DIMENSION && outputHeight in 2..MAX_DIMENSION)
             check(Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 "GPU-sampled ImageReader output requires Android 10 or newer."
             }
@@ -67,6 +68,9 @@ internal class HardwareBufferPlaybackSession private constructor(
                 } else 0L
                 val width = video.getInteger(MediaFormat.KEY_WIDTH)
                 val height = video.getInteger(MediaFormat.KEY_HEIGHT)
+                require(width in 2..MAX_DIMENSION && height in 2..MAX_DIMENSION) {
+                    "Video dimensions are outside the supported native Preview bounds."
+                }
                 val rotation = normalizeRotation(
                     if (video.containsKey(MediaFormat.KEY_ROTATION)) {
                         video.getInteger(MediaFormat.KEY_ROTATION)
@@ -79,7 +83,7 @@ internal class HardwareBufferPlaybackSession private constructor(
                 if (target > 0L) extractor.seekTo(target, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
 
                 reader = ImageReader.newInstance(
-                    outputWidth, outputHeight, PixelFormat.RGBA_8888, 3,
+                    width, height, PixelFormat.RGBA_8888, 3,
                     HardwareBuffer.USAGE_GPU_SAMPLED_IMAGE
                 )
                 val created = MediaCodec.createDecoderByType(mime)
@@ -147,6 +151,11 @@ internal class HardwareBufferPlaybackSession private constructor(
                 if (pixels && pts >= firstFrameFloorUs) {
                     codec.releaseOutputBuffer(output, true)
                     val image = awaitImage(cancelled, startedAt) ?: return null
+                    val imagePtsUs = image.timestamp / 1_000L
+                    if (imagePtsUs < firstFrameFloorUs) {
+                        image.close()
+                        continue
+                    }
                     firstFrameFloorUs = 0L
                     val buffer = image.hardwareBuffer
                     if (buffer == null) {
@@ -154,7 +163,7 @@ internal class HardwareBufferPlaybackSession private constructor(
                         error("ImageReader did not expose a GPU HardwareBuffer.")
                     }
                     return HardwareBufferDecodedFrame(
-                        image, buffer, pts, image.width, image.height,
+                        image, buffer, imagePtsUs, image.width, image.height,
                         image.cropRect.left, image.cropRect.top,
                         image.cropRect.right, image.cropRect.bottom, rotationDegrees
                     )
@@ -174,7 +183,7 @@ internal class HardwareBufferPlaybackSession private constructor(
     private fun awaitImage(cancelled: () -> Boolean, startedAt: Long): Image? {
         while (SystemClock.elapsedRealtime() - startedAt < MAX_WAIT_MS) {
             if (cancelled()) return null
-            reader.acquireNextImage()?.let { return it }
+            reader.acquireLatestImage()?.let { return it }
             Thread.sleep(1L)
         }
         error("ImageReader did not publish the decoded frame in time.")

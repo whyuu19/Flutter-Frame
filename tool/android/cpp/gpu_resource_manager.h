@@ -119,6 +119,8 @@ class GpuResourceManager {
     }
   }
 
+  bool Contains(std::uint64_t id) const { return entries_.count(id) != 0; }
+
   Snapshot GetSnapshot() const {
     Snapshot snapshot;
     snapshot.budget_bytes = budget_bytes_;

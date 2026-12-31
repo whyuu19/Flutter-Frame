@@ -21,6 +21,8 @@ import '../domain/animation_effect_model.dart';
 import '../domain/project_model.dart';
 import '../domain/timeline_editing.dart';
 import '../engine/android_frame_provider.dart';
+import '../engine/native_hardware_buffer_playback.dart';
+import '../engine/native_renderer_texture.dart';
 import '../engine/playback_frame_driver.dart';
 import '../engine/playback_scheduler.dart';
 import '../engine/persistent_preview_playback_controller.dart';
@@ -130,6 +132,7 @@ class _EditorScreenState extends State<EditorScreen>
   bool _previewSnapYActive = false;
   final Map<String, AndroidFrameSource> _previewFrameSources = {};
   late final AndroidFrameProvider _androidFrameProvider;
+  late final NativeFirstPersistentPlaybackFrameSource _persistentPlaybackFrameSource;
   late final PreviewFrameController _previewFrameController;
   late final PersistentPreviewPlaybackController _persistentPreviewPlaybackController;
   bool _previewSyncScheduled = false;
@@ -338,15 +341,20 @@ class _EditorScreenState extends State<EditorScreen>
           height: initialSettings?.height ?? 1920,
           frameRate: initialSettings?.frameRate ?? 30,
         );
+    final frameSourceResolver = MapAndroidFrameSourceResolver(_previewFrameSources);
     _androidFrameProvider = AndroidFrameProvider(
-      sourceResolver: MapAndroidFrameSourceResolver(_previewFrameSources),
+      sourceResolver: frameSourceResolver,
+    );
+    _persistentPlaybackFrameSource = NativeFirstPersistentPlaybackFrameSource(
+      sourceResolver: frameSourceResolver,
+      fallback: _androidFrameProvider,
     );
     _previewFrameController = PreviewFrameController(
       frameProvider: _androidFrameProvider,
     );
     _previewFrameController.addListener(_onPreviewFramesChanged);
     _persistentPreviewPlaybackController = PersistentPreviewPlaybackController(
-      source: _androidFrameProvider,
+      source: _persistentPlaybackFrameSource,
       preview: _previewFrameController,
       onPosition: _onPlaybackSnapshot,
     )..addListener(_onPersistentPlaybackStateChanged);
@@ -3685,6 +3693,19 @@ class _EditorScreenState extends State<EditorScreen>
     late final Widget media;
 
     if (evaluated.track.kind == TrackKind.video &&
+        decoded is NativeTextureVideoFrame) {
+      rotationDegrees = decoded.rotationDegrees;
+      mediaWidth = decoded.width;
+      mediaHeight = decoded.height;
+      media = FittedBox(
+        fit: BoxFit.contain,
+        child: SizedBox(
+          width: decoded.width.toDouble(),
+          height: decoded.height.toDouble(),
+          child: NativeRendererTextureView(textureId: decoded.textureId),
+        ),
+      );
+    } else if (evaluated.track.kind == TrackKind.video &&
         decoded is AndroidEncodedVideoFrame) {
       rotationDegrees = decoded.rotationDegrees;
       mediaWidth = decoded.width;
@@ -3961,8 +3982,9 @@ class _EditorScreenState extends State<EditorScreen>
     WidgetsBinding.instance.removeObserver(this);
     if (_playbackTicker.isActive) _playbackTicker.stop();
     _playbackFrameDriver?.dispose();
-    unawaited(_persistentPreviewPlaybackController.stop());
+    final playbackStop = _persistentPreviewPlaybackController.stop();
     _persistentPreviewPlaybackController.dispose();
+    unawaited(playbackStop.whenComplete(_persistentPlaybackFrameSource.dispose));
     _playbackTicker.dispose();
     _previewFrameController.removeListener(_onPreviewFramesChanged);
     _previewFrameController.dispose();

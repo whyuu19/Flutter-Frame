@@ -343,3 +343,10 @@ The normal Editor Play button is enabled and connected to the existing playback 
 - Automated coverage now expects a delayed but monotonic frame to be presented and checks the playback-only output profile. These changes reduce a known starvation/per-frame CPU cost path; they do not certify a target FPS or replace physical-device validation.
 
 **Validation boundary:** CI and source-level verification remain required for this commit. No new Xiaomi 12 playback measurement is claimed here.
+
+
+## 2026-12-31 — Native HardwareBuffer transport rollout
+
+The persistent Editor Play source now prefers a separate Android API 29+ HardwareBuffer path: MediaCodec writes to a GPU-sampled ImageReader, JNI imports and samples the buffer through an EGLImage-backed GLES texture, and the native renderer presents the active video frame to a Flutter SurfaceProducer texture. This transport sends frame metadata through MethodChannel, not pixel byte arrays. The existing JPEG persistent decoder is used when native startup or texture setup fails; a later native frame/render failure exits the accelerated route and returns the editor to its JPEG random-access Preview clock path.
+
+The native texture is the video media layer only. Flutter still evaluates the canonical project/timebase, runs the playback clock, applies the current clip transform/effect wrappers, and composes non-video UI layers. Multiple overlapping video layers, native full-scene composition, audio preview, and export remain outside this integration. This source rollout has not yet passed CI, Android NDK/Debug/Profile packaging, or Xiaomi 12 device acceptance.

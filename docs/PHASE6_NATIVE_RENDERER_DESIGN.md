@@ -385,3 +385,12 @@ This was the P6.1 closeout note. CI run #386 subsequently completed successfully
 - bash tool/test_native_renderer.sh now runs two host CTest executables: the CPU reference renderer and GPU resource manager tests.
 - GitHub Actions must confirm CMake tests, Flutter format/analyze/test, Android NDK build, and Debug/Profile APK packaging for this full tree.
 - Physical-device checks are intentionally separate; CI success alone cannot accept P6.6.
+
+
+## 2026-12-31 — P6.7 HardwareBuffer transport and GLES video-layer presenter
+
+P6.7 adds a distinct native media transport above the initial P6.1–P6.5 source foundations. The Android path is MediaCodec → GPU-sampled ImageReader → HardwareBuffer → EGLImage/GL_TEXTURE_2D → GLES textured quad → Flutter SurfaceProducer texture. The Kotlin bridge is bounded to a single active session and one outstanding pull. JNI owns the native AHardwareBuffer reference; the renderer pins the imported resource through draw completion and releases it after the render fence, while the Image owner remains alive through the import/presentation callback.
+
+Flutter receives a texture ID and exact MediaCodec PTS, not encoded image bytes. The editor uses that texture for the active video media layer while the normal Flutter composition continues to handle transforms and non-video visual layers. This is not yet a full native project compositor or overlapping-video renderer. JPEG persistent playback and random-access Preview remain compatibility/fallback routes. No output/export quality code was changed.
+
+Validation remains open: native decoder output format support, import compatibility, crop/orientation/color, surface recreation, memory pressure, codec lifecycle, CI, Android packaging, and Xiaomi 12 acceptance.

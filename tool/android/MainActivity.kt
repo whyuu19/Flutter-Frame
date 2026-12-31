@@ -10,6 +10,8 @@ class MainActivity : FlutterActivity() {
     private var frameBridge: AndroidFrameBridge? = null
     private var nativeRendererHost: NativeRendererHost? = null
     private var nativeRendererChannel: MethodChannel? = null
+    private var nativePreviewBridge: NativeHardwareBufferPlaybackBridge? = null
+    private var nativePreviewChannel: MethodChannel? = null
     private var flutterRenderer: FlutterRenderer? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -26,9 +28,17 @@ class MainActivity : FlutterActivity() {
         ).setMethodCallHandler(bridge)
 
         nativeRendererChannel?.setMethodCallHandler(null)
+        nativePreviewChannel?.setMethodCallHandler(null)
+        nativePreviewBridge?.close()
         nativeRendererHost?.close()
         val rendererHost = NativeRendererHost(this, flutterEngine.renderer)
         nativeRendererHost = rendererHost
+        val previewBridge = NativeHardwareBufferPlaybackBridge(rendererHost)
+        nativePreviewBridge = previewBridge
+        nativePreviewChannel = MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            NativeHardwareBufferPlaybackBridge.CHANNEL_NAME
+        ).also { channel -> channel.setMethodCallHandler(previewBridge) }
         nativeRendererChannel = MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             NativeRendererControlBridge.CHANNEL_NAME
@@ -57,6 +67,10 @@ class MainActivity : FlutterActivity() {
     override fun onDestroy() {
         nativeRendererChannel?.setMethodCallHandler(null)
         nativeRendererChannel = null
+        nativePreviewChannel?.setMethodCallHandler(null)
+        nativePreviewChannel = null
+        nativePreviewBridge?.close()
+        nativePreviewBridge = null
         nativeRendererHost?.close()
         nativeRendererHost = null
 

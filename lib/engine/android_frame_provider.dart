@@ -103,7 +103,7 @@ class AndroidEncodedVideoFrame implements DecodedVideoFrame {
 class AndroidPlaybackFrameResult {
   const AndroidPlaybackFrameResult({this.frame, this.isEndOfStream = false});
 
-  final AndroidEncodedVideoFrame? frame;
+  final DecodedVideoFrame? frame;
   final bool isEndOfStream;
 }
 

@@ -31,6 +31,8 @@ struct EngineState {
   int last_height = 0;
   flutter_frame::GlesRenderer gles;
   flutter_frame::GpuResourceManager gpu_resources;
+  struct TextureResource { GLuint texture = 0; int width = 0; int height = 0; };
+  std::unordered_map<std::uint64_t, TextureResource> textures;
   std::string last_error;
 };
 
@@ -84,6 +86,7 @@ jboolean destroy_engine(JNIEnv*, jobject, jlong handle) {
   std::lock_guard<std::mutex> lock(engine->mutex);
   if (engine->gles.IsReady()) engine->gles.WaitForGpu();
   engine->gpu_resources.Clear();
+  engine->textures.clear();
   engine->gles.Detach();
   ++engine->generation;
   return JNI_TRUE;
@@ -122,6 +125,7 @@ jboolean attach_surface(JNIEnv* env, jobject, jlong handle, jobject surface) {
   std::lock_guard<std::mutex> lock(engine->mutex);
   if (engine->gles.IsReady()) engine->gles.WaitForGpu();
   engine->gpu_resources.Clear();
+  engine->textures.clear();
   if (!engine->gles.Attach(window)) {
     engine->last_error = "OpenGL ES 3 surface initialization failed.";
     ++engine->generation;
@@ -140,6 +144,7 @@ jboolean detach_surface(JNIEnv*, jobject, jlong handle) {
   std::lock_guard<std::mutex> lock(engine->mutex);
   if (engine->gles.IsReady()) engine->gles.WaitForGpu();
   engine->gpu_resources.Clear();
+  engine->textures.clear();
   engine->gles.Detach();
   ++engine->generation;
   return JNI_TRUE;
@@ -181,6 +186,10 @@ jboolean trim_gpu_resources(JNIEnv*, jobject, jlong handle) {
     engine->gles.MakeCurrent();
   }
   engine->gpu_resources.Trim();
+  for (auto iterator = engine->textures.begin(); iterator != engine->textures.end();) {
+    if (!engine->gpu_resources.Contains(iterator->first)) iterator = engine->textures.erase(iterator);
+    else ++iterator;
+  }
   return JNI_TRUE;
 }
 
@@ -281,7 +290,28 @@ jlong import_hardware_buffer(JNIEnv* env,
     AHardwareBuffer_release(buffer);
     return 0;
   }
+  engine->textures.emplace(resource_id, EngineState::TextureResource{
+      texture, static_cast<int>(descriptor.width), static_cast<int>(descriptor.height)});
   return static_cast<jlong>(resource_id);
+}
+
+jboolean render_imported_frame(JNIEnv*, jobject, jlong handle, jlong resource_id) {
+  const auto engine = find_engine(handle);
+  if (engine == nullptr || resource_id <= 0) return JNI_FALSE;
+  std::lock_guard<std::mutex> lock(engine->mutex);
+  const auto found = engine->textures.find(static_cast<std::uint64_t>(resource_id));
+  if (found == engine->textures.end()) return JNI_FALSE;
+  const auto& texture = found->second;
+  if (!engine->gles.RenderTexture(texture.texture, texture.width, texture.height)) {
+    engine->last_error = "Imported HardwareBuffer texture render or GPU fence failed.";
+    return JNI_FALSE;
+  }
+  engine->last_error.clear();
+  ++engine->frames_rendered;
+  engine->last_width = engine->gles.width();
+  engine->last_height = engine->gles.height();
+  engine->last_checksum = static_cast<std::uint64_t>(resource_id);
+  return JNI_TRUE;
 }
 
 jboolean release_gpu_resource(JNIEnv*, jobject, jlong handle, jlong resource_id) {
@@ -289,10 +319,9 @@ jboolean release_gpu_resource(JNIEnv*, jobject, jlong handle, jlong resource_id)
   if (engine == nullptr || resource_id <= 0) return JNI_FALSE;
   std::lock_guard<std::mutex> lock(engine->mutex);
   if (engine->gles.IsReady()) engine->gles.MakeCurrent();
-  return engine->gpu_resources.Release(
-             static_cast<std::uint64_t>(resource_id))
-      ? JNI_TRUE
-      : JNI_FALSE;
+  engine->textures.erase(static_cast<std::uint64_t>(resource_id));
+  return engine->gpu_resources.Release(static_cast<std::uint64_t>(resource_id))
+      ? JNI_TRUE : JNI_FALSE;
 }
 
 jboolean pin_gpu_resource(JNIEnv*, jobject, jlong handle, jlong resource_id) {
@@ -348,7 +377,7 @@ jstring get_diagnostics(JNIEnv* env, jobject, jlong handle) {
 }
 
 jstring renderer_version(JNIEnv* env, jobject) {
-  constexpr char kVersion[] = "flutter-frame-native/0.2.0-p6.2-p6.5";
+  constexpr char kVersion[] = "flutter-frame-native/0.3.0-p6.7";
   return env->NewStringUTF(kVersion);
 }
 
@@ -374,6 +403,9 @@ JNINativeMethod kMethods[] = {
     {const_cast<char*>("nativeImportHardwareBuffer"),
      const_cast<char*>("(JLandroid/hardware/HardwareBuffer;)J"),
      reinterpret_cast<void*>(import_hardware_buffer)},
+    {const_cast<char*>("nativeRenderImportedFrame"),
+     const_cast<char*>("(JJ)Z"),
+     reinterpret_cast<void*>(render_imported_frame)},
     {const_cast<char*>("nativeReleaseGpuResource"),
      const_cast<char*>("(JJ)Z"),
      reinterpret_cast<void*>(release_gpu_resource)},

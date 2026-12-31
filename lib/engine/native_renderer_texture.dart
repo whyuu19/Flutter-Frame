@@ -1,8 +1,8 @@
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
-/// Controls the opt-in native output texture. The editor's existing Preview
-/// stays on the JPEG compatibility provider until device acceptance is complete.
+/// Controls the native video-layer output texture used by native-first Editor Play.
+/// JPEG remains the compatibility path until device acceptance is complete.
 class NativeRendererTextureController {
   NativeRendererTextureController({MethodChannel? channel})
     : _channel = channel ?? const MethodChannel(channelName);
